@@ -2458,6 +2458,21 @@ return function(Context)
         local returnGateWaypoint = IsZone13OrHigher(returnPickupZoneName) and GetZone13GatePosition() or nil
         local holdPickupNeedsGate = HoldAnimalEnabled and not forceZone1Drop
             and not HoldStopRequested and IsZone13OrHigher(returnPickupZoneName)
+        if holdPickupNeedsGate and returnGateWaypoint then
+            -- Do not stop at the gate's center. Aim beyond it on the Zone1 side so
+            -- the character fully clears the gate before Hold Animal takes over.
+            local zone1Center = GetHoldZoneCenter("Zone1")
+            if zone1Center then
+                local exitDirection = Vector3.new(
+                    zone1Center.X - returnGateWaypoint.X,
+                    0,
+                    zone1Center.Z - returnGateWaypoint.Z
+                )
+                if exitDirection.Magnitude > 1 then
+                    returnGateWaypoint += exitDirection.Unit * 45
+                end
+            end
+        end
         local startHoldPatrolAfterGate = holdPickupNeedsGate and returnGateWaypoint ~= nil
         ClearPickupLock()
         if HoldAnimalEnabled and not forceZone1Drop and not HoldStopRequested and not holdPickupNeedsGate then
