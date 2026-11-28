@@ -2297,7 +2297,7 @@ return function(Context)
         end
 
         -- Stay a little inside the physical boundary to avoid clipping against walls.
-        local edgeInset = 5
+        local edgeInset = 10
         minForward += edgeInset
         maxForward -= edgeInset
         minRight += edgeInset
