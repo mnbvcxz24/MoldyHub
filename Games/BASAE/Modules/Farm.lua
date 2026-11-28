@@ -3456,7 +3456,6 @@ return function(Context)
         SetPickupPhase("PROMPT_SEARCH", string.format("%s | animal reached (%.1f studs); matching PromptAnchor > StealPrompt.ObjectText.", pickup.Name, verifiedAnimalDistance))
         local prompt
         local promptState = "No PromptAnchor/StealPrompt matched the target name + KG"
-        local promptDeadline = os.clock() + 1.5
         local targetWeightKg = GetPickupWeightKg(pickup)
         local function normalizePromptIdentity(value)
             return tostring(value or ""):lower():gsub("[%s%p_]+", "")
@@ -3519,63 +3518,82 @@ return function(Context)
             )
             return nil
         end
-        repeat
-            if PickupGeneration ~= pickupToken then return end
+        -- Three separate full scans: initial scan plus two retries. The
+        -- character remains stopped beside this same animal throughout.
+        for scanAttempt = 1, 3 do
+            if PickupGeneration ~= pickupToken or not PickupRequested or not AutoPickupEnabled then return end
             prompt = findMatchingPickupPrompt()
-            if prompt then break end
-            task.wait(0.1)
-        until os.clock() >= promptDeadline
+            if prompt then
+                SetTrackerStatus("Prompt scan " .. tostring(scanAttempt) .. "/3 matched " .. pickup.Name .. ".")
+                break
+            end
+            SetTrackerStatus("Prompt scan " .. tostring(scanAttempt) .. "/3 failed for " .. pickup.Name .. "; retrying without moving.")
+            if scanAttempt < 3 then task.wait(0.15) end
+        end
         if PickupGeneration ~= pickupToken then return end
+        local function tryEKeyFallbackTwice(carriedAnimalBeforeFallback)
+            for fallbackAttempt = 1, 2 do
+                if Runtime.Stopped or PickupGeneration ~= pickupToken or not PickupRequested or not AutoPickupEnabled then
+                    return false
+                end
+                local fallbackKeyDown = false
+                local fallbackOk, fallbackErr = pcall(function()
+                    local virtualInput = game:GetService("VirtualInputManager")
+                    virtualInput:SendKeyEvent(true, Enum.KeyCode.E, false, game)
+                    fallbackKeyDown = true
+                    task.wait(0.35)
+                    virtualInput:SendKeyEvent(false, Enum.KeyCode.E, false, game)
+                    fallbackKeyDown = false
+                end)
+                if fallbackKeyDown then
+                    pcall(function()
+                        game:GetService("VirtualInputManager"):SendKeyEvent(false, Enum.KeyCode.E, false, game)
+                    end)
+                end
+                if not fallbackOk then
+                    warn("[BASAE Fallback Debug] E-key fallback attempt " .. tostring(fallbackAttempt)
+                        .. " failed for " .. tostring(pickup.Name) .. ": " .. tostring(fallbackErr))
+                end
+                local confirmDeadline = os.clock() + 0.5
+                repeat
+                    local carriedFolderNow = workspace:FindFirstChild("CarriedAnimals")
+                    local carriedAnimalNow = carriedFolderNow and carriedFolderNow:FindFirstChild("CarriedAnimal")
+                    if carriedAnimalNow and carriedAnimalNow ~= carriedAnimalBeforeFallback then
+                        return true
+                    end
+                    if Runtime.Stopped or PickupGeneration ~= pickupToken or not PickupRequested or not AutoPickupEnabled then
+                        return false
+                    end
+                    task.wait(0.05)
+                until os.clock() >= confirmDeadline
+                if fallbackAttempt == 1 then
+                    warn("[BASAE Fallback Debug] E-key fallback attempt 1 did not confirm pickup for "
+                        .. tostring(pickup.Name) .. "; retrying E without moving.")
+                    task.wait(0.15)
+                end
+            end
+            warn("[BASAE Fallback Debug] Both E-key fallback attempts failed for " .. tostring(pickup.Name) .. ".")
+            return false
+        end
         if not prompt or not prompt:IsA("ProximityPrompt") then
-            warn("[BASAE Prompt Debug] Prompt lookup failed for " .. tostring(pickup.Name) .. ": " .. tostring(promptState))
-            SetPickupPhase("ACTIVATING", pickup.Name .. " | no matching prompt; trying the 0.5s E-key fallback.")
-            SetTrackerStatus("No matching PromptAnchor StealPrompt for " .. pickup.Name .. "; trying E for 0.5 seconds.")
+            warn("[BASAE Prompt Debug] All 3 prompt scans failed for " .. tostring(pickup.Name) .. ": " .. tostring(promptState))
+            SetPickupPhase("ACTIVATING", pickup.Name .. " | 3 prompt scans failed; trying E twice while staying here.")
+            SetTrackerStatus("No matching PromptAnchor StealPrompt for " .. pickup.Name .. "; trying E twice without moving.")
             local carriedFolderBeforeFallback = workspace:FindFirstChild("CarriedAnimals")
             local carriedAnimalBeforeFallback = carriedFolderBeforeFallback and carriedFolderBeforeFallback:FindFirstChild("CarriedAnimal")
-            local fallbackKeyDown = false
-            local fallbackOk, fallbackErr = pcall(function()
-                local virtualInput = game:GetService("VirtualInputManager")
-                virtualInput:SendKeyEvent(true, Enum.KeyCode.E, false, game)
-                fallbackKeyDown = true
-                task.wait(0.35)
-                virtualInput:SendKeyEvent(false, Enum.KeyCode.E, false, game)
-                fallbackKeyDown = false
-            end)
-            if fallbackKeyDown then
-                pcall(function()
-                    game:GetService("VirtualInputManager"):SendKeyEvent(false, Enum.KeyCode.E, false, game)
-                end)
-            end
-            if not fallbackOk then
-                warn("[BASAE Fallback Debug] E-key fallback failed for " .. tostring(pickup.Name) .. ": " .. tostring(fallbackErr))
-            end
-            local fallbackConfirmDeadline = os.clock() + 0.5
-            local fallbackConfirmed = false
-            repeat
-                local carriedFolderNow = workspace:FindFirstChild("CarriedAnimals")
-                local carriedAnimalNow = carriedFolderNow and carriedFolderNow:FindFirstChild("CarriedAnimal")
-                if carriedAnimalNow and carriedAnimalNow ~= carriedAnimalBeforeFallback then
-                    fallbackConfirmed = true
-                    break
-                end
-                if Runtime.Stopped or PickupGeneration ~= pickupToken or not PickupRequested or not AutoPickupEnabled then break end
-                task.wait(0.05)
-            until os.clock() >= fallbackConfirmDeadline
-            if fallbackConfirmed then
+            if tryEKeyFallbackTwice(carriedAnimalBeforeFallback) then
                 SetPickupTracking(pickup, "Collected", cpsText)
-                SetPickupPhase("CONFIRMED", "Collected " .. pickup.Name .. " using the 0.5s E-key fallback; returning to base.")
+                SetPickupPhase("CONFIRMED", "Collected " .. pickup.Name .. " using the two E-key fallbacks; returning to base.")
                 ActivePickup = nil
                 ActivePickupCPS = -1
-                ReturnToPickup("Pickup confirmed by the E-key fallback. Returning straight to base.")
+                ReturnToPickup("Pickup confirmed by E-key fallback. Returning straight to base.")
                 return
             end
             if PickupGeneration ~= pickupToken then return end
             PickupRequested = false
             ActivePickup = nil
             ActivePickupCPS = -1
-            SetTrackerStatus("E-key fallback did not confirm pickup for " .. pickup.Name .. ": " .. promptState
-                .. (fallbackOk and "" or (" | " .. tostring(fallbackErr))))
-            warn("[BASAE Fallback Debug] E-key fallback did not confirm pickup for " .. tostring(pickup.Name) .. ".")
+            SetTrackerStatus("Both E-key fallback attempts failed for " .. pickup.Name .. ": " .. promptState)
             task.delay(2, function()
                 if pickup.Parent and AutoPickupEnabled then PickupMonitorSeen[pickup] = nil end
             end)
@@ -3648,96 +3666,77 @@ return function(Context)
             local carriedFolderBefore = workspace:FindFirstChild("CarriedAnimals")
             local carriedAnimalBefore = carriedFolderBefore and carriedFolderBefore:FindFirstChild("CarriedAnimal")
             local activationErrors = {}
-            local activationDeadline = os.clock() + 6
             local activationAttempt = 0
-            while not pickupConfirmed and os.clock() < activationDeadline do
+            local function checkPickupConfirmation(timeout)
+                local deadline = os.clock() + timeout
+                repeat
+                    local carriedFolderNow = workspace:FindFirstChild("CarriedAnimals")
+                    local carriedAnimalNow = carriedFolderNow and carriedFolderNow:FindFirstChild("CarriedAnimal")
+                    if carriedAnimalNow and carriedAnimalNow ~= carriedAnimalBefore then
+                        SetTrackerStatus("Pickup confirmed: CarriedAnimals now tracks a new carried animal for " .. pickup.Name .. ".")
+                        return true
+                    end
+                    if Runtime.Stopped or PickupGeneration ~= pickupToken or not PickupRequested then return false end
+                    task.wait(0.05)
+                until os.clock() >= deadline
+                return false
+            end
+
+            -- Three activation passes, each using a fresh Workspace scan
+            -- after a failed attempt. The character remains at this animal.
+            for activationAttempt = 1, 3 do
                 if PickupGeneration ~= pickupToken or not PickupRequested or not AutoPickupEnabled then return end
-                local carriedFolderNow = workspace:FindFirstChild("CarriedAnimals")
-                local carriedAnimalNow = carriedFolderNow and carriedFolderNow:FindFirstChild("CarriedAnimal")
-                if carriedAnimalNow and carriedAnimalNow ~= carriedAnimalBefore then
-                    pickupConfirmed = true
-                    SetTrackerStatus("Pickup confirmed: CarriedAnimals now tracks a new carried animal for " .. pickup.Name .. ".")
-                    break
+                if carriedAnimalBefore then
+                    local carriedFolderNow = workspace:FindFirstChild("CarriedAnimals")
+                    local carriedAnimalNow = carriedFolderNow and carriedFolderNow:FindFirstChild("CarriedAnimal")
+                    if carriedAnimalNow and carriedAnimalNow ~= carriedAnimalBefore then
+                        pickupConfirmed = true
+                        break
+                    end
                 end
-                if not prompt.Parent then
-                    activationAttempt += 1
-                    local fallbackKeyDown = false
-                    local keyOk, keyErr = pcall(function()
-                        local virtualInput = game:GetService("VirtualInputManager")
-                        virtualInput:SendKeyEvent(true, Enum.KeyCode.E, false, game)
-                        fallbackKeyDown = true
-                        task.wait(0.5)
-                        virtualInput:SendKeyEvent(false, Enum.KeyCode.E, false, game)
-                        fallbackKeyDown = false
-                    end)
-                    if fallbackKeyDown then
-                        pcall(function()
-                            game:GetService("VirtualInputManager"):SendKeyEvent(false, Enum.KeyCode.E, false, game)
-                        end)
-                    end
-                    if not keyOk then
-                        warn("[BASAE Fallback Debug] Recovery E-key input failed for " .. tostring(pickup.Name) .. ": " .. tostring(keyErr))
-                        table.insert(activationErrors, "E-key fallback without prompt: " .. tostring(keyErr))
-                    end
-                    local fallbackDeadline = os.clock() + 0.5
-                    repeat
-                        local carriedFolderNow = workspace:FindFirstChild("CarriedAnimals")
-                        local carriedAnimalNow = carriedFolderNow and carriedFolderNow:FindFirstChild("CarriedAnimal")
-                        if carriedAnimalNow and carriedAnimalNow ~= carriedAnimalBefore then
-                            pickupConfirmed = true
-                            break
-                        end
-                        if Runtime.Stopped or PickupGeneration ~= pickupToken or not PickupRequested then break end
-                        task.wait(0.05)
-                    until os.clock() >= fallbackDeadline
-                    if not pickupConfirmed then
-                        warn("[BASAE Fallback Debug] Recovery E-key fallback did not confirm pickup for " .. tostring(pickup.Name) .. ".")
-                    end
-                else
-                    activationAttempt += 1
-                    local function checkPickupConfirmation(timeout)
-                        local deadline = os.clock() + timeout
-                        repeat
-                            local carriedFolderNow = workspace:FindFirstChild("CarriedAnimals")
-                            local carriedAnimalNow = carriedFolderNow and carriedFolderNow:FindFirstChild("CarriedAnimal")
-                            if carriedAnimalNow and carriedAnimalNow ~= carriedAnimalBefore then
-                                SetTrackerStatus("Pickup confirmed: CarriedAnimals now tracks a new carried animal for " .. pickup.Name .. ".")
-                                return true
-                            end
-                            if Runtime.Stopped or PickupGeneration ~= pickupToken or not PickupRequested then return false end
-                            task.wait(0.05)
-                        until os.clock() >= deadline
-                        return false
-                    end
-                    -- Activate the prompt found by animal name + KG only.
+
+                local currentPrompt
+                if activationAttempt == 1 and prompt and prompt.Parent then
+                    local stillMatches = promptMatchesPickup(prompt)
+                    if stillMatches then currentPrompt = prompt end
+                end
+                if not currentPrompt then
+                    currentPrompt = findMatchingPickupPrompt()
+                end
+                prompt = currentPrompt
+
+                if currentPrompt and currentPrompt.Parent then
+                    SetTrackerStatus("Prompt scan/activation retry " .. tostring(activationAttempt) .. "/3 for " .. pickup.Name .. ".")
                     if typeof(fireproximityprompt) == "function" then
-                        local fireOk, fireErr = pcall(function() fireproximityprompt(prompt) end)
+                        local fireOk, fireErr = pcall(function() fireproximityprompt(currentPrompt) end)
                         if not fireOk then
                             table.insert(activationErrors, "fireproximityprompt: " .. tostring(fireErr))
                         elseif checkPickupConfirmation(0.2) then
                             pickupConfirmed = true
                         end
                     end
+
                     if not pickupConfirmed and PickupGeneration == pickupToken and PickupRequested
-                        and pickup.Parent and prompt.Parent then
+                        and pickup.Parent and currentPrompt.Parent then
                         local holdOk, holdErr = pcall(function()
-                            prompt:InputHoldBegin()
-                            task.wait(math.max(0.1, prompt.HoldDuration + 0.15))
-                            prompt:InputHoldEnd()
+                            currentPrompt:InputHoldBegin()
+                            task.wait(math.max(0.1, currentPrompt.HoldDuration + 0.15))
+                            currentPrompt:InputHoldEnd()
                         end)
                         if not holdOk then
                             table.insert(activationErrors, "InputHold: " .. tostring(holdErr))
-                            pcall(function() prompt:InputHoldEnd() end)
+                            pcall(function() currentPrompt:InputHoldEnd() end)
                         elseif checkPickupConfirmation(0.25) then
                             pickupConfirmed = true
                         end
                     end
+
                     if not pickupConfirmed and PickupGeneration == pickupToken and PickupRequested
-                        and pickup.Parent and prompt.Parent then
+                        and pickup.Parent and currentPrompt.Parent then
                         local keyOk, keyErr = pcall(function()
                             local virtualInput = game:GetService("VirtualInputManager")
                             virtualInput:SendKeyEvent(true, Enum.KeyCode.E, false, game)
-                            task.wait(0.5)
+                            task.wait(0.35)
                             virtualInput:SendKeyEvent(false, Enum.KeyCode.E, false, game)
                         end)
                         if not keyOk then
@@ -3749,13 +3748,23 @@ return function(Context)
                             pickupConfirmed = true
                         end
                     end
-                    if not pickupConfirmed and (activationAttempt == 1 or activationAttempt % 3 == 0) then
-                        SetTrackerStatus("StealPrompt received activation attempts but game has not confirmed " .. pickup.Name
-                            .. "; retry " .. tostring(activationAttempt) .. ".")
-                    end
+                else
+                    SetTrackerStatus("Prompt scan retry " .. tostring(activationAttempt) .. "/3 found no matching prompt for "
+                        .. pickup.Name .. "; staying at the same animal.")
                 end
-                if not pickupConfirmed then task.wait(0.2) end
 
+                if pickupConfirmed then break end
+                if activationAttempt < 3 then task.wait(0.15) end
+            end
+
+            -- If all three prompt scans/activation passes fail, press E twice
+            -- as a separate fallback sequence without releasing the pickup lock.
+            if not pickupConfirmed and PickupGeneration == pickupToken and PickupRequested then
+                warn("[BASAE Prompt Debug] Three prompt scan/activation attempts failed for " .. tostring(pickup.Name) .. ".")
+                if tryEKeyFallbackTwice(carriedAnimalBefore) then
+                    pickupConfirmed = true
+                    SetTrackerStatus("Pickup confirmed by the two E-key fallback attempts for " .. pickup.Name .. ".")
+                end
             end
             if PickupGeneration ~= pickupToken then return end
             if not pickupConfirmed then
