@@ -3453,9 +3453,9 @@ return function(Context)
             if AutoBreakEnabled and StartAutoBreak then StartAutoBreak() end
             return
         end
-        SetPickupPhase("PROMPT_SEARCH", string.format("%s | animal reached (%.1f studs); matching ProximityAnchor > StealPrompt.ObjectText.", pickup.Name, verifiedAnimalDistance))
+        SetPickupPhase("PROMPT_SEARCH", string.format("%s | animal reached (%.1f studs); matching PromptAnchor > StealPrompt.ObjectText.", pickup.Name, verifiedAnimalDistance))
         local prompt
-        local promptState = "No ProximityAnchor/StealPrompt matched the target name + KG"
+        local promptState = "No PromptAnchor/StealPrompt matched the target name + KG"
         local promptDeadline = os.clock() + 1.5
         local targetWeightKg = GetPickupWeightKg(pickup)
         local function normalizePromptIdentity(value)
@@ -3465,7 +3465,7 @@ return function(Context)
         local function promptMatchesPickup(candidate)
             if not candidate or not candidate:IsA("ProximityPrompt") then return false, "invalid ProximityPrompt" end
 
-            -- The actual hierarchy is Workspace > ProximityAnchor > StealPrompt.
+            -- The actual hierarchy is Workspace > PromptAnchor > StealPrompt.
             -- Match StealPrompt.ObjectText by animal name + KG; do not rank prompts by distance.
             local objectText = tostring(candidate.ObjectText or "")
             local visibleObjectText = objectText:gsub("<[^>]->", "")
@@ -3486,15 +3486,15 @@ return function(Context)
             return true
         end
         local function findMatchingPickupPrompt()
-            local totalProximityAnchors = 0
+            local totalPromptAnchors = 0
             local totalStealPromptContainers = 0
             -- Scan from the final workspace descendant backward. Match the
-            -- StealPrompt under ProximityAnchor by its ObjectText identity.
+            -- StealPrompt under PromptAnchor by its ObjectText identity.
             local descendants = workspace:GetDescendants()
             for index = #descendants, 1, -1 do
                 local anchor = descendants[index]
-                if anchor.Name == "ProximityAnchor" then
-                    totalProximityAnchors += 1
+                if anchor.Name == "PromptAnchor" then
+                    totalPromptAnchors += 1
                     local candidate = anchor:FindFirstChild("StealPrompt")
                     if candidate then
                         totalStealPromptContainers += 1
@@ -3514,8 +3514,8 @@ return function(Context)
                 end
             end
             promptState = string.format(
-                "No matching ProximityPrompt (ProximityAnchors=%d, StealPrompt containers=%d): %s",
-                totalProximityAnchors, totalStealPromptContainers, promptState
+                "No matching ProximityPrompt (PromptAnchors=%d, StealPrompt containers=%d): %s",
+                totalPromptAnchors, totalStealPromptContainers, promptState
             )
             return nil
         end
@@ -3529,7 +3529,7 @@ return function(Context)
         if not prompt or not prompt:IsA("ProximityPrompt") then
             warn("[BASAE Prompt Debug] Prompt lookup failed for " .. tostring(pickup.Name) .. ": " .. tostring(promptState))
             SetPickupPhase("ACTIVATING", pickup.Name .. " | no matching prompt; trying the 0.5s E-key fallback.")
-            SetTrackerStatus("No matching ProximityAnchor StealPrompt for " .. pickup.Name .. "; trying E for 0.5 seconds.")
+            SetTrackerStatus("No matching PromptAnchor StealPrompt for " .. pickup.Name .. "; trying E for 0.5 seconds.")
             local carriedFolderBeforeFallback = workspace:FindFirstChild("CarriedAnimals")
             local carriedAnimalBeforeFallback = carriedFolderBeforeFallback and carriedFolderBeforeFallback:FindFirstChild("CarriedAnimal")
             local fallbackKeyDown = false
@@ -4086,7 +4086,7 @@ return function(Context)
                 finishFlingRecovery()
                 return
             end
-            -- Recovery uses the same separate Workspace ProximityAnchor lookup
+            -- Recovery uses the same separate Workspace PromptAnchor lookup
             -- as the normal pickup path. Prompt identity comes from ObjectText,
             -- not prompt position or distance.
             local targetWeightKg = (flingAnimal and GetPickupWeightKg(flingAnimal))
@@ -4112,7 +4112,7 @@ return function(Context)
                 local descendants = workspace:GetDescendants()
                 for index = #descendants, 1, -1 do
                     local anchor = descendants[index]
-                    if anchor.Name == "ProximityAnchor" then
+                    if anchor.Name == "PromptAnchor" then
                         local candidate = anchor:FindFirstChild("StealPrompt")
                         if candidate and candidate:IsA("ProximityPrompt")
                             and candidate.Enabled and promptMatchesRecoveryTarget(candidate) then
@@ -4124,9 +4124,9 @@ return function(Context)
             end
             local prompt = findMatchingRecoveryPrompt()
             if prompt then
-                SetTrackerStatus("FLING RECOVERY matched the dropped animal using ProximityAnchor > StealPrompt.ObjectText.")
+                SetTrackerStatus("FLING RECOVERY matched the dropped animal using PromptAnchor > StealPrompt.ObjectText.")
             else
-                SetTrackerStatus("FLING RECOVERY: searching ProximityAnchor ObjectText while moving toward the animal.")
+                SetTrackerStatus("FLING RECOVERY: searching PromptAnchor ObjectText while moving toward the animal.")
             end
             SetTrackerStatus(string.format(
                 "FLING RECOVERY found dropped %s in AnimalPickups at (%.3f, %.3f, %.3f).",
@@ -4221,7 +4221,7 @@ return function(Context)
             end
             local searchDeadline = os.clock() + 1.5
             if not prompt then
-                SetTrackerStatus("FLING RECOVERY arrived at animal; checking for matching ProximityAnchor StealPrompt.ObjectText.")
+                SetTrackerStatus("FLING RECOVERY arrived at animal; checking for matching PromptAnchor StealPrompt.ObjectText.")
                 repeat
                     prompt = findMatchingRecoveryPrompt()
                     if prompt then break end
@@ -4235,7 +4235,7 @@ return function(Context)
             if not prompt or not prompt.Parent or not prompt.Enabled
                 or not promptMatchesRecoveryTarget(prompt) then
                 PickupRequested = false
-                SetTrackerStatus("FLING RECOVERY failed: no matching enabled ProximityAnchor StealPrompt for the dropped animal.")
+                SetTrackerStatus("FLING RECOVERY failed: no matching enabled PromptAnchor StealPrompt for the dropped animal.")
                 if AutoBreakEnabled and StartAutoBreak then StartAutoBreak() end
                 finishFlingRecovery()
                 return
@@ -4248,7 +4248,7 @@ return function(Context)
             if LocalPlayer.Character ~= character or not character.Parent or humanoid.Health <= 0
                 or not prompt.Parent or not prompt.Enabled or not promptMatchesRecoveryTarget(prompt) then
                 PickupRequested = false
-                SetTrackerStatus("FLING RECOVERY blocked: matched ProximityAnchor StealPrompt became unavailable or its ObjectText changed.")
+                SetTrackerStatus("FLING RECOVERY blocked: matched PromptAnchor StealPrompt became unavailable or its ObjectText changed.")
                 if AutoBreakEnabled and StartAutoBreak then StartAutoBreak() end
                 finishFlingRecovery()
                 return
