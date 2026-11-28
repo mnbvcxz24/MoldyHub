@@ -3527,6 +3527,7 @@ return function(Context)
         until os.clock() >= promptDeadline
         if PickupGeneration ~= pickupToken then return end
         if not prompt or not prompt:IsA("ProximityPrompt") then
+            warn("[BASAE Prompt Debug] Prompt lookup failed for " .. tostring(pickup.Name) .. ": " .. tostring(promptState))
             SetPickupPhase("ACTIVATING", pickup.Name .. " | no matching prompt; trying the 0.5s E-key fallback.")
             SetTrackerStatus("No matching ProximityAnchor StealPrompt for " .. pickup.Name .. "; trying E for 0.5 seconds.")
             local carriedFolderBeforeFallback = workspace:FindFirstChild("CarriedAnimals")
@@ -3574,7 +3575,7 @@ return function(Context)
             ActivePickupCPS = -1
             SetTrackerStatus("E-key fallback did not confirm pickup for " .. pickup.Name .. ": " .. promptState
                 .. (fallbackOk and "" or (" | " .. tostring(fallbackErr))))
-            warn("[BASAE Fallback Debug] Prompt lookup and E-key fallback failed for " .. tostring(pickup.Name) .. ".")
+            warn("[BASAE Fallback Debug] E-key fallback did not confirm pickup for " .. tostring(pickup.Name) .. ".")
             task.delay(2, function()
                 if pickup.Parent and AutoPickupEnabled then PickupMonitorSeen[pickup] = nil end
             end)
@@ -3675,6 +3676,7 @@ return function(Context)
                         end)
                     end
                     if not keyOk then
+                        warn("[BASAE Fallback Debug] Recovery E-key input failed for " .. tostring(pickup.Name) .. ": " .. tostring(keyErr))
                         table.insert(activationErrors, "E-key fallback without prompt: " .. tostring(keyErr))
                     end
                     local fallbackDeadline = os.clock() + 0.5
@@ -3688,6 +3690,9 @@ return function(Context)
                         if Runtime.Stopped or PickupGeneration ~= pickupToken or not PickupRequested then break end
                         task.wait(0.05)
                     until os.clock() >= fallbackDeadline
+                    if not pickupConfirmed then
+                        warn("[BASAE Fallback Debug] Recovery E-key fallback did not confirm pickup for " .. tostring(pickup.Name) .. ".")
+                    end
                 else
                     activationAttempt += 1
                     local function checkPickupConfirmation(timeout)
