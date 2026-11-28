@@ -2235,64 +2235,28 @@ return function(Context)
             return false
         end
         local zone2 = GetHoldZoneCenter("Zone2")
-        local zone4 = GetHoldZoneCenter("Zone4")
-        local zone1 = GetHoldZoneCenter("Zone1")
-        if not zone1 or not zone2 or not zone4 then
-            UpdateHoldAnimalControls("Zone1, Zone2, or Zone4 is missing; cannot build patrol")
+        if not zone2 then
+            UpdateHoldAnimalControls("Zone2 is missing; cannot start circular patrol")
             return false
         end
 
-        -- Build a rectangle from the projected centers of Zone1, Zone2, and Zone4.
-        -- Keep the route 30 studs inside the outermost zone-center extents as a safety margin.
-        local forward = Vector3.new(zone4.X - zone2.X, 0, zone4.Z - zone2.Z)
-        if forward.Magnitude < 1 then
-            UpdateHoldAnimalControls("Zone2 and Zone4 are too close to determine patrol direction")
-            return false
+        -- Orbit Zone2 at a fixed 50-stud radius. Start from the closest point
+        -- around the circle to the character to avoid crossing through Zone2.
+        local orbitRadius = 50
+        local orbitPointCount = 24
+        local currentAngle = math.atan2(root.Position.Z - zone2.Z, root.Position.X - zone2.X)
+        local patrolPoints = {}
+        for pointIndex = 1, orbitPointCount do
+            local angle = currentAngle + (pointIndex / orbitPointCount) * math.pi * 2
+            patrolPoints[pointIndex] = Vector3.new(
+                zone2.X + math.cos(angle) * orbitRadius,
+                root.Position.Y,
+                zone2.Z + math.sin(angle) * orbitRadius
+            )
         end
-        forward = forward.Unit
-        local right = Vector3.new(-forward.Z, 0, forward.X)
-        local zoneCenters = {zone1, zone2, zone4}
-        local minForward, maxForward = math.huge, -math.huge
-        local minRight, maxRight = math.huge, -math.huge
-        for _, zoneCenter in ipairs(zoneCenters) do
-            local flatCenter = Vector3.new(zoneCenter.X, 0, zoneCenter.Z)
-            local forwardProjection = flatCenter:Dot(forward)
-            local rightProjection = flatCenter:Dot(right)
-            minForward = math.min(minForward, forwardProjection)
-            maxForward = math.max(maxForward, forwardProjection)
-            minRight = math.min(minRight, rightProjection)
-            maxRight = math.max(maxRight, rightProjection)
-        end
-
-        local wallSafetyMargin = 30
-        minForward += wallSafetyMargin
-        maxForward -= wallSafetyMargin
-        minRight += wallSafetyMargin
-        maxRight -= wallSafetyMargin
-        if maxForward <= minForward or maxRight <= minRight then
-            UpdateHoldAnimalControls("Zone centers are too close for a safe rectangular patrol")
-            return false
-        end
-
-        local centerForward = (minForward + maxForward) * 0.5
-        local centerRight = (minRight + maxRight) * 0.5
-        local patrolCenter = forward * centerForward + right * centerRight
-            + Vector3.new(0, root.Position.Y, 0)
-        local function pointOnPerimeter(forwardProjection, rightProjection)
-            return forward * forwardProjection + right * rightProjection
-                + Vector3.new(0, root.Position.Y, 0)
-        end
-        local patrolPoints = {
-            -- First move to the center, then loop around the inset rectangular route.
-            patrolCenter,
-            pointOnPerimeter(minForward, maxRight),
-            pointOnPerimeter(maxForward, maxRight),
-            pointOnPerimeter(maxForward, minRight),
-            pointOnPerimeter(minForward, minRight)
-        }
         local waypointIndex = 1
         HoldPatrolActive = true
-        UpdateHoldAnimalControls("Holding animal; rectangular patrol active")
+        UpdateHoldAnimalControls("Holding animal; circling Zone2 at 50 studs")
         TouchAutomationProgress("HOLD_ANIMAL_PATROL")
         HoldPatrolConnection = game:GetService("RunService").RenderStepped:Connect(function()
             if not HoldPatrolActive or not ReturningAfterPickup
@@ -2555,7 +2519,8 @@ return function(Context)
                     lastReturnDistance = offset.Magnitude
                     TouchAutomationProgress()
                 end
-                if offset.Magnitude <= 20 then
+                local arrivalRadius = returnGateWaypoint and 6 or 20
+                if offset.Magnitude <= arrivalRadius then
                     if returnGateWaypoint then
                         -- CastleGATE is a pass-through waypoint, never a stopping point.
                         -- Hold Animal switches to its patrol as soon as the gate is cleared.
@@ -2567,17 +2532,15 @@ return function(Context)
                             connection:Disconnect()
                             connection = nil
                             if ReturnMovementConnection then ReturnMovementConnection = nil end
-                            SetTrackerStatus("Passed CastleGATE; starting Hold Animal perimeter patrol.")
-                            task.defer(function()
-                                if PickupGeneration == returnToken and ReturningAfterPickup
-                                    and HoldAnimalEnabled and not HoldStopRequested and StartHoldAnimalPatrol then
-                                    if not StartHoldAnimalPatrol() then
-                                        ReturningAfterPickup = false
-                                        SetTrackerStatus("Hold patrol could not start after CastleGATE; safely returning to Zone 1.")
-                                        ReturnToPickup("Hold patrol could not start after CastleGATE.", true)
-                                    end
+                            SetTrackerStatus("Passed CastleGATE; starting Hold Animal circular patrol.")
+                            if PickupGeneration == returnToken and ReturningAfterPickup
+                                and HoldAnimalEnabled and not HoldStopRequested and StartHoldAnimalPatrol then
+                                if not StartHoldAnimalPatrol() then
+                                    ReturningAfterPickup = false
+                                    SetTrackerStatus("Hold patrol could not start after CastleGATE; safely returning to Zone 1.")
+                                    ReturnToPickup("Hold patrol could not start after CastleGATE.", true)
                                 end
-                            end)
+                            end
                             return
                         end
                         SetTrackerStatus("Passed CastleGATE; continuing directly to the final return destination.")
