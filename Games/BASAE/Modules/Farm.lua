@@ -2452,8 +2452,11 @@ return function(Context)
         local carryingAnimalName = ActivePickup and ActivePickup.Name or FlingTargetAnimalName or "animal"
         local carryingPickupReason = ActivePickup and ActivePickup:GetAttribute("MoldyHub_BASAE_PickupReason") or "Reason unavailable"
         local returnPickupZoneName = LastAnimalPickupZoneName or GetPickupZoneName(ActivePickup)
+        local returnGateWaypoint = IsZone13OrHigher(returnPickupZoneName) and GetZone13GatePosition() or nil
+        local startHoldPatrolAfterGate = HoldAnimalEnabled and not forceZone1Drop
+            and not HoldStopRequested and returnGateWaypoint ~= nil
         ClearPickupLock()
-        if HoldAnimalEnabled and not forceZone1Drop and not HoldStopRequested then
+        if HoldAnimalEnabled and not forceZone1Drop and not HoldStopRequested and not startHoldPatrolAfterGate then
             ReturningAfterPickup = true
             SetAutoBreakStatus("Holding: " .. tostring(carryingAnimalName))
             if StartHoldAnimalPatrol and StartHoldAnimalPatrol() then
@@ -2462,6 +2465,9 @@ return function(Context)
             end
             ReturningAfterPickup = false
             SetTrackerStatus("Hold patrol could not start; safely returning to Zone 1 instead.")
+        elseif startHoldPatrolAfterGate then
+            SetAutoBreakStatus("Holding: " .. tostring(carryingAnimalName))
+            SetTrackerStatus("Zone13+ animal picked up; passing through CastleGATE before starting Hold Animal patrol.")
         end
         HoldStopRequested = false
         ReturningAfterPickup = true
@@ -2489,7 +2495,7 @@ return function(Context)
             local lastReturnDistance = math.huge
             -- Zone13+ pickups must return through CastleGATE, even when the player's
             -- current root position is outside Zone13's own bounding box (e.g. Zone14+).
-            local returnGateWaypoint = IsZone13OrHigher(returnPickupZoneName) and GetZone13GatePosition() or nil
+            -- Hold Animal uses this same gate waypoint before switching to its perimeter route.
             local connection
             connection = game:GetService("RunService").RenderStepped:Connect(function()
                 if PickupGeneration ~= returnToken then
@@ -2560,11 +2566,28 @@ return function(Context)
                 if offset.Magnitude <= 20 then
                     if returnGateWaypoint then
                         -- CastleGATE is a pass-through waypoint, never a stopping point.
-                        -- Switch to the final destination and keep issuing movement in this
-                        -- same frame so the character runs straight through the gate.
+                        -- Hold Animal switches to its patrol as soon as the gate is cleared.
                         returnGateWaypoint = nil
                         lastReturnDistance = math.huge
                         TouchAutomationProgress("RETURNING_FROM_ZONE13:EXITED")
+                        if startHoldPatrolAfterGate then
+                            humanoid:Move(Vector3.zero, false)
+                            connection:Disconnect()
+                            connection = nil
+                            if ReturnMovementConnection then ReturnMovementConnection = nil end
+                            SetTrackerStatus("Passed CastleGATE; starting Hold Animal perimeter patrol.")
+                            task.defer(function()
+                                if PickupGeneration == returnToken and ReturningAfterPickup
+                                    and HoldAnimalEnabled and not HoldStopRequested and StartHoldAnimalPatrol then
+                                    if not StartHoldAnimalPatrol() then
+                                        ReturningAfterPickup = false
+                                        SetTrackerStatus("Hold patrol could not start after CastleGATE; safely returning to Zone 1.")
+                                        ReturnToPickup("Hold patrol could not start after CastleGATE.", true)
+                                    end
+                                end
+                            end)
+                            return
+                        end
                         SetTrackerStatus("Passed CastleGATE; continuing directly to the final return destination.")
                         local finalOffset = Vector3.new(destination.X, root.Position.Y, destination.Z) - root.Position
                         if finalOffset.Magnitude > 0.1 then
