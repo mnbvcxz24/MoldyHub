@@ -2453,10 +2453,11 @@ return function(Context)
         local carryingPickupReason = ActivePickup and ActivePickup:GetAttribute("MoldyHub_BASAE_PickupReason") or "Reason unavailable"
         local returnPickupZoneName = LastAnimalPickupZoneName or GetPickupZoneName(ActivePickup)
         local returnGateWaypoint = IsZone13OrHigher(returnPickupZoneName) and GetZone13GatePosition() or nil
-        local startHoldPatrolAfterGate = HoldAnimalEnabled and not forceZone1Drop
-            and not HoldStopRequested and returnGateWaypoint ~= nil
+        local holdPickupNeedsGate = HoldAnimalEnabled and not forceZone1Drop
+            and not HoldStopRequested and IsZone13OrHigher(returnPickupZoneName)
+        local startHoldPatrolAfterGate = holdPickupNeedsGate and returnGateWaypoint ~= nil
         ClearPickupLock()
-        if HoldAnimalEnabled and not forceZone1Drop and not HoldStopRequested and not startHoldPatrolAfterGate then
+        if HoldAnimalEnabled and not forceZone1Drop and not HoldStopRequested and not holdPickupNeedsGate then
             ReturningAfterPickup = true
             SetAutoBreakStatus("Holding: " .. tostring(carryingAnimalName))
             if StartHoldAnimalPatrol and StartHoldAnimalPatrol() then
@@ -2468,6 +2469,8 @@ return function(Context)
         elseif startHoldPatrolAfterGate then
             SetAutoBreakStatus("Holding: " .. tostring(carryingAnimalName))
             SetTrackerStatus("Zone13+ animal picked up; passing through CastleGATE before starting Hold Animal patrol.")
+        elseif holdPickupNeedsGate and not returnGateWaypoint then
+            SetTrackerStatus("CastleGATE could not be found; returning safely to Zone 1 instead of bypassing the gate.")
         end
         HoldStopRequested = false
         ReturningAfterPickup = true
