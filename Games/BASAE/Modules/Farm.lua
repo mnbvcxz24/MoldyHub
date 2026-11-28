@@ -3453,9 +3453,9 @@ return function(Context)
             if AutoBreakEnabled and StartAutoBreak then StartAutoBreak() end
             return
         end
-        SetPickupPhase("PROMPT_SEARCH", string.format("%s | animal reached (%.1f studs); matching PromptAnchor > StealPrompt > ProximityPrompt.ObjectText.", pickup.Name, verifiedAnimalDistance))
+        SetPickupPhase("PROMPT_SEARCH", string.format("%s | animal reached (%.1f studs); matching ProximityAnchor > StealPrompt.ObjectText.", pickup.Name, verifiedAnimalDistance))
         local prompt
-        local promptState = "No PromptAnchor/StealPrompt/ProximityPrompt matched the target name + KG"
+        local promptState = "No ProximityAnchor/StealPrompt matched the target name + KG"
         local promptDeadline = os.clock() + 1.5
         local targetWeightKg = GetPickupWeightKg(pickup)
         local function normalizePromptIdentity(value)
@@ -3486,13 +3486,15 @@ return function(Context)
             return true
         end
         local function findMatchingPickupPrompt()
-            local totalPromptAnchors = 0
+            local totalProximityAnchors = 0
             local totalStealPromptContainers = 0
-            -- StealPrompt itself is the ProximityPrompt under PromptAnchor.
-            -- No extra child lookup, prompt-distance check, or Enabled filtering.
-            for _, anchor in ipairs(workspace:GetDescendants()) do
-                if anchor.Name == "PromptAnchor" then
-                    totalPromptAnchors += 1
+            -- Scan from the final workspace descendant backward. Match the
+            -- StealPrompt under ProximityAnchor by its ObjectText identity.
+            local descendants = workspace:GetDescendants()
+            for index = #descendants, 1, -1 do
+                local anchor = descendants[index]
+                if anchor.Name == "ProximityAnchor" then
+                    totalProximityAnchors += 1
                     local candidate = anchor:FindFirstChild("StealPrompt")
                     if candidate then
                         totalStealPromptContainers += 1
@@ -3512,8 +3514,8 @@ return function(Context)
                 end
             end
             promptState = string.format(
-                "No matching ProximityPrompt (PromptAnchors=%d, StealPrompt containers=%d): %s",
-                totalPromptAnchors, totalStealPromptContainers, promptState
+                "No matching ProximityPrompt (ProximityAnchors=%d, StealPrompt containers=%d): %s",
+                totalProximityAnchors, totalStealPromptContainers, promptState
             )
             return nil
         end
@@ -3526,7 +3528,7 @@ return function(Context)
         if PickupGeneration ~= pickupToken then return end
         if not prompt or not prompt:IsA("ProximityPrompt") then
             SetPickupPhase("ACTIVATING", pickup.Name .. " | no matching prompt; trying the 0.5s E-key fallback.")
-            SetTrackerStatus("No matching StealPrompt for " .. pickup.Name .. "; trying E for 0.5 seconds.")
+            SetTrackerStatus("No matching ProximityAnchor StealPrompt for " .. pickup.Name .. "; trying E for 0.5 seconds.")
             local carriedFolderBeforeFallback = workspace:FindFirstChild("CarriedAnimals")
             local carriedAnimalBeforeFallback = carriedFolderBeforeFallback and carriedFolderBeforeFallback:FindFirstChild("CarriedAnimal")
             local fallbackKeyDown = false
