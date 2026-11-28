@@ -2242,7 +2242,8 @@ return function(Context)
             return false
         end
 
-        -- Define "right" from the character's perspective while facing Zone2 -> Zone4.
+        -- Use the average center of Zone1, Zone2, and Zone4 as the patrol center.
+        -- The patrol border extends 80 studs from that center in each direction.
         local forward = Vector3.new(zone4.X - zone2.X, 0, zone4.Z - zone2.Z)
         if forward.Magnitude < 1 then
             UpdateHoldAnimalControls("Zone2 and Zone4 are too close to determine patrol direction")
@@ -2250,71 +2251,25 @@ return function(Context)
         end
         forward = forward.Unit
         local right = Vector3.new(-forward.Z, 0, forward.X)
-        -- Build the patrol from the actual outer bounds of Zone1, Zone2, and Zone4.
-        -- Project all eight bounding-box corners onto the Zone2 -> Zone4 forward/right axes
-        -- so the character follows the full outside perimeter instead of a center lane.
-        local minForward, maxForward = math.huge, -math.huge
-        local minRight, maxRight = math.huge, -math.huge
-        local boundsZones = {
-            ZoneBuilds:FindFirstChild("Zone1"),
-            ZoneBuilds:FindFirstChild("Zone2"),
-            ZoneBuilds:FindFirstChild("Zone4")
-        }
-        local boundsFound = 0
-        for _, zone in ipairs(boundsZones) do
-            if zone then
-                local boundsOk, boundsCFrame, boundsSize = pcall(function()
-                    if zone:IsA("BasePart") then
-                        return zone.CFrame, zone.Size
-                    end
-                    return zone:GetBoundingBox()
-                end)
-                if boundsOk and boundsCFrame and boundsSize then
-                    boundsFound += 1
-                    for _, sx in ipairs({-1, 1}) do
-                        for _, sy in ipairs({-1, 1}) do
-                            for _, sz in ipairs({-1, 1}) do
-                                local corner = boundsCFrame:PointToWorldSpace(Vector3.new(
-                                    sx * boundsSize.X * 0.5,
-                                    sy * boundsSize.Y * 0.5,
-                                    sz * boundsSize.Z * 0.5
-                                ))
-                                local flatCorner = Vector3.new(corner.X, 0, corner.Z)
-                                local forwardProjection = flatCorner:Dot(forward)
-                                local rightProjection = flatCorner:Dot(right)
-                                minForward = math.min(minForward, forwardProjection)
-                                maxForward = math.max(maxForward, forwardProjection)
-                                minRight = math.min(minRight, rightProjection)
-                                maxRight = math.max(maxRight, rightProjection)
-                            end
-                        end
-                    end
-                end
-            end
-        end
-        if boundsFound == 0 or minForward == math.huge or minRight == math.huge then
-            UpdateHoldAnimalControls("Could not read Zone1, Zone2, and Zone4 boundaries")
-            return false
-        end
-
-        -- Stay a little inside the physical boundary to avoid clipping against walls.
-        local edgeInset = 50
-        minForward += edgeInset
-        maxForward -= edgeInset
-        minRight += edgeInset
-        maxRight -= edgeInset
-        if maxForward <= minForward or maxRight <= minRight then
-            UpdateHoldAnimalControls("Zone boundaries are too small for a perimeter patrol")
-            return false
-        end
+        local patrolCenter = Vector3.new(
+            (zone1.X + zone2.X + zone4.X) / 3,
+            root.Position.Y,
+            (zone1.Z + zone2.Z + zone4.Z) / 3
+        )
+        local centerForward = patrolCenter:Dot(forward)
+        local centerRight = patrolCenter:Dot(right)
+        local borderRadius = 80
+        local minForward = centerForward - borderRadius
+        local maxForward = centerForward + borderRadius
+        local minRight = centerRight - borderRadius
+        local maxRight = centerRight + borderRadius
         local function pointOnPerimeter(forwardProjection, rightProjection)
             return forward * forwardProjection + right * rightProjection
                 + Vector3.new(0, root.Position.Y, 0)
         end
         local patrolPoints = {
-            -- First move to the center of the combined Zone1/Zone2/Zone4 patrol area.
-            pointOnPerimeter((minForward + maxForward) * 0.5, (minRight + maxRight) * 0.5),
-            -- Then begin the existing four-edge perimeter route.
+            -- First move to the center, then loop around the 80-stud border.
+            patrolCenter,
             pointOnPerimeter(minForward, maxRight),
             pointOnPerimeter(maxForward, maxRight),
             pointOnPerimeter(maxForward, minRight),
