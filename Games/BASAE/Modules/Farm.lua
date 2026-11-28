@@ -1973,6 +1973,7 @@ return function(Context)
     local AnimalFolderConnection
     local FlingRemoteConnection
     FlingRecoveryActive = false
+    local FlingRecoveryPending = false
     local FlingAnimalTarget
     local HandleFlingRecovery
     CarriedAnimalWatch = {}
@@ -2592,7 +2593,7 @@ return function(Context)
                         lastReturnDistance = math.huge
                         TouchAutomationProgress("RETURNING_FROM_ZONE13:EXITED")
                         if startHoldPatrolAfterGate then
-                            humanoid:Move(Vector3.zero, false)
+                            -- CastleGATE is a pass-through waypoint; let the patrol take over without a full stop.
                             connection:Disconnect()
                             connection = nil
                             if ReturnMovementConnection then ReturnMovementConnection = nil end
@@ -3846,7 +3847,7 @@ return function(Context)
                 if not AutoPickupEnabled then
                     -- Keep the queue and its de-duplication markers intact while disabled.
                     task.wait(0.25)
-                elseif not PickupRequested and not ReturningAfterPickup and not FlingRecoveryActive then
+                elseif not PickupRequested and not ReturningAfterPickup and not FlingRecoveryActive and not FlingRecoveryPending then
                     local nextPickup = table.remove(PendingAnimalPickups, 1)
                     if nextPickup then PendingAnimalPickupSet[nextPickup] = nil end
                     if nextPickup and nextPickup.Parent then
@@ -3945,15 +3946,21 @@ return function(Context)
             end
         end
         if not AutoPickupEnabled then
+            FlingRecoveryPending = false
             SetTrackerStatus("Fling detected: recovery cancelled because Auto Pickup is OFF.")
             return
         end
         if FlingRecoveryActive then
+            FlingRecoveryPending = false
             SetTrackerStatus("Fling recovery event received while recovery is active; ignoring duplicate trigger.")
             return
         end
-        if carriedAnimalLost and not ReturningAfterPickup and not PickupRequested then return end
+        if carriedAnimalLost and not ReturningAfterPickup and not PickupRequested then
+            FlingRecoveryPending = false
+            return
+        end
         if not carriedAnimalLost and not CarriedAnimalWatch.model and not ReturningAfterPickup and not PickupRequested then
+            FlingRecoveryPending = false
             SetTrackerStatus("Fling event ignored: no active animal pickup or carried animal.")
             return
         end
@@ -3961,6 +3968,7 @@ return function(Context)
         local targetAnimalName = (flingAnimal and flingAnimal.Name) or FlingTargetAnimalName
         local targetWeightKg = FlingTargetWeightKg
         if not targetAnimalName then
+            FlingRecoveryPending = false
             SetTrackerStatus("Fling recovery skipped: tracked animal name is unavailable.")
             return
         end
@@ -4046,6 +4054,7 @@ return function(Context)
         local interruptedHumanoid = interruptedCharacter and interruptedCharacter:FindFirstChildOfClass("Humanoid")
         if interruptedHumanoid then interruptedHumanoid:Move(Vector3.zero, false) end
     
+        FlingRecoveryPending = false
         FlingRecoveryActive = true
         local recoverySearchToken = PickupGeneration
         TouchAutomationProgress("FLING_RECOVERY:FIND_DROPPED_ANIMAL")
@@ -4381,14 +4390,25 @@ return function(Context)
             if FlingTargetWeightKg == nil and carriedWeight ~= nil then
                 FlingTargetWeightKg = carriedWeight
             end
+            -- Pause queued pickups synchronously before deferred recovery starts.
+            if AutoPickupEnabled and (ReturningAfterPickup or PickupRequested) then
+                FlingRecoveryPending = true
+            end
             task.defer(function()
-                if Runtime.Stopped or ScriptShuttingDown or CarriedAnimalWatch.model ~= nil
-                    or not AutoPickupEnabled
-                    or (not ReturningAfterPickup and not PickupRequested) then return end
+                if Runtime.Stopped or ScriptShuttingDown then
+                    FlingRecoveryPending = false
+                    return
+                end
+                if CarriedAnimalWatch.model ~= nil or not AutoPickupEnabled
+                    or (not ReturningAfterPickup and not PickupRequested) then
+                    FlingRecoveryPending = false
+                    return
+                end
                 local character = LocalPlayer.Character
                 local root = character and character:FindFirstChild("HumanoidRootPart")
                 local basePosition = GetSafeZonePosition()
                 if root and basePosition and (root.Position - basePosition).Magnitude <= 10 then
+                    FlingRecoveryPending = false
                     SetTrackerStatus("CarriedAnimal disappeared near base; treating it as a normal bank instead of recovery.")
                     return
                 end
