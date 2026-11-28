@@ -2242,8 +2242,8 @@ return function(Context)
             return false
         end
 
-        -- Use the average center of Zone1, Zone2, and Zone4 as the patrol center.
-        -- The patrol border extends 80 studs from that center in each direction.
+        -- Build a rectangle from the projected centers of Zone1, Zone2, and Zone4.
+        -- Keep the route 30 studs inside the outermost zone-center extents as a safety margin.
         local forward = Vector3.new(zone4.X - zone2.X, 0, zone4.Z - zone2.Z)
         if forward.Magnitude < 1 then
             UpdateHoldAnimalControls("Zone2 and Zone4 are too close to determine patrol direction")
@@ -2251,24 +2251,39 @@ return function(Context)
         end
         forward = forward.Unit
         local right = Vector3.new(-forward.Z, 0, forward.X)
-        local patrolCenter = Vector3.new(
-            (zone1.X + zone2.X + zone4.X) / 3,
-            root.Position.Y,
-            (zone1.Z + zone2.Z + zone4.Z) / 3
-        )
-        local centerForward = patrolCenter:Dot(forward)
-        local centerRight = patrolCenter:Dot(right)
-        local borderRadius = 30
-        local minForward = centerForward - borderRadius
-        local maxForward = centerForward + borderRadius
-        local minRight = centerRight - borderRadius
-        local maxRight = centerRight + borderRadius
+        local zoneCenters = {zone1, zone2, zone4}
+        local minForward, maxForward = math.huge, -math.huge
+        local minRight, maxRight = math.huge, -math.huge
+        for _, zoneCenter in ipairs(zoneCenters) do
+            local flatCenter = Vector3.new(zoneCenter.X, 0, zoneCenter.Z)
+            local forwardProjection = flatCenter:Dot(forward)
+            local rightProjection = flatCenter:Dot(right)
+            minForward = math.min(minForward, forwardProjection)
+            maxForward = math.max(maxForward, forwardProjection)
+            minRight = math.min(minRight, rightProjection)
+            maxRight = math.max(maxRight, rightProjection)
+        end
+
+        local wallSafetyMargin = 30
+        minForward += wallSafetyMargin
+        maxForward -= wallSafetyMargin
+        minRight += wallSafetyMargin
+        maxRight -= wallSafetyMargin
+        if maxForward <= minForward or maxRight <= minRight then
+            UpdateHoldAnimalControls("Zone centers are too close for a safe rectangular patrol")
+            return false
+        end
+
+        local centerForward = (minForward + maxForward) * 0.5
+        local centerRight = (minRight + maxRight) * 0.5
+        local patrolCenter = forward * centerForward + right * centerRight
+            + Vector3.new(0, root.Position.Y, 0)
         local function pointOnPerimeter(forwardProjection, rightProjection)
             return forward * forwardProjection + right * rightProjection
                 + Vector3.new(0, root.Position.Y, 0)
         end
         local patrolPoints = {
-            -- First move to the center, then loop around the 80-stud border.
+            -- First move to the center, then loop around the inset rectangular route.
             patrolCenter,
             pointOnPerimeter(minForward, maxRight),
             pointOnPerimeter(maxForward, maxRight),
