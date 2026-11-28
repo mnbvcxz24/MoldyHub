@@ -2258,7 +2258,7 @@ return function(Context)
         )
         local centerForward = patrolCenter:Dot(forward)
         local centerRight = patrolCenter:Dot(right)
-        local borderRadius = 80
+        local borderRadius = 30
         local minForward = centerForward - borderRadius
         local maxForward = centerForward + borderRadius
         local minRight = centerRight - borderRadius
