@@ -2311,6 +2311,9 @@ return function(Context)
                 + Vector3.new(0, root.Position.Y, 0)
         end
         local patrolPoints = {
+            -- First move to the center of the combined Zone1/Zone2/Zone4 patrol area.
+            pointOnPerimeter((minForward + maxForward) * 0.5, (minRight + maxRight) * 0.5),
+            -- Then begin the existing four-edge perimeter route.
             pointOnPerimeter(minForward, maxRight),
             pointOnPerimeter(maxForward, maxRight),
             pointOnPerimeter(maxForward, minRight),
