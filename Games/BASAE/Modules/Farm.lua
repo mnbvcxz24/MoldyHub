@@ -4086,40 +4086,47 @@ return function(Context)
                 finishFlingRecovery()
                 return
             end
-            local function positionOf(candidate)
-                local parent = candidate and candidate.Parent
-                while parent and parent ~= workspace do
-                    if parent:IsA("Attachment") then return parent.WorldPosition end
-                    if parent:IsA("BasePart") then return parent.Position end
-                    if parent:IsA("Model") then return parent:GetPivot().Position end
-                    parent = parent.Parent
-                end
-                return nil
+            -- Recovery uses the same separate Workspace ProximityAnchor lookup
+            -- as the normal pickup path. Prompt identity comes from ObjectText,
+            -- not prompt position or distance.
+            local targetWeightKg = (flingAnimal and GetPickupWeightKg(flingAnimal))
+                or ParseWeightKg(FlingTargetWeightKg)
+            local function normalizePromptIdentity(value)
+                return tostring(value or ""):lower():gsub("[%s%p_]+", "")
             end
-            local function findNearbyStealPrompt()
-                local anchor = workspace:FindFirstChild("PromptAnchor")
-                if not anchor then return nil, nil end
-                local nearest = math.huge
-                local bestPrompt, bestPosition
-                for _, candidate in ipairs(anchor:GetDescendants()) do
-                    if candidate:IsA("ProximityPrompt") and candidate.Name == "StealPrompt" and candidate.Enabled then
-                        local pos = positionOf(candidate)
-                        if pos then
-                            local distance = (pos - recoveryPosition).Magnitude
-                            if distance < nearest and distance <= 12 then
-                                nearest, bestPrompt, bestPosition = distance, candidate, pos
-                            end
+            local normalizedTargetName = normalizePromptIdentity(targetAnimalName)
+            local function promptMatchesRecoveryTarget(candidate)
+                if not candidate or not candidate:IsA("ProximityPrompt") then return false end
+                local visibleObjectText = tostring(candidate.ObjectText or ""):gsub("<[^>]->", "")
+                local normalizedObjectText = normalizePromptIdentity(visibleObjectText)
+                if normalizedTargetName == "" or not normalizedObjectText:find(normalizedTargetName, 1, true) then
+                    return false
+                end
+                local weightText = visibleObjectText:match("([%d,%.]+)%s*[Kk][Gg]")
+                local promptWeightKg = weightText and ParseWeightKg(weightText .. "Kg") or nil
+                if not targetWeightKg or not promptWeightKg then return false end
+                local tolerance = math.max(0.01, math.abs(targetWeightKg) * 0.000001)
+                return math.abs(promptWeightKg - targetWeightKg) <= tolerance
+            end
+            local function findMatchingRecoveryPrompt()
+                local descendants = workspace:GetDescendants()
+                for index = #descendants, 1, -1 do
+                    local anchor = descendants[index]
+                    if anchor.Name == "ProximityAnchor" then
+                        local candidate = anchor:FindFirstChild("StealPrompt")
+                        if candidate and candidate:IsA("ProximityPrompt")
+                            and candidate.Enabled and promptMatchesRecoveryTarget(candidate) then
+                            return candidate
                         end
                     end
                 end
-                return bestPrompt, bestPosition
+                return nil
             end
-            local prompt, promptPosition = findNearbyStealPrompt()
-            local promptLogged = prompt ~= nil
+            local prompt = findMatchingRecoveryPrompt()
             if prompt then
-                SetTrackerStatus(string.format("FLING RECOVERY cached StealPrompt %.1f studs from animal; moving immediately.", (promptPosition - recoveryPosition).Magnitude))
+                SetTrackerStatus("FLING RECOVERY matched the dropped animal using ProximityAnchor > StealPrompt.ObjectText.")
             else
-                SetTrackerStatus("FLING RECOVERY: searching for StealPrompt while moving toward the animal.")
+                SetTrackerStatus("FLING RECOVERY: searching ProximityAnchor ObjectText while moving toward the animal.")
             end
             SetTrackerStatus(string.format(
                 "FLING RECOVERY found dropped %s in AnimalPickups at (%.3f, %.3f, %.3f).",
@@ -4157,13 +4164,7 @@ return function(Context)
                 end
                 local livePosition = getTrackedAnimalPosition()
                 if livePosition then recoveryPosition = livePosition end
-                if not prompt then
-                    prompt, promptPosition = findNearbyStealPrompt()
-                    if prompt and not promptLogged then
-                        promptLogged = true
-                        SetTrackerStatus(string.format("FLING RECOVERY found StealPrompt while moving (%.1f studs from animal).", (promptPosition - recoveryPosition).Magnitude))
-                    end
-                end
+                if not prompt then prompt = findMatchingRecoveryPrompt() end
                 local offset = Vector3.new(recoveryPosition.X - root.Position.X, 0, recoveryPosition.Z - root.Position.Z)
                 local distance = offset.Magnitude
                 if distance <= 4 then break end
@@ -4220,11 +4221,9 @@ return function(Context)
             end
             local searchDeadline = os.clock() + 1.5
             if not prompt then
-                SetTrackerStatus(string.format("FLING RECOVERY arrived near animal (%.1f studs); brief final StealPrompt check.", arrivalDistance))
+                SetTrackerStatus("FLING RECOVERY arrived at animal; checking for matching ProximityAnchor StealPrompt.ObjectText.")
                 repeat
-                    local livePosition = getTrackedAnimalPosition()
-                    if livePosition then recoveryPosition = livePosition end
-                    prompt, promptPosition = findNearbyStealPrompt()
+                    prompt = findMatchingRecoveryPrompt()
                     if prompt then break end
                     task.wait(0.1)
                 until os.clock() >= searchDeadline or PickupGeneration ~= flingToken
@@ -4233,64 +4232,10 @@ return function(Context)
                 finishFlingRecovery()
                 return
             end
-            if not prompt or not prompt.Parent or not prompt.Enabled or not promptPosition then
+            if not prompt or not prompt.Parent or not prompt.Enabled
+                or not promptMatchesRecoveryTarget(prompt) then
                 PickupRequested = false
-                SetTrackerStatus("FLING RECOVERY failed: no enabled StealPrompt within 12 studs of the current animal location.")
-                if AutoBreakEnabled and StartAutoBreak then StartAutoBreak() end
-                finishFlingRecovery()
-                return
-            end
-            SetTrackerStatus(string.format("FLING RECOVERY found nearest prompt %.1f studs from the animal; verifying prompt position.", (promptPosition - recoveryPosition).Magnitude))
-            local moveStarted = os.clock()
-            local bestPromptDistance = math.huge
-            TouchAutomationProgress("FLING_RECOVERY:PROMPT_APPROACH")
-            while not Runtime.Stopped and PickupRequested and PickupGeneration == flingToken and prompt.Parent and prompt.Enabled and humanoid.Health > 0 do
-                promptPosition = positionOf(prompt) or promptPosition
-                local locationError = (promptPosition - recoveryPosition).Magnitude
-                if locationError > 14 then
-                    humanoid:Move(Vector3.zero, false)
-                    PickupRequested = false
-                    SetTrackerStatus(string.format("FLING RECOVERY cancelled: prompt moved %.1f studs away from the animal location.", locationError))
-                    if AutoBreakEnabled and StartAutoBreak then StartAutoBreak() end
-                    finishFlingRecovery()
-                    return
-                end
-                local offset = Vector3.new(promptPosition.X - root.Position.X, 0, promptPosition.Z - root.Position.Z)
-                local distanceToPrompt = (promptPosition - root.Position).Magnitude
-                if distanceToPrompt < bestPromptDistance - 0.75 then
-                    bestPromptDistance = distanceToPrompt
-                    TouchAutomationProgress()
-                end
-                if distanceToPrompt <= math.min(prompt.MaxActivationDistance, 5) then break end
-                if os.clock() - moveStarted >= 25 then
-                    humanoid:Move(Vector3.zero, false)
-                    PickupRequested = false
-                    SetTrackerStatus("FLING RECOVERY cancelled: timed out reaching the verified prompt.")
-                    if AutoBreakEnabled and StartAutoBreak then StartAutoBreak() end
-                    finishFlingRecovery()
-                    return
-                end
-                humanoid:Move(offset.Magnitude > 0 and offset.Unit or Vector3.zero, false)
-                task.wait(0.05)
-            end
-            humanoid:Move(Vector3.zero, false)
-            if PickupGeneration ~= flingToken then
-                finishFlingRecovery()
-                return
-            end
-            if not PickupRequested or not prompt.Parent or not prompt.Enabled or humanoid.Health <= 0 then
-                PickupRequested = false
-                SetTrackerStatus("FLING RECOVERY cancelled: prompt or character became unavailable.")
-                if AutoBreakEnabled and StartAutoBreak then StartAutoBreak() end
-                finishFlingRecovery()
-                return
-            end
-            promptPosition = positionOf(prompt) or promptPosition
-            local finalPlayerDistance = (promptPosition - root.Position).Magnitude
-            local finalLocationError = (promptPosition - recoveryPosition).Magnitude
-            if finalPlayerDistance > math.min(prompt.MaxActivationDistance, 5) or finalLocationError > 14 then
-                PickupRequested = false
-                SetTrackerStatus(string.format("FLING RECOVERY blocked by location verification: player=%.1f studs, animal mismatch=%.1f studs.", finalPlayerDistance, finalLocationError))
+                SetTrackerStatus("FLING RECOVERY failed: no matching enabled ProximityAnchor StealPrompt for the dropped animal.")
                 if AutoBreakEnabled and StartAutoBreak then StartAutoBreak() end
                 finishFlingRecovery()
                 return
@@ -4300,13 +4245,10 @@ return function(Context)
                 finishFlingRecovery()
                 return
             end
-            promptPosition = positionOf(prompt) or promptPosition
             if LocalPlayer.Character ~= character or not character.Parent or humanoid.Health <= 0
-                or not prompt.Parent or not prompt.Enabled
-                or (promptPosition - root.Position).Magnitude > math.min(prompt.MaxActivationDistance, 5)
-                or (promptPosition - recoveryPosition).Magnitude > 14 then
+                or not prompt.Parent or not prompt.Enabled or not promptMatchesRecoveryTarget(prompt) then
                 PickupRequested = false
-                SetTrackerStatus("FLING RECOVERY blocked: prompt moved outside the verified pickup range.")
+                SetTrackerStatus("FLING RECOVERY blocked: matched ProximityAnchor StealPrompt became unavailable or its ObjectText changed.")
                 if AutoBreakEnabled and StartAutoBreak then StartAutoBreak() end
                 finishFlingRecovery()
                 return
