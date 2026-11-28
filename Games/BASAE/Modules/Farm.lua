@@ -3546,7 +3546,7 @@ return function(Context)
                 end)
             end
             if not fallbackOk then
-                warn("[BASAE AutoPickup] E-key fallback failed for " .. tostring(pickup.Name) .. ": " .. tostring(fallbackErr))
+                warn("[BASAE Fallback Debug] E-key fallback failed for " .. tostring(pickup.Name) .. ": " .. tostring(fallbackErr))
             end
             local fallbackConfirmDeadline = os.clock() + 0.5
             local fallbackConfirmed = false
@@ -3574,7 +3574,7 @@ return function(Context)
             ActivePickupCPS = -1
             SetTrackerStatus("E-key fallback did not confirm pickup for " .. pickup.Name .. ": " .. promptState
                 .. (fallbackOk and "" or (" | " .. tostring(fallbackErr))))
-            warn("[BASAE AutoPickup] Prompt lookup and E-key fallback failed for " .. tostring(pickup.Name) .. ".")
+            warn("[BASAE Fallback Debug] Prompt lookup and E-key fallback failed for " .. tostring(pickup.Name) .. ".")
             task.delay(2, function()
                 if pickup.Parent and AutoPickupEnabled then PickupMonitorSeen[pickup] = nil end
             end)
