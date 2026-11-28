@@ -2230,6 +2230,7 @@ return function(Context)
         end
         local hasCarried = CarriedAnimalWatch and CarriedAnimalWatch.model ~= nil
         local canStop = HoldPatrolActive or hasCarried or PickupRequested == true
+            or CurrentTarget ~= nil or WaitingForPickup == true
         if HoldAnimalStopButton then
             HoldAnimalStopButton.Active = canStop
             HoldAnimalStopButton.AutoButtonColor = canStop
@@ -2297,7 +2298,8 @@ return function(Context)
     end
 
     StopHoldAnimalPatrol = function(dropInZone1, reason)
-        if PickupRequested and not (CarriedAnimalWatch and CarriedAnimalWatch.model) then
+        if not (CarriedAnimalWatch and CarriedAnimalWatch.model)
+            and (PickupRequested or CurrentTarget ~= nil or WaitingForPickup == true) then
             HoldStopRequested = true
             UpdateHoldAnimalControls("Stop requested; will drop in Zone 1 after pickup is confirmed")
             return
