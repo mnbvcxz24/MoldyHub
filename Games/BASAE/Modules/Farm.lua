@@ -3465,8 +3465,8 @@ return function(Context)
         local function promptMatchesPickup(candidate)
             if not candidate or not candidate:IsA("ProximityPrompt") then return false, "invalid ProximityPrompt" end
 
-            -- The actual hierarchy is Workspace > PromptAnchor > StealPrompt > ProximityPrompt.
-            -- Match the innermost ProximityPrompt's ObjectText by animal name + KG.
+            -- The actual hierarchy is Workspace > ProximityAnchor > StealPrompt.
+            -- Match StealPrompt.ObjectText by animal name + KG; do not rank prompts by distance.
             local objectText = tostring(candidate.ObjectText or "")
             local visibleObjectText = objectText:gsub("<[^>]->", "")
             local normalizedObjectText = normalizePromptIdentity(visibleObjectText)
