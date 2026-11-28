@@ -108,6 +108,16 @@ return function(Context)
     MarkUnderDevelopment(AutoTreadmillCard)
 
     local AutoPickupEnabled = false
+    local HoldAnimalEnabled = type(SavedConfig.Farm) == "table" and SavedConfig.Farm.HoldAnimal == true
+    local HoldAnimalStatusLabel
+    local HoldAnimalStopButton
+    local HoldPatrolActive = false
+    local HoldPatrolConnection
+    local HoldStopRequested = false
+    local StartHoldAnimalPatrol
+    local StopHoldAnimalPatrol
+    local UpdateHoldAnimalControls
+    local CarriedAnimalWatch = {}
     local AnimalPickups
     local RescanAnimalPickups
     local CurrentTarget, ArrivedAtTarget, WaitingForPickup
@@ -146,6 +156,47 @@ return function(Context)
     AutoPickupToggle.Size = UDim2.fromOffset(48, 24)
     local AutoPickupTitle = AutoPickupCard:FindFirstChildWhichIsA("TextLabel")
     if AutoPickupTitle then AutoPickupTitle.Size = UDim2.new(1, -78, 0, 22) end
+
+    local HoldAnimalCard = CreateCard(TreadmillRow, "Hold Animal", "")
+    HoldAnimalCard.Position = UDim2.new(0.5, 5, 0, 0)
+    HoldAnimalCard.Size = UDim2.new(0.5, -5, 0, 80)
+    local HoldAnimalToggle = CreateToggle(HoldAnimalCard, "", HoldAnimalEnabled, function(enabled)
+        HoldAnimalEnabled = enabled
+        HoldStopRequested = false
+        AddDebugLog("[Hold Animal] " .. (enabled and "ON." or "OFF."))
+        if not enabled and HoldPatrolActive and StopHoldAnimalPatrol then
+            StopHoldAnimalPatrol(false, "Hold mode disabled; returning to base.")
+        end
+        if UpdateHoldAnimalControls then UpdateHoldAnimalControls() end
+    end)
+    HoldAnimalToggle.Position = UDim2.new(1, -58, 0, 7)
+    HoldAnimalToggle.Size = UDim2.fromOffset(48, 24)
+    local HoldAnimalTitle = HoldAnimalCard:FindFirstChildWhichIsA("TextLabel")
+    if HoldAnimalTitle then HoldAnimalTitle.Size = UDim2.new(1, -78, 0, 22) end
+    HoldAnimalStatusLabel = Create("TextLabel", {
+        Name = "HoldAnimalStatus",
+        Parent = HoldAnimalCard,
+        Position = UDim2.fromOffset(11, 34),
+        Size = UDim2.new(1, -22, 0, 18),
+        BackgroundTransparency = 1,
+        Text = "Status: Waiting for eligible animal",
+        TextColor3 = Theme.Gray,
+        Font = Enum.Font.Gotham,
+        TextSize = 8,
+        TextWrapped = true,
+        TextXAlignment = Enum.TextXAlignment.Left
+    })
+    HoldAnimalStopButton = CreateButton(HoldAnimalCard, "Stop & Drop in Zone 1", function()
+        if StopHoldAnimalPatrol then
+            StopHoldAnimalPatrol(true, "Hold stopped; dropping the carried animal in Zone 1.")
+        end
+    end)
+    HoldAnimalStopButton.Position = UDim2.fromOffset(11, 55)
+    HoldAnimalStopButton.Size = UDim2.new(1, -22, 0, 20)
+    HoldAnimalStopButton.Active = false
+    HoldAnimalStopButton.AutoButtonColor = false
+    HoldAnimalStopButton.TextTransparency = 0.35
+
     -- Auto Fuse removed: card, polling loop, toggles, and requirement scanning are intentionally disabled.
     local RarityFilterOpen = false
     local RaritiesFolder = game:GetService("ReplicatedStorage"):WaitForChild("Rarities")
@@ -1942,7 +1993,7 @@ return function(Context)
     FlingRecoveryActive = false
     local FlingAnimalTarget
     local HandleFlingRecovery
-    local CarriedAnimalWatch = {}
+    CarriedAnimalWatch = {}
     local CancelFlingRecovery
     local LastAutomationProgressAt = os.clock()
     local AutomationProgressStage = "INITIALIZING"
@@ -2162,6 +2213,111 @@ return function(Context)
         end)
         return ok and pivot and pivot.Position or nil
     end
+
+    local function GetHoldZoneCenter(zoneName)
+        local zone = ZoneBuilds and ZoneBuilds:FindFirstChild(zoneName)
+        if not zone then return nil end
+        local ok, position = pcall(function()
+            if zone:IsA("BasePart") then return zone.Position end
+            return zone:GetPivot().Position
+        end)
+        return ok and position or nil
+    end
+
+    UpdateHoldAnimalControls = function(message)
+        if message and HoldAnimalStatusLabel then
+            HoldAnimalStatusLabel.Text = "Status: " .. tostring(message)
+        end
+        local hasCarried = CarriedAnimalWatch and CarriedAnimalWatch.model ~= nil
+        local canStop = HoldPatrolActive or hasCarried or PickupRequested == true
+        if HoldAnimalStopButton then
+            HoldAnimalStopButton.Active = canStop
+            HoldAnimalStopButton.AutoButtonColor = canStop
+            HoldAnimalStopButton.TextTransparency = canStop and 0 or 0.35
+        end
+    end
+
+    StartHoldAnimalPatrol = function()
+        local character, humanoid, root = WaitForCharacterAndParts(10, function()
+            return ReturningAfterPickup and HoldAnimalEnabled and not ScriptShuttingDown
+        end)
+        if not character then
+            UpdateHoldAnimalControls("Could not start patrol: character unavailable")
+            return false
+        end
+        local zone2 = GetHoldZoneCenter("Zone2")
+        local zone4 = GetHoldZoneCenter("Zone4")
+        local zone1 = GetHoldZoneCenter("Zone1")
+        if not zone1 or not zone2 or not zone4 then
+            UpdateHoldAnimalControls("Zone1, Zone2, or Zone4 is missing; cannot build patrol")
+            return false
+        end
+
+        -- Define "right" from the character's perspective while facing Zone2 -> Zone4.
+        local forward = Vector3.new(zone4.X - zone2.X, 0, zone4.Z - zone2.Z)
+        if forward.Magnitude < 1 then
+            UpdateHoldAnimalControls("Zone2 and Zone4 are too close to determine patrol direction")
+            return false
+        end
+        forward = forward.Unit
+        local right = Vector3.new(-forward.Z, 0, forward.X)
+        local laneOffset = 12
+        local patrolPoints = {
+            zone2 + right * laneOffset,
+            zone4 + right * laneOffset,
+            zone4 - right * laneOffset,
+            zone1 - right * laneOffset,
+            zone1 + right * laneOffset
+        }
+        local waypointIndex = 1
+        HoldPatrolActive = true
+        UpdateHoldAnimalControls("Holding animal; rectangular patrol active")
+        TouchAutomationProgress("HOLD_ANIMAL_PATROL")
+        HoldPatrolConnection = game:GetService("RunService").RenderStepped:Connect(function()
+            if not HoldPatrolActive or not ReturningAfterPickup
+                or LocalPlayer.Character ~= character or not character.Parent
+                or not root.Parent or humanoid.Health <= 0 then
+                humanoid:Move(Vector3.zero, false)
+                if HoldPatrolConnection then HoldPatrolConnection:Disconnect(); HoldPatrolConnection = nil end
+                HoldPatrolActive = false
+                UpdateHoldAnimalControls("Patrol stopped; waiting for Stop & Drop")
+                return
+            end
+            local waypoint = patrolPoints[waypointIndex]
+            local offset = Vector3.new(waypoint.X - root.Position.X, 0, waypoint.Z - root.Position.Z)
+            if offset.Magnitude <= 5 then
+                waypointIndex += 1
+                if waypointIndex > #patrolPoints then waypointIndex = 1 end
+                TouchAutomationProgress()
+            elseif offset.Magnitude > 0.05 then
+                humanoid:Move(offset.Unit, false)
+            end
+        end)
+        return true
+    end
+
+    StopHoldAnimalPatrol = function(dropInZone1, reason)
+        if PickupRequested and not (CarriedAnimalWatch and CarriedAnimalWatch.model) then
+            HoldStopRequested = true
+            UpdateHoldAnimalControls("Stop requested; will drop in Zone 1 after pickup is confirmed")
+            return
+        end
+        if HoldPatrolConnection then
+            HoldPatrolConnection:Disconnect()
+            HoldPatrolConnection = nil
+        end
+        HoldPatrolActive = false
+        local character = LocalPlayer.Character
+        local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+        if humanoid then humanoid:Move(Vector3.zero, false) end
+        if CarriedAnimalWatch and CarriedAnimalWatch.model then
+            ReturningAfterPickup = false
+            ReturnToPickup(reason or "Hold stopped; returning to Zone 1.", dropInZone1 == true)
+        else
+            UpdateHoldAnimalControls("No confirmed carried animal to drop")
+        end
+    end
+
     function EquipHotbarOne()
         local currentPlayer = LocalPlayer or game:GetService("Players").LocalPlayer
         local character = currentPlayer and currentPlayer.Character
@@ -2233,7 +2389,7 @@ return function(Context)
     end))
     local PendingReturnAfterFling = false
     local PendingReturnAfterFlingReason = nil
-    function ReturnToPickup(reason)
+    function ReturnToPickup(reason, forceZone1Drop)
         if FlingRecoveryActive then
             PendingReturnAfterFling = true
             PendingReturnAfterFlingReason = reason or "Pickup confirmed. Returning to base."
@@ -2241,12 +2397,23 @@ return function(Context)
             return
         end
         if ReturningAfterPickup then return end
-        local useZoneDrop = DropInZone1Enabled == true
+        local useZoneDrop = forceZone1Drop == true or DropInZone1Enabled == true or HoldAnimalEnabled == true
         -- Preserve pickup identity, qualification reason, and source zone before ClearPickupLock releases ActivePickup.
         local carryingAnimalName = ActivePickup and ActivePickup.Name or FlingTargetAnimalName or "animal"
         local carryingPickupReason = ActivePickup and ActivePickup:GetAttribute("MoldyHub_BASAE_PickupReason") or "Reason unavailable"
         local returnPickupZoneName = LastAnimalPickupZoneName or GetPickupZoneName(ActivePickup)
         ClearPickupLock()
+        if HoldAnimalEnabled and not forceZone1Drop and not HoldStopRequested then
+            ReturningAfterPickup = true
+            SetAutoBreakStatus("Holding: " .. tostring(carryingAnimalName))
+            if StartHoldAnimalPatrol and StartHoldAnimalPatrol() then
+                HoldStopRequested = false
+                return
+            end
+            ReturningAfterPickup = false
+            SetTrackerStatus("Hold patrol could not start; safely returning to Zone 1 instead.")
+        end
+        HoldStopRequested = false
         ReturningAfterPickup = true
         local returnToken = PickupGeneration
         TouchAutomationProgress("RETURNING_TO_BASE")
@@ -2422,6 +2589,9 @@ return function(Context)
                             task.wait(0.2)
                             local equipped = EquipHotbarOne()
                             ReturningAfterPickup = false
+                            HoldStopRequested = false
+                            HoldPatrolActive = false
+                            UpdateHoldAnimalControls("Ready; waiting for eligible animal")
                             if equipped then
                                 SetTrackerStatus(released and "Dropped in Zone 1; Pickaxe equipped." or "Zone 1 drop unconfirmed; Pickaxe equipped.")
                             end
@@ -4215,6 +4385,12 @@ return function(Context)
     end
     local existingCarriedFolder = workspace:FindFirstChild("CarriedAnimals")
     if existingCarriedFolder then CarriedAnimalWatch.Bind(existingCarriedFolder) end
+    task.spawn(function()
+        while not Runtime.Stopped and not ScriptShuttingDown do
+            UpdateHoldAnimalControls()
+            task.wait(0.25)
+        end
+    end)
     AnimalFolderConnection = TrackPersistentConnection(workspace.ChildAdded:Connect(function(child)
         if child.Name == "AnimalPickups" and not AnimalPickups then
             BindAnimalPickups(child)
@@ -5081,6 +5257,7 @@ return function(Context)
             HighestCash = HighestCashEnabled,
             UnindexedOnly = UnindexedOnlyEnabled,
             DropInZone1 = DropInZone1Enabled,
+            HoldAnimal = HoldAnimalEnabled,
             PickUpWithMutation = PickUpWithMutationEnabled,
             MutationRarities = (function()
                 local selected = {}
