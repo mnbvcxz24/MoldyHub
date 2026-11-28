@@ -3634,34 +3634,8 @@ return function(Context)
                 return
             end
             if PickupGeneration ~= pickupToken then return end
-            if not prompt or not prompt.Parent then
-                prompt = findMatchingPickupPrompt()
-                if not prompt then
-                    PickupRequested = false
-                    ActivePickup = nil
-                    ActivePickupCPS = -1
-                    SetTrackerStatus("Pickup cancelled: no replacement matching StealPrompt was available before activation.")
-                    if AutoBreakEnabled and StartAutoBreak then StartAutoBreak() end
-                    return
-                end
-            end
-            if not prompt.Parent then
-                PickupRequested = false
-                ActivePickup = nil
-                ActivePickupCPS = -1
-                SetTrackerStatus("Pickup cancelled: matched StealPrompt became unavailable before activation.")
-                if AutoBreakEnabled and StartAutoBreak then StartAutoBreak() end
-                return
-            end
-            local identityStillMatches, identityFailure = promptMatchesPickup(prompt)
-            if not identityStillMatches then
-                PickupRequested = false
-                ActivePickup = nil
-                ActivePickupCPS = -1
-                SetTrackerStatus("Pickup cancelled: StealPrompt identity changed before activation (" .. tostring(identityFailure) .. ").")
-                if AutoBreakEnabled and StartAutoBreak then StartAutoBreak() end
-                return
-            end
+            -- Prompt validity is checked by the three-pass scan/activation loop below.
+            -- Do not release the animal lock just because the first prompt vanished.
             local pickupConfirmed = false
             local carriedFolderBefore = workspace:FindFirstChild("CarriedAnimals")
             local carriedAnimalBefore = carriedFolderBefore and carriedFolderBefore:FindFirstChild("CarriedAnimal")
