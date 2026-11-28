@@ -2229,8 +2229,16 @@ return function(Context)
             HoldAnimalStatusLabel.Text = "Status: " .. tostring(message)
         end
         local hasCarried = CarriedAnimalWatch and CarriedAnimalWatch.model ~= nil
-        local canStop = HoldPatrolActive or hasCarried or PickupRequested == true
-            or CurrentTarget ~= nil or WaitingForPickup == true
+        local eligibleAvailable = false
+        if AnimalPickups then
+            for _, pickup in ipairs(AnimalPickups:GetChildren()) do
+                if pickup.Parent and pickup:GetAttribute("MoldyHub_BASAE_Qualified") == true then
+                    eligibleAvailable = true
+                    break
+                end
+            end
+        end
+        local canStop = hasCarried or eligibleAvailable
         if HoldAnimalStopButton then
             HoldAnimalStopButton.Active = canStop
             HoldAnimalStopButton.AutoButtonColor = canStop
@@ -2298,8 +2306,10 @@ return function(Context)
     end
 
     StopHoldAnimalPatrol = function(dropInZone1, reason)
+        local activePickupEligible = ActivePickup and ActivePickup.Parent
+            and ActivePickup:GetAttribute("MoldyHub_BASAE_Qualified") == true
         if not (CarriedAnimalWatch and CarriedAnimalWatch.model)
-            and (PickupRequested or CurrentTarget ~= nil or WaitingForPickup == true) then
+            and (PickupRequested or activePickupEligible) then
             HoldStopRequested = true
             UpdateHoldAnimalControls("Stop requested; will drop in Zone 1 after pickup is confirmed")
             return
