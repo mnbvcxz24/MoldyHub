@@ -68,7 +68,6 @@ return function(Context)
             TouchAutomationProgress(enabled and "AUTO_BREAK_ON" or "AUTO_BREAK_OFF")
         end
         AutoBreakToggleInitialized = true
-        AddDebugLog("[Auto Break] Toggle " .. (enabled and "ON" or "OFF"))
         if enabled then
             if StartAutoBreak then StartAutoBreak() end
         else
@@ -126,7 +125,6 @@ return function(Context)
     local AutoPickupToggle = CreateToggle(AutoPickupCard, "", false, function(enabled)
         AutoPickupEnabled = enabled
         table.clear(PickupMonitorSeen)
-        AddDebugLog("[Auto Pickup] " .. (enabled and "Monitoring ON." or "Monitoring OFF."))
         if enabled then
             task.defer(function()
                 task.wait()
@@ -163,7 +161,6 @@ return function(Context)
     local HoldAnimalToggle = CreateToggle(HoldAnimalCard, "", HoldAnimalEnabled, function(enabled)
         HoldAnimalEnabled = enabled
         HoldStopRequested = false
-        AddDebugLog("[Hold Animal] " .. (enabled and "ON." or "OFF."))
         if not enabled and HoldPatrolActive and StopHoldAnimalPatrol then
             StopHoldAnimalPatrol(false, "Hold mode disabled; returning to base.")
         end
@@ -437,16 +434,12 @@ return function(Context)
                     child.BackgroundColor3 = child.Name == "KGUnit_" .. unit and Theme.Selected or Theme.Card
                 end
             end
-            AddDebugLog("[Auto Pickup] KG threshold unit set to " .. unit .. ".")
         end)
     end
     KGThresholdInput.FocusLost:Connect(function()
         local rawAmount = tostring(KGThresholdInput.Text or ""):gsub(",", ""):match("^%s*(.-)%s*$")
         local amount = tonumber(rawAmount)
         KGThresholdAmount = amount and math.max(amount, 0) or 0
-        AddDebugLog(KGThresholdAmount > 0
-            and string.format("[Auto Pickup] KG priority threshold set to %s %s KG.", tostring(KGThresholdAmount), KGThresholdUnit)
-            or "[Auto Pickup] KG priority filter OFF.")
     end)
     local CPSFilter = {amount = type(SavedFarmConfig.CPSAmount) == "number" and math.max(SavedFarmConfig.CPSAmount, 0) or 0, unit = ({K = true, M = true, B = true, T = true, Qa = true})[SavedFarmConfig.CPSUnit] and SavedFarmConfig.CPSUnit or "K", options = {"K", "M", "B", "T", "Qa"}, open = false}
     Create("TextLabel", {
@@ -553,16 +546,12 @@ return function(Context)
                     child.BackgroundColor3 = child.Name == "CPSUnit_" .. unit and Theme.Selected or Theme.Card
                 end
             end
-            AddDebugLog("[Auto Pickup] Coins/second unit set to " .. unit .. ".")
         end)
     end
     CPSFilter.input.FocusLost:Connect(function()
         local rawAmount = tostring(CPSFilter.input.Text or ""):gsub(",", ""):match("^%s*(.-)%s*$")
         local amount = tonumber(rawAmount)
         CPSFilter.amount = amount and math.max(amount, 0) or 0
-        AddDebugLog(CPSFilter.amount > 0
-            and string.format("[Auto Pickup] Coins/second minimum set to %s %s/s.", tostring(CPSFilter.amount), CPSFilter.unit)
-            or "[Auto Pickup] Coins/second filter OFF.")
     end)
     local function CreatePickupCheckbox(parent, labelText, yPosition, callback, defaultEnabled)
         local CheckboxBorder = Create("Frame", {
@@ -633,12 +622,10 @@ return function(Context)
     local HighestCashEnabled = SavedFarmConfig.HighestCash == true
     local HighestCashToggle = CreatePickupCheckbox(AutoPickupCard, "Steal above your lowest $/s", 205, function(enabled)
         HighestCashEnabled = enabled
-        AddDebugLog("[Auto Pickup] " .. (enabled and "Lowest placed CPS filter ON." or "Lowest placed CPS filter OFF."))
     end, HighestCashEnabled)
     local UnindexedOnlyEnabled = SavedFarmConfig.UnindexedOnly == true
     local UnindexedOnlyToggle, UnindexedOnlyLabel = CreatePickupCheckbox(AutoPickupCard, "Steal not Index Animals", 231, function(enabled)
         UnindexedOnlyEnabled = enabled
-        AddDebugLog("[Auto Pickup] " .. (enabled and "Unindexed-only verification ON." or "Unindexed-only verification OFF."))
     end, UnindexedOnlyEnabled)
     UnindexedOnlyLabel.Size = UDim2.new(1, -78, 0, 22)
     local UnindexedGuideButton = Create("TextButton", {
@@ -689,12 +676,10 @@ return function(Context)
     local DropInZone1Enabled = SavedFarmConfig.DropInZone1 == true
     local DropInZone1Toggle = CreatePickupCheckbox(AutoPickupCard, "Drop the animal in Zone 1", 257, function(enabled)
         DropInZone1Enabled = enabled
-        AddDebugLog("[Auto Pickup] Drop in Zone 1 " .. (enabled and "ON." or "OFF."))
     end, DropInZone1Enabled)
     local PickUpWithMutationEnabled = SavedFarmConfig.PickUpWithMutation == true
     local PickUpWithMutationToggle = CreatePickupCheckbox(AutoPickupCard, "Steal animal with mutation", 283, function(enabled)
         PickUpWithMutationEnabled = enabled
-        AddDebugLog("[Auto Pickup] With Mutation " .. (enabled and "ON." or "OFF."))
     end, PickUpWithMutationEnabled)
     local MutationRarityFilterOpen = false
     local MutationRarityList
@@ -1395,7 +1380,6 @@ return function(Context)
             PriorityOpen = false
             if RefreshEggList then RefreshEggList() end
             if RefreshEggFilters then RefreshEggFilters() end
-            AddDebugLog("[Auto Break] Priority set to " .. tostring(option))
         end)
     end
     SortLargestButton = PriorityFilterButton
@@ -1864,13 +1848,11 @@ return function(Context)
     end
     local TitanicPriorityToggle = CreatePickupCheckbox(Card1, "Titanic Priority", AutoBreakControlLayout.TitanicY, function(enabled)
         TitanicPriorityEnabled = enabled
-        AddDebugLog("[Auto Break] TITANIC priority " .. (enabled and "ON" or "OFF"))
         if RefreshEggFilters then RefreshEggFilters() end
     end, SavedFarmConfig.TitanicPriority == true)
     local CollectGemsToggle = CreatePickupCheckbox(Card1, "Collect Gems", AutoBreakControlLayout.CollectGemsY, function(enabled)
         CollectGemsEnabled = enabled
         table.clear(VisitedGemDrops)
-        AddDebugLog("[Auto Break] Gem collection " .. (enabled and "ON" or "OFF"))
     end, SavedFarmConfig.CollectGems == true)
     AutoBreakStatusLabel = Create("TextLabel", {
         Name = "AutoBreakStatus",
@@ -2084,11 +2066,9 @@ return function(Context)
         elseif KGThresholdUnit == "Qi" then scale = 1e18 end
         local threshold = KGThresholdAmount * scale
         if not weight then
-            AddDebugLog("[KG] " .. pickup.Name .. " weight not detected; threshold=" .. tostring(threshold) .. " KG.")
             return false, nil
         end
         local matches = weight >= threshold
-        AddDebugLog("[KG] " .. pickup.Name .. " detected=" .. tostring(weight) .. " KG | minimum=" .. tostring(threshold) .. " KG | match=" .. tostring(matches))
         return matches, weight
     end
     function GetAnimalWeightKg(animal)
@@ -2116,7 +2096,6 @@ return function(Context)
     local FlingTargetWeightKg
     local HitEventConnection
     local SetTrackerStatus = function(message)
-        AddDebugLog("[Egg Tracker] " .. tostring(message))
     end
     function SetPickupPhase(phase, message)
         PickupPhase = phase
@@ -2318,7 +2297,7 @@ return function(Context)
         end
 
         -- Stay a little inside the physical boundary to avoid clipping against walls.
-        local edgeInset = 2
+        local edgeInset = 5
         minForward += edgeInset
         maxForward -= edgeInset
         minRight += edgeInset
@@ -2716,7 +2695,6 @@ return function(Context)
         return reference == target or reference:IsDescendantOf(target)
     end
     SetTrackerStatus = function(message)
-        AddDebugLog("[Egg Tracker] " .. tostring(message))
     end
     HitEventConnection = TrackPersistentConnection(HitEvent.OnClientEvent:Connect(function(eggReference, hitCounter, health)
         local target = CurrentTarget
@@ -3610,8 +3588,6 @@ return function(Context)
                     end)
                 end
                 if not fallbackOk then
-                    warn("[BASAE Fallback Debug] E-key fallback attempt " .. tostring(fallbackAttempt)
-                        .. " failed for " .. tostring(pickup.Name) .. ": " .. tostring(fallbackErr))
                 end
                 local confirmDeadline = os.clock() + 0.5
                 repeat
@@ -3626,16 +3602,12 @@ return function(Context)
                     task.wait(0.05)
                 until os.clock() >= confirmDeadline
                 if fallbackAttempt == 1 then
-                    warn("[BASAE Fallback Debug] E-key fallback attempt 1 did not confirm pickup for "
-                        .. tostring(pickup.Name) .. "; retrying E without moving.")
                     task.wait(0.15)
                 end
             end
-            warn("[BASAE Fallback Debug] Both E-key fallback attempts failed for " .. tostring(pickup.Name) .. ".")
             return false
         end
         if not prompt or not prompt:IsA("ProximityPrompt") then
-            warn("[BASAE Prompt Debug] All 3 prompt scans failed for " .. tostring(pickup.Name) .. ": " .. tostring(promptState))
             SetPickupPhase("ACTIVATING", pickup.Name .. " | 3 prompt scans failed; trying E twice while staying here.")
             SetTrackerStatus("No matching PromptAnchor StealPrompt for " .. pickup.Name .. "; trying E twice without moving.")
             local carriedFolderBeforeFallback = workspace:FindFirstChild("CarriedAnimals")
@@ -3793,7 +3765,6 @@ return function(Context)
             -- If all three prompt scans/activation passes fail, press E twice
             -- as a separate fallback sequence without releasing the pickup lock.
             if not pickupConfirmed and PickupGeneration == pickupToken and PickupRequested then
-                warn("[BASAE Prompt Debug] Three prompt scan/activation attempts failed for " .. tostring(pickup.Name) .. ".")
                 if tryEKeyFallbackTwice(carriedAnimalBefore) then
                     pickupConfirmed = true
                     SetTrackerStatus("Pickup confirmed by the two E-key fallback attempts for " .. pickup.Name .. ".")
@@ -3808,7 +3779,6 @@ return function(Context)
                 local detail = #activationErrors > 0 and (" Activation error: " .. table.concat(activationErrors, " | ")) or ""
                 SetPickupTracking(pickup, "Retry timeout: steal not confirmed", detail)
                 SetTrackerStatus("StealPrompt retry window expired for " .. pickup.Name .. "; released pickup lock." .. detail)
-                warn("[BASAE AutoPickup] Prompt activation failed for " .. tostring(pickup.Name) .. "." .. detail)
                 PickupMonitorSeen[pickup] = nil
                 if AutoBreakEnabled and StartAutoBreak then StartAutoBreak(true) end
                 return
@@ -3927,9 +3897,7 @@ return function(Context)
                 firesignal(CatchFlingRemote.OnClientEvent, "release")
             end)
             if released then
-                AddDebugLog("[Anti Knockback] Fling release signal fired.")
             else
-                AddDebugLog("[Anti Knockback] Fling release failed: " .. tostring(releaseError))
             end
         end
         if not AutoPickupEnabled then
@@ -4627,7 +4595,6 @@ return function(Context)
         AutoBreakStartBusy = false
         if not ok then
             SetTrackerStatus("Auto Break start failed: " .. tostring(err):gsub("[%r\\n]+", " "):sub(1, 180))
-            AddDebugLog("[Auto Break] Start failed: " .. tostring(err):gsub("[%r\\n]+", " "):sub(1, 180))
         end
     end
     StartAutoBreakInternal = function(forceRefresh)
@@ -4716,12 +4683,6 @@ return function(Context)
                 SetTrackerStatus("AUTO BREAK PRIORITY: selected " .. target.Name
                     .. " | " .. tostring(SortOrder)
                     .. (TitanicPriorityEnabled and (best.isTitanic and " | Titanic priority matched" or " | No Titanic category match") or ""))
-                AddDebugLog("[Auto Break] Selected " .. target.Name
-                    .. " | priority=" .. tostring(SortOrder)
-                    .. " | luck=" .. tostring(best.luck)
-                    .. " | kg=" .. tostring(best.kg)
-                    .. " | categoryTitanic=" .. tostring(best.isTitanic)
-                    .. " | candidates=" .. tostring(#priorityCandidates))
             end
         end
         if not target then
@@ -4794,7 +4755,6 @@ return function(Context)
 
                 SetAutoBreakStatus("Moving to Zone13 gate...")
                 SetTrackerStatus("No eligible egg found in selected zones; moving to the Zone13 gate to trigger spawning.")
-                AddDebugLog("[Auto Break] No eligible egg found; approaching Zone13 CastleGATE.")
                 local lastEggScan = 0
                 local lastProgressUpdate = 0
                 local gateRescanQueued = false
@@ -5278,14 +5238,11 @@ return function(Context)
     RefreshEggFilters = function()
         if not AutoBreakEnabled then return end
         if CurrentTarget and IsEggAvailable(CurrentTarget) then
-            AddDebugLog("[Auto Break] Filter changed; current egg remains locked until its HP reaches 0.")
             return
         end
         if FlingRecoveryActive or PickupRequested or ReturningAfterPickup or WaitingForPickup then
-            AddDebugLog("[Auto Break] Filter changed; will apply after the current pickup/recovery finishes.")
             return
         end
-        AddDebugLog("[Auto Break] No active target; scanning with the updated egg filters.")
         task.defer(function()
             if AutoBreakEnabled and not CurrentTarget and not FlingRecoveryActive
                 and not PickupRequested and not ReturningAfterPickup and not WaitingForPickup then
@@ -5311,7 +5268,6 @@ return function(Context)
         end
 
         if AutoBreakEnabled and StartAutoBreak then
-            AddDebugLog("[Auto Break] Starting saved ON state after Farm initialization.")
             StartAutoBreak(true)
         end
     end)
