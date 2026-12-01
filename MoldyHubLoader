@@ -2,7 +2,7 @@ local GameLinks = {
     [95168737547508] = "https://raw.githubusercontent.com/mnbvcxz24/MoldyHub/main/Games/SAPARI.lua",
     [114326934417838] = "https://raw.githubusercontent.com/mnbvcxz24/MoldyHub/refs/heads/main/Games/BASAE/main.lua",
     [109813591245812] = "https://raw.githubusercontent.com/mnbvcxz24/MoldyHub/refs/heads/main/Games/CL.lua",
-    [134649509355224] = ""
+    [134649509355224] = "https://github.com/mnbvcxz24/MoldyHub/blob/main/Games/SFA/main.lua"
 }
 
 local url = GameLinks[game.PlaceId]
