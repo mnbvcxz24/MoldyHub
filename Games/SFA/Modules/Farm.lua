@@ -4,7 +4,7 @@ return function(Context)
     local AutoAimCard = CreateCard(Page, "Auto aim & fire", "")
     AutoAimCard.Size = UDim2.new(1, 0, 0, 174)
 
-    local AutoTrainingCard = CreateCard(Page, "Auto training", "")
+    local AutoTrainingCard = CreateCard(Page, "Training", "")
     AutoTrainingCard.Size = UDim2.new(1, 0, 0, 42)
 
     local UpgradeCard = CreateCard(Page, "Upgrade", "")
