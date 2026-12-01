@@ -511,8 +511,76 @@ return function(Context)
         return bestModel, bestPosition, bestTierRank, bestScreenDistance
     end
 
+    local AutoAimCycleToken = 0
+    local AutoAimPhase = "Idle"
+
+    local function GetZoneGlowPosition()
+        local spawnFolder = workspace:FindFirstChild("Spawn")
+        local spawnChildren = spawnFolder and spawnFolder:GetChildren()
+        local spawnEntry = spawnChildren and spawnChildren[16]
+        local zoneGlow = spawnEntry and spawnEntry:FindFirstChild("ZoneGlow", true)
+        if not zoneGlow then return nil end
+
+        if zoneGlow:IsA("BasePart") then
+            return zoneGlow.Position
+        elseif zoneGlow:IsA("Model") then
+            return zoneGlow:GetPivot().Position
+        elseif zoneGlow:IsA("Attachment") then
+            return zoneGlow.WorldPosition
+        end
+
+        local part = zoneGlow:FindFirstChildWhichIsA("BasePart", true)
+        return part and part.Position or nil
+    end
+
+    local function WalkToZoneGlow(token)
+        while AutoAimEnabled and AutoAimCycleToken == token and not Runtime.Stopped do
+            local character = LocalPlayer and LocalPlayer.Character
+            local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+            local root = character and character:FindFirstChild("HumanoidRootPart")
+            local destination = GetZoneGlowPosition()
+
+            if humanoid and root and destination then
+                local reached = false
+                local connection = humanoid.MoveToFinished:Connect(function(success)
+                    reached = success
+                end)
+
+                humanoid:MoveTo(destination)
+                local startedAt = os.clock()
+                while AutoAimEnabled and AutoAimCycleToken == token
+                    and not Runtime.Stopped and not reached
+                    and os.clock() - startedAt < 45 do
+                    if not humanoid.Parent or not root.Parent then break end
+                    if (root.Position - destination).Magnitude <= 6 then
+                        reached = true
+                        break
+                    end
+                    task.wait(0.1)
+                end
+
+                if connection.Connected then connection:Disconnect() end
+                if not AutoAimEnabled or AutoAimCycleToken ~= token or Runtime.Stopped then
+                    return false
+                end
+
+                if reached or (root.Parent and (root.Position - destination).Magnitude <= 6) then
+                    return true
+                end
+                warn("[SFA AutoAim] Could not reach ZoneGlow; retrying.")
+            else
+                warn("[SFA AutoAim] Waiting for Spawn[16].ZoneGlow or character.")
+            end
+
+            task.wait(1)
+        end
+        return false
+    end
+
     local function StopAutoAim()
         AutoAimEnabled = false
+        AutoAimCycleToken += 1
+        AutoAimPhase = "Idle"
         CurrentTarget = nil
         CurrentAimPosition = nil
         if AutoAimRenderBound then
@@ -533,9 +601,12 @@ return function(Context)
         end
 
         AutoAimEnabled = true
+        AutoAimCycleToken += 1
+        local thisCycleToken = AutoAimCycleToken
+        AutoAimPhase = "MovingToZone"
         LastScanAt = 0
         LastFloorRefreshAt = 0
-        AutoAimStartedAt = os.clock()
+        AutoAimStartedAt = nil
         HerdShootFired = false
         CurrentTarget = nil
         CurrentAimPosition = nil
@@ -559,7 +630,7 @@ return function(Context)
                 end
 
                 local now = os.clock()
-                if now - LastScanAt >= AUTO_AIM_SCAN_INTERVAL then
+                if AutoAimPhase == "Scanning" and now - LastScanAt >= AUTO_AIM_SCAN_INTERVAL then
                     LastScanAt = now
 
                     local character = LocalPlayer and LocalPlayer.Character
@@ -588,8 +659,6 @@ return function(Context)
                             CurrentTarget, CurrentAimPosition = nil, nil
                             SetAutoAimStatus("No accessible stage floors", false)
                         else
-                            -- ReachWall determines accessible stages. The Index then
-                            -- supplies eligible animal names and rarity for HerdView.
                             CurrentTarget, CurrentAimPosition =
                                 FindBestTarget(camera, wallPart, root.Position,
                                     CachedFloorBounds, CachedAccessibleStages or {})
@@ -602,9 +671,10 @@ return function(Context)
                     end
                 end
 
-                -- Fire once after the configured scan duration, using the
-                -- currently selected live target's HerdId.
-                if not HerdShootFired
+                -- Fire once the full scan duration has elapsed. The cycle
+                -- worker then returns to ZoneGlow and starts a completely new scan.
+                if AutoAimPhase == "Scanning"
+                    and not HerdShootFired
                     and AutoAimStartedAt
                     and now - AutoAimStartedAt >= ScanTime
                     and CurrentTarget
@@ -613,23 +683,43 @@ return function(Context)
                     local replicatedStorage = game:GetService("ReplicatedStorage")
                     local remotes = replicatedStorage:FindFirstChild("Remotes")
                     local herdShoot = remotes and remotes:FindFirstChild("HerdShoot")
+                    local eggAction = remotes and remotes:FindFirstChild("EggAction")
 
                     if herdId and herdShoot and herdShoot:IsA("RemoteEvent") then
                         local fired = pcall(function()
                             herdShoot:FireServer(herdId)
                         end)
+
                         if fired then
                             HerdShootFired = true
+                            AutoAimPhase = "ReturningToZone"
                             print("[SFA AutoAim] HerdShoot fired for HerdId:", herdId)
+
+                            if eggAction and eggAction:IsA("RemoteEvent") then
+                                local holdOk, holdError = pcall(function()
+                                    eggAction:FireServer("HoldPet", 0)
+                                end)
+                                if holdOk then
+                                    print("[SFA AutoAim] HoldPet sent.")
+                                else
+                                    warn("[SFA AutoAim] HoldPet failed:", holdError)
+                                end
+                            else
+                                warn("[SFA AutoAim] EggAction RemoteEvent not found.")
+                            end
                         else
                             warn("[SFA AutoAim] HerdShoot failed for HerdId:", herdId)
                         end
                     end
                 end
 
-                if CurrentTarget and CurrentTarget.Parent and CurrentAimPosition then
+                if AutoAimPhase == "Scanning" and CurrentTarget
+                    and CurrentTarget.Parent and CurrentAimPosition then
                     local cameraPosition = camera.CFrame.Position
                     camera.CFrame = CFrame.lookAt(cameraPosition, CurrentAimPosition)
+                elseif AutoAimPhase ~= "Scanning" then
+                    CurrentTarget = nil
+                    CurrentAimPosition = nil
                 else
                     CurrentTarget = nil
                     CurrentAimPosition = nil
@@ -638,6 +728,46 @@ return function(Context)
         )
         AutoAimRenderBound = true
         table.insert(Runtime.BoundRenderSteps, AUTO_AIM_BIND_NAME)
+
+        -- Movement and scan phases run separately from the render-step aim loop.
+        task.spawn(function()
+            while AutoAimEnabled and AutoAimCycleToken == thisCycleToken and not Runtime.Stopped do
+                AutoAimPhase = "MovingToZone"
+                SetAutoAimStatus("Walking to ZoneGlow", false)
+                local reachedZone = WalkToZoneGlow(thisCycleToken)
+                if not reachedZone then
+                    if AutoAimEnabled and AutoAimCycleToken == thisCycleToken then
+                        task.wait(1)
+                    end
+                    continue
+                end
+
+                AutoAimPhase = "WaitingAtZone"
+                CurrentTarget, CurrentAimPosition = nil, nil
+                SetAutoAimStatus("Waiting 4 seconds at ZoneGlow", false)
+                task.wait(4)
+                if not AutoAimEnabled or AutoAimCycleToken ~= thisCycleToken or Runtime.Stopped then
+                    break
+                end
+
+                -- Reset all scan caches so each arrival starts a fresh scan.
+                CurrentTarget, CurrentAimPosition = nil, nil
+                LastScanAt = 0
+                LastFloorRefreshAt = 0
+                AutoAimStartedAt = os.clock()
+                HerdShootFired = false
+                CachedFloorBounds = nil
+                CachedAccessibleStages = nil
+                LastReachWallPart = nil
+                AutoAimPhase = "Scanning"
+                SetAutoAimStatus("Scanning", false)
+
+                while AutoAimEnabled and AutoAimCycleToken == thisCycleToken
+                    and not Runtime.Stopped and AutoAimPhase == "Scanning" do
+                    task.wait(0.05)
+                end
+            end
+        end)
     end
 
     function GetFarmConfigSnapshot()
