@@ -995,6 +995,41 @@ return function(Context)
                         AutoAimPhase = "PostFire"
 
                         task.spawn(function()
+                            if not SkipAnimation then
+                                local player = game:GetService("Players").LocalPlayer
+                                local playerGui = player and player:FindFirstChildOfClass("PlayerGui")
+                                local hunt = playerGui and playerGui:FindFirstChild("Hunt")
+                                local fireButton = hunt and hunt:FindFirstChild("Fire")
+
+                                if not fireButton or not fireButton:IsA("GuiButton") then
+                                    warn("[SFA AutoAim] PlayerGui.Hunt.Fire button not found.")
+                                    SetAutoAimStatus("Hunt.Fire button not found", false)
+                                    if AutoAimEnabled and AutoAimCycleToken == thisCycleToken then
+                                        HerdShootFired = false
+                                        AutoAimPhase = "Scanning"
+                                    end
+                                    return
+                                end
+
+                                SetAutoAimStatus("Manual firing for 5 seconds", false)
+                                local clickStartedAt = os.clock()
+                                while AutoAimEnabled
+                                    and AutoAimCycleToken == thisCycleToken
+                                    and not Runtime.Stopped
+                                    and fireButton.Parent
+                                    and os.clock() - clickStartedAt < 5 do
+                                    pcall(function()
+                                        fireButton:Activate()
+                                    end)
+                                    task.wait(0.1)
+                                end
+
+                                if AutoAimEnabled and AutoAimCycleToken == thisCycleToken and not Runtime.Stopped then
+                                    AutoAimPhase = "ReturningToZone"
+                                end
+                                return
+                            end
+
                             local fired, fireError = pcall(function()
                                 herdShoot:FireServer(herdId)
                             end)
@@ -1209,10 +1244,17 @@ return function(Context)
         TargetBestRarity = true
     end
 
+    local SkipAnimation = true
+    local SkipAnimationToggle = CreateToggle(AutoAimCard, "Skip animation", true, function(enabled)
+        SkipAnimation = enabled
+    end)
+    SkipAnimationToggle.Position = UDim2.fromOffset(11, 54)
+    SkipAnimationToggle.Size = UDim2.new(1, -22, 0, 22)
+
     local ScanLabel = Instance.new("TextLabel")
     ScanLabel.Name = "ScanTimeLabel"
     ScanLabel.Parent = AutoAimCard
-    ScanLabel.Position = UDim2.fromOffset(11, 64)
+    ScanLabel.Position = UDim2.fromOffset(11, 82)
     ScanLabel.Size = UDim2.fromOffset(100, 24)
     ScanLabel.BackgroundTransparency = 1
     ScanLabel.Text = "Scanning time (sec)"
@@ -1224,7 +1266,7 @@ return function(Context)
     local ScanInput = Instance.new("TextBox")
     ScanInput.Name = "ScanTimeInput"
     ScanInput.Parent = AutoAimCard
-    ScanInput.Position = UDim2.new(1, -72, 0, 63)
+    ScanInput.Position = UDim2.new(1, -72, 0, 81)
     ScanInput.Size = UDim2.fromOffset(61, 26)
     ScanInput.BackgroundColor3 = Theme.SurfaceInput
     ScanInput.BorderSizePixel = 0
@@ -1247,9 +1289,9 @@ return function(Context)
     local TierDropdown = CreateDropdown(AutoAimCard, "Tier", TierOptions, function(tier)
         SelectedTier = tier
     end, 5)
-    TierDropdown.Position = UDim2.fromOffset(11, 95)
+    TierDropdown.Position = UDim2.fromOffset(11, 113)
     TierDropdown.Size = UDim2.new(1, -22, 0, 28)
-    AutoAimCard.Size = UDim2.new(1, 0, 0, 151)
+    AutoAimCard.Size = UDim2.new(1, 0, 0, 169)
 
     local AutoAimToggle = CreateToggle(AutoAimCard, "", savedAutoAim, function(enabled)
         if enabled then
