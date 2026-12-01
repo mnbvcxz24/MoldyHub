@@ -353,8 +353,20 @@ return function(Context)
         end
     end
     
+    -- Status bar visibility is saved with the active SFA config.
+    local StatusBarCard = CreateCard(Page, "Status Bar", "Show or hide the compact top status bar.")
+    local StatusBarToggle = CreateToggle(StatusBarCard, "Status bar", true, function(enabled)
+        if StatusBarGui and StatusBarGui.Parent then
+            StatusBarGui.Enabled = enabled
+        end
+    end)
+    if StatusBarToggle then
+        StatusBarToggle.Position = UDim2.fromOffset(15, 68)
+        StatusBarToggle.Size = UDim2.new(1, -30, 0, 22)
+    end
+
     -- Full-width settings cards are measured independently and stacked vertically.
-    local SettingsCards = {ThemeCard, ScaleCard, AntiAFKCard, AutoExecuteCard}
+    local SettingsCards = {ThemeCard, ScaleCard, AntiAFKCard, AutoExecuteCard, StatusBarCard}
     local RelayoutQueued = false
     local function RelayoutSettingsCards()
         if RelayoutQueued then return end
