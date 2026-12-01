@@ -576,7 +576,7 @@ return function(Context)
             local offset = Vector3.new(destination.X - root.Position.X, 0, destination.Z - root.Position.Z)
             local distance = offset.Magnitude
 
-            if distance <= 5 then
+            if distance <= 4 then
                 arrived = true
                 humanoid:Move(Vector3.zero, false)
                 if connection then
@@ -617,7 +617,7 @@ return function(Context)
 
         if not arrived and root.Parent then
             local remaining = Vector3.new(destination.X - root.Position.X, 0, destination.Z - root.Position.Z).Magnitude
-            if remaining <= 5 then
+            if remaining <= 4 then
                 arrived = true
             end
         end
@@ -737,7 +737,7 @@ return function(Context)
 
         RunService:BindToRenderStep(
             AUTO_AIM_BIND_NAME,
-            Enum.RenderPriority.Camera.Value + 1,
+            Enum.RenderPriority.Last.Value,
             function()
                 if not AutoAimEnabled or Runtime.Stopped then
                     StopAutoAim()
@@ -901,6 +901,9 @@ return function(Context)
 
                     if CurrentAimPosition then
                         ApplyCameraLock(camera, CurrentAimPosition)
+                        if CameraLockCamera == camera and camera.CameraType == Enum.CameraType.Scriptable then
+                            SetAutoAimStatus("Aiming: " .. CurrentTarget.Name, true)
+                        end
                     else
                         RestoreCameraLock()
                     end
@@ -940,6 +943,24 @@ return function(Context)
                 CameraLockPreviousType = nil
                 SetAutoAimStatus("Waiting 7 seconds at ZoneGlow", false)
                 task.wait(7)
+                if not AutoAimEnabled or AutoAimCycleToken ~= thisCycleToken or Runtime.Stopped then
+                    break
+                end
+
+                -- Reinitialize Roblox's active camera after the ZoneGlow animation.
+                -- Restore the normal character camera first; the render-step lock below
+                -- will take control again at the final render priority after a fresh target is found.
+                RestoreCameraLock()
+                CameraLockCamera = nil
+                CameraLockPreviousType = nil
+                local activeCamera = workspace.CurrentCamera
+                local character = LocalPlayer and LocalPlayer.Character
+                local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+                if activeCamera and humanoid then
+                    activeCamera.CameraSubject = humanoid
+                    activeCamera.CameraType = Enum.CameraType.Custom
+                end
+                task.wait(0.1)
                 if not AutoAimEnabled or AutoAimCycleToken ~= thisCycleToken or Runtime.Stopped then
                     break
                 end
