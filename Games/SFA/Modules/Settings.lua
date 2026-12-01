@@ -187,7 +187,7 @@ return function(Context)
     
 
     local AntiAFKCard = CreateCard(Page, "Anti AFK", "Prevent the game from marking you as idle.")
-    local SavedAntiAFK = true
+    local SavedAntiAFK = false
     if type(SavedConfig.Toggles) == "table" and type(SavedConfig.Toggles.AntiAFK_Main) == "boolean" then
         SavedAntiAFK = SavedConfig.Toggles.AntiAFK_Main
     end
@@ -353,7 +353,7 @@ return function(Context)
             local ok, files = pcall(function() return listfiles(ConfigFolderPath) end)
             if ok and type(files) == "table" then
                 for _, filePath in ipairs(files) do
-                    local fileName = tostring(filePath):match("[/\\]([^/\\]+)%.json$")
+                    local fileName = tostring(filePath):match("[/\\]([^/\\]+)%.sfa%.json$")
                     if fileName and fileName:match("^[%w_%-]+$") then
                         table.insert(ConfigOptions, fileName)
                     end
@@ -497,6 +497,7 @@ return function(Context)
             return
         end
         local config = {
+            Game = "SFA",
             Version = 1,
             SavedAt = os.time(),
             Theme = ActiveThemeName,
@@ -509,7 +510,7 @@ return function(Context)
                 config.Toggles[key] = controller.GetEnabled()
             end
         end
-        local configPath = ConfigFolderPath .. "/" .. configName .. ".json"
+        local configPath = ConfigFolderPath .. "/" .. configName .. ".sfa.json"
         local replacingExistingConfig = false
         local ok, err = pcall(function()
             EnsureConfigFolder()
@@ -553,7 +554,7 @@ return function(Context)
             SetConfigStatus("Select a saved config first", false)
             return
         end
-        local configPath = ConfigFolderPath .. "/" .. SelectedConfigName .. ".json"
+        local configPath = ConfigFolderPath .. "/" .. SelectedConfigName .. ".sfa.json"
         local ok, result = pcall(function()
             local payload = readfile(configPath)
             if type(payload) ~= "string" or payload == "" then error("Config file not found or empty") end
@@ -603,7 +604,7 @@ return function(Context)
     local AutoExecuteCard = CreateCard(Page, "Auto Execute", "Automatically run SFA again after reconnecting.")
     local AutoExecuteFolderPath = "MoldyHub/SFA/autoexec"
     local AutoExecutePath = AutoExecuteFolderPath .. "/sfa_execute.lua"
-    local KeepMoldyHubPath = ConfigFolderPath .. "/keepsfa.txt"
+    local KeepMoldyHubPath = ConfigFolderPath .. "/keepsfa_sfa.txt"
     local function EnsureAutoExecuteFolder()
         if type(makefolder) ~= "function" then error("Executor makefolder API unavailable") end
         if type(isfolder) ~= "function" or not isfolder(ConfigRootPath) then
@@ -633,7 +634,7 @@ return function(Context)
             KeepMoldyHubEnabled = not enabled
             warn("[SFA] Could not save reconnect setting: " .. tostring(err))
         end
-    end)
+    end, true)
     if KeepMoldyHubToggle then
         -- Match the other setting cards: switch beside the title, description below.
         KeepMoldyHubToggle.Position = UDim2.new(1, -58, 0, 7)
