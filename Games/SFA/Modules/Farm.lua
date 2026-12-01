@@ -610,6 +610,16 @@ return function(Context)
         return indexedModels, matchedEntries
     end
 
+    local function IsTierSelected(creatureEntry)
+        if SelectedTiers.All == true then
+            return true
+        end
+        if type(creatureEntry) ~= "table" or type(creatureEntry.tier) ~= "string" then
+            return false
+        end
+        return SelectedTiers[NormalizeKey(creatureEntry.tier)] == true
+    end
+
     local function FindBestTarget(camera, wallPart, characterPosition, floorBounds, accessibleStages)
         local herdView = workspace:FindFirstChild("HerdView")
         if not herdView then
@@ -629,12 +639,7 @@ return function(Context)
         for _, animal in ipairs(indexedModels) do
             if animal.Parent and (animal:IsDescendantOf(herdView) or animal.Parent == herdView) then
                 local creatureEntry = matchedEntries[animal]
-                local tierMatches = SelectedTiers.All == true
-                if not tierMatches and creatureEntry and type(creatureEntry.tier) == "string" then
-                    tierMatches = SelectedTiers[NormalizeKey(creatureEntry.tier)] == true
-                end
-
-                if tierMatches then
+                if IsTierSelected(creatureEntry) then
                     local ok, pivot = pcall(function()
                         return animal:GetPivot()
                     end)
@@ -967,7 +972,8 @@ return function(Context)
                             if foundTarget and foundAimPosition then
                                 CurrentTarget, CurrentAimPosition = foundTarget, foundAimPosition
                                 SetAutoAimStatus("Best target: " .. CurrentTarget.Name, true)
-                            elseif CurrentTarget and CurrentTarget.Parent then
+                            elseif CurrentTarget and CurrentTarget.Parent
+                                and IsTierSelected(matchedEntries[CurrentTarget]) then
                                 SetAutoAimStatus("Keeping target: " .. CurrentTarget.Name, true)
                             else
                                 CurrentTarget, CurrentAimPosition = nil, nil
@@ -1389,7 +1395,11 @@ return function(Context)
             else
                 SelectedTiers.All = nil
                 local key = NormalizeKey(tier)
-                SelectedTiers[key] = not SelectedTiers[key] or nil
+                if SelectedTiers[key] == true then
+                    SelectedTiers[key] = nil
+                else
+                    SelectedTiers[key] = true
+                end
                 local hasSelection = false
                 for _, candidate in ipairs(TierOptions) do
                     if candidate ~= "All" and SelectedTiers[NormalizeKey(candidate)] then
@@ -1401,6 +1411,17 @@ return function(Context)
                     SelectedTiers.All = true
                 end
             end
+
+            -- A filter change invalidates the previous target immediately.
+            -- Restart the scan window so the newly selected tiers can be acquired
+            -- before the next fire decision.
+            CurrentTarget, CurrentAimPosition = nil, nil
+            LastScanAt = 0
+            if AutoAimEnabled and AutoAimPhase == "Scanning" then
+                AutoAimStartedAt = os.clock()
+                HerdShootFired = false
+            end
+
             RefreshTierSelection()
         end)
     end
