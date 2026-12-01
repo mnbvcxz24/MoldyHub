@@ -398,10 +398,10 @@ return function(Context)
             AccentText = Color3.fromRGB(19, 35, 4)
         }
     }
-    for key, color in pairs(ThemePresets["Forest Night + Lime"]) do
+    for key, color in pairs(ThemePresets["Dark Gray + Green"]) do
         Theme[key] = color
     end
-    ActiveThemeName = "Forest Night + Lime"
+    ActiveThemeName = "Dark Gray + Green"
     -- SCREEN GUI
     ScreenGui = Create("ScreenGui", {
         Name = "MoldyHub_SFA_UI",
