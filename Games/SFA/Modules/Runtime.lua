@@ -6,6 +6,8 @@ return function(Context)
     RuntimeCard.Position = UDim2.fromOffset(10, 10)
     RuntimeCard.Size = UDim2.new(1, -20, 0, 64)
 
+    local RuntimePage = CreatePage(5, "Runtime")
+
     Pages[1].Visible = true
     SidebarButtons[1].TextColor3 = Theme.Text
     -- FLOATING TOGGLE
@@ -91,6 +93,47 @@ return function(Context)
             Main.Visible = true
         end
     end
+
+    -- RUNTIME TAB CONTROLS
+    local WindowCard = CreateCard(RuntimePage, "Window Controls", "Control the main SFA window without using the floating button.")
+    local WindowStatus = Create("TextLabel", {
+        Parent = WindowCard,
+        Position = UDim2.fromOffset(11, 43),
+        Size = UDim2.new(1, -22, 0, 16),
+        BackgroundTransparency = 1,
+        Text = "Window: " .. (Main.Visible and "Visible" or "Minimized"),
+        TextColor3 = Theme.Gray,
+        Font = Enum.Font.Gotham,
+        TextSize = 9,
+        TextXAlignment = Enum.TextXAlignment.Left
+    })
+    local WindowAction = CreateButton(WindowCard, Main.Visible and "Minimize Window" or "Show Window", function()
+        ToggleMainWindow()
+        WindowStatus.Text = "Window: " .. (Main.Visible and "Visible" or "Minimized")
+        WindowAction.Text = Main.Visible and "Minimize Window" or "Show Window"
+    end)
+    WindowAction.Position = UDim2.fromOffset(11, 66)
+    WindowAction.Size = UDim2.new(1, -22, 0, 28)
+
+    local FloatingCard = CreateCard(RuntimePage, "Floating Toggle", "The floating SFA button stays available while the main window is minimized.")
+    local FloatingStatus = Create("TextLabel", {
+        Parent = FloatingCard,
+        Position = UDim2.fromOffset(11, 43),
+        Size = UDim2.new(1, -22, 0, 16),
+        BackgroundTransparency = 1,
+        Text = "Floating button: Active",
+        TextColor3 = Theme.Accent,
+        Font = Enum.Font.Gotham,
+        TextSize = 9,
+        TextXAlignment = Enum.TextXAlignment.Left
+    })
+    local FloatingAction = CreateButton(FloatingCard, "Move to Upper Right", function()
+        PositionFloatingToggleUpperRight()
+        FloatingStatus.Text = "Floating button: Active"
+    end)
+    FloatingAction.Position = UDim2.fromOffset(11, 66)
+    FloatingAction.Size = UDim2.new(1, -22, 0, 28)
+
     
     -- CLOSE hides the window only. The floating toggle remains available.
     CloseButton.MouseButton1Click:Connect(function()
