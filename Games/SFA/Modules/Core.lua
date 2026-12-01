@@ -1313,7 +1313,8 @@ return function(Context)
         return Toggle
     end
     -- DROPDOWN
-    function CreateDropdown(parent, text, options, callback)
+    function CreateDropdown(parent, text, options, callback, maxVisibleRows)
+        local visibleRows = math.min(#options, math.max(1, tonumber(maxVisibleRows) or #options))
         local Dropdown = Create("TextButton", {
             Parent = parent,
             Size = UDim2.new(1, -30, 0, 28),
@@ -1350,13 +1351,20 @@ return function(Context)
             ZIndex = 101
         })
         local Open = false
-        local List = Create("Frame", {
+        local List = Create("ScrollingFrame", {
             Parent = Dropdown,
             Position = UDim2.new(0, 0, 1, 5),
-            Size = UDim2.new(1, 0, 0, #options * 26),
+            Size = UDim2.new(1, 0, 0, visibleRows * 26),
+            CanvasSize = UDim2.new(0, 0, 0, #options * 26),
             BackgroundColor3 = Theme.SurfaceInput,
             BorderSizePixel = 0,
             Visible = false,
+            Active = true,
+            ClipsDescendants = true,
+            ScrollingEnabled = #options > visibleRows,
+            ScrollingDirection = Enum.ScrollingDirection.Y,
+            ScrollBarThickness = #options > visibleRows and 3 or 0,
+            ScrollBarImageColor3 = Theme.Gray,
             ZIndex = 200
         })
         AddCorner(List, 6)
