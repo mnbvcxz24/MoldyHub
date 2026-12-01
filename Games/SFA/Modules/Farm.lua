@@ -780,42 +780,57 @@ return function(Context)
                             CurrentTarget, CurrentAimPosition = nil, nil
                             SetAutoAimStatus("No accessible stage floors", false)
                         else
-                            CurrentTarget, CurrentAimPosition =
+                            local foundTarget, foundAimPosition =
                                 FindBestTarget(camera, wallPart, root.Position,
                                     CachedFloorBounds, CachedAccessibleStages or {})
-                            if CurrentTarget then
+                            if foundTarget and foundAimPosition then
+                                CurrentTarget, CurrentAimPosition = foundTarget, foundAimPosition
                                 SetAutoAimStatus("Best target: " .. CurrentTarget.Name, true)
+                            elseif CurrentTarget and CurrentTarget.Parent then
+                                SetAutoAimStatus("Keeping target: " .. CurrentTarget.Name, true)
                             else
+                                CurrentTarget, CurrentAimPosition = nil, nil
                                 SetAutoAimStatus("No valid targets found", false)
                             end
                         end
                     end
                 end
 
-                -- Fire once the full scan duration has elapsed. The cycle
-                -- worker then returns to ZoneGlow and starts a completely new scan.
+                -- Start the firing sequence outside RenderStepped so camera updates never yield.
                 if AutoAimPhase == "Scanning"
                     and not HerdShootFired
                     and AutoAimStartedAt
                     and now - AutoAimStartedAt >= ScanTime
                     and CurrentTarget
                     and CurrentTarget.Parent then
-                    local herdId = tonumber(GetHerdId(CurrentTarget))
+                    local targetForShot = CurrentTarget
+                    local herdId = tonumber(GetHerdId(targetForShot))
                     local replicatedStorage = game:GetService("ReplicatedStorage")
                     local remotes = replicatedStorage:FindFirstChild("Remotes")
                     local herdShoot = remotes and remotes:FindFirstChild("HerdShoot")
-                    local shotFx = remotes and remotes:FindFirstChild("ShotFx")
-                    local eggAction = remotes and remotes:FindFirstChild("EggAction")
 
                     if herdId and herdShoot and herdShoot:IsA("RemoteEvent") then
-                        local fired = pcall(function()
-                            herdShoot:FireServer(herdId)
-                        end)
+                        HerdShootFired = true
+                        AutoAimPhase = "PostFire"
 
-                        if fired then
-                            HerdShootFired = true
-                            AutoAimPhase = "PostFire"
+                        task.spawn(function()
+                            local fired, fireError = pcall(function()
+                                herdShoot:FireServer(herdId)
+                            end)
+
+                            if not fired then
+                                warn("[SFA AutoAim] HerdShoot failed:", fireError)
+                                if AutoAimEnabled and AutoAimCycleToken == thisCycleToken then
+                                    HerdShootFired = false
+                                    AutoAimPhase = "Scanning"
+                                end
+                                return
+                            end
+
                             print("[SFA AutoAim] HerdShoot fired for HerdId:", herdId)
+
+                            local shotFx = remotes and remotes:FindFirstChild("ShotFx")
+                            local eggAction = remotes and remotes:FindFirstChild("EggAction")
 
                             if shotFx and shotFx:IsA("RemoteEvent") then
                                 local shotOk, shotError = pcall(function()
@@ -835,6 +850,9 @@ return function(Context)
                             end
 
                             task.wait(2)
+                            if not AutoAimEnabled or AutoAimCycleToken ~= thisCycleToken or Runtime.Stopped then
+                                return
+                            end
 
                             if eggAction and eggAction:IsA("RemoteEvent") then
                                 local holdOk, holdError = pcall(function()
@@ -854,22 +872,44 @@ return function(Context)
                             else
                                 warn("[SFA AutoAim] EggAction RemoteEvent not found.")
                             end
-                            if AutoAimEnabled then
+
+                            if AutoAimEnabled and AutoAimCycleToken == thisCycleToken and not Runtime.Stopped then
                                 AutoAimPhase = "ReturningToZone"
                             end
-                        else
-                            warn("[SFA AutoAim] HerdShoot failed for HerdId:", herdId)
-                        end
+                        end)
                     end
                 end
 
-                if AutoAimPhase == "Scanning" and CurrentTarget
-                    and CurrentTarget.Parent and CurrentAimPosition then
-                    ApplyCameraLock(camera, CurrentAimPosition)
+                -- Keep the last valid target through brief scan gaps and update its
+                -- live position every frame so the camera follows moving animals.
+                if (AutoAimPhase == "Scanning" or AutoAimPhase == "PostFire")
+                    and CurrentTarget and CurrentTarget.Parent then
+                    local positionOk, livePosition = pcall(function()
+                        local boxCFrame = CurrentTarget:GetBoundingBox()
+                        return boxCFrame.Position
+                    end)
+                    if positionOk and livePosition then
+                        CurrentAimPosition = livePosition
+                    else
+                        local pivotOk, pivot = pcall(function()
+                            return CurrentTarget:GetPivot()
+                        end)
+                        if pivotOk and pivot then
+                            CurrentAimPosition = pivot.Position
+                        end
+                    end
+
+                    if CurrentAimPosition then
+                        ApplyCameraLock(camera, CurrentAimPosition)
+                    else
+                        RestoreCameraLock()
+                    end
                 else
                     RestoreCameraLock()
-                    if AutoAimPhase ~= "Scanning" or not CurrentTarget
-                        or not CurrentTarget.Parent or not CurrentAimPosition then
+                    if AutoAimPhase ~= "Scanning" and AutoAimPhase ~= "PostFire" then
+                        CurrentTarget = nil
+                        CurrentAimPosition = nil
+                    elseif CurrentTarget and not CurrentTarget.Parent then
                         CurrentTarget = nil
                         CurrentAimPosition = nil
                     end
