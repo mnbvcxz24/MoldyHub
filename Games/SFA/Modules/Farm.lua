@@ -38,6 +38,16 @@ return function(Context)
         end
     end
 
+    local function StripRichText(value)
+        value = tostring(value or "")
+        value = value:gsub("<[^>]->", "")
+        value = value:gsub("&nbsp;", " ")
+        value = value:gsub("&amp;", "&")
+        value = value:gsub("&lt;", "<")
+        value = value:gsub("&gt;", ">")
+        return value:match("^%s*(.-)%s*$") or ""
+    end
+
     local function ReadTargetStageName()
         local playerGui = LocalPlayer and LocalPlayer:FindFirstChildOfClass("PlayerGui")
         local scopePower = playerGui and playerGui:FindFirstChild("ScopePower")
@@ -54,9 +64,15 @@ return function(Context)
                 objectText = reaches.Text
             end)
         end
-        if type(objectText) ~= "string" then return nil end
+        if type(objectText) ~= "string" then
+            print("[SFA AutoAim] Reaches text unavailable. Instance:", reaches:GetFullName())
+            return nil
+        end
 
-        local stageName = objectText:match("[Rr]eaches:%s*(.-)%s*$")
+        local cleanText = StripRichText(objectText)
+        local stageName = cleanText:match("[Rr]eaches:%s*(.-)%s*$")
+        stageName = stageName and StripRichText(stageName) or nil
+        print("[SFA AutoAim] Reaches raw:", objectText, "| cleaned:", cleanText, "| extracted:", stageName or "nil")
         if not stageName or stageName == "" then return nil end
         return string.lower(stageName)
     end
@@ -121,19 +137,32 @@ return function(Context)
 
     local function GetStageFloorBounds(targetStageName)
         local stages = workspace:FindFirstChild("Stages")
-        if not stages or not targetStageName then return nil end
+        if not stages then
+            print("[SFA AutoAim] workspace.Stages NOT FOUND")
+            return nil
+        end
+        if not targetStageName then
+            print("[SFA AutoAim] No target stage name supplied")
+            return nil
+        end
 
         local matchingStage
+        print("[SFA AutoAim] Comparing target stage:", targetStageName)
         for _, stage in ipairs(stages:GetChildren()) do
             local stageName = stage:GetAttribute("StageName")
+            print("[SFA AutoAim] Stage candidate:", stage:GetFullName(), "| StageName attribute:", stageName)
             if type(stageName) == "string"
-                and string.lower(stageName) == targetStageName then
+                and string.lower(StripRichText(stageName)) == targetStageName then
                 matchingStage = stage
                 break
             end
         end
-        if not matchingStage then return nil end
+        if not matchingStage then
+            print("[SFA AutoAim] No stage matched StageName:", targetStageName)
+            return nil
+        end
 
+        print("[SFA AutoAim] Matched stage:", matchingStage:GetFullName())
         local floors = {}
         for _, child in ipairs(matchingStage:GetChildren()) do
             local floorNumber = child.Name:match("^Floor_(%d+)$")
@@ -147,6 +176,7 @@ return function(Context)
         table.sort(floors, function(a, b)
             return a.Number < b.Number
         end)
+        print("[SFA AutoAim] Direct Floor_N children found:", #floors)
 
         local bounds = {}
         for _, floor in ipairs(floors) do
@@ -154,6 +184,10 @@ return function(Context)
             if floorBounds then
                 table.insert(bounds, floorBounds)
             end
+        end
+        print("[SFA AutoAim] Floors with usable bounds:", #bounds)
+        if #bounds == 0 then
+            print("[SFA AutoAim] No usable floor bounds. Check Floor_N parts/models and their descendants.")
         end
         return #bounds > 0 and bounds or nil
     end
@@ -295,6 +329,7 @@ return function(Context)
                     local stageName = ReadTargetStageName()
                     if stageName ~= CachedStageName then
                         CachedStageName = stageName
+                        print("[SFA AutoAim] Target stage changed to:", stageName or "nil")
                         CachedFloorBounds = stageName and GetStageFloorBounds(stageName) or nil
                     end
 
