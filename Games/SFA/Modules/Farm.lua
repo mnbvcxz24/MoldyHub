@@ -7,6 +7,187 @@ return function(Context)
     local AutoTrainingCard = CreateCard(Page, "Auto training", "")
     AutoTrainingCard.Size = UDim2.new(1, 0, 0, 42)
 
+    local UpgradeCard = CreateCard(Page, "Upgrade", "")
+    UpgradeCard.Size = UDim2.new(1, 0, 0, 92)
+
+    local UpgradeStatus = Instance.new("TextLabel")
+    UpgradeStatus.Name = "UpgradeStatus"
+    UpgradeStatus.Parent = UpgradeCard
+    UpgradeStatus.Position = UDim2.fromOffset(11, 66)
+    UpgradeStatus.Size = UDim2.new(1, -22, 0, 17)
+    UpgradeStatus.BackgroundTransparency = 1
+    UpgradeStatus.Text = "Upgrade automation idle"
+    UpgradeStatus.TextColor3 = Theme.Gray or Theme.Text
+    UpgradeStatus.Font = Enum.Font.Gotham
+    UpgradeStatus.TextSize = 9
+    UpgradeStatus.TextXAlignment = Enum.TextXAlignment.Left
+    UpgradeStatus.TextTruncate = Enum.TextTruncate.AtEnd
+
+    local AutoUpgradeTraining = false
+    local AutoUpgradeFarm = false
+    local UpgradeWorkerRunning = false
+    local CurrentUpgradeType = nil
+    local UpgradePaused = {Training = false, Farm = false}
+    local NextUpgradeType = "Training"
+
+    local function ParseCompactMoney(value)
+        if type(value) == "number" then return value end
+        local textValue = tostring(value or ""):upper():gsub("[%$,]", ""):gsub("%s+", "")
+        local number, suffix = textValue:match("^([%d%.]+)([KMBT]?)$")
+        number = tonumber(number)
+        if not number then return nil end
+        local multiplier = ({K = 1e3, M = 1e6, B = 1e9, T = 1e12})[suffix] or 1
+        return number * multiplier
+    end
+
+    local function GetCurrentMoney()
+        local player = game:GetService("Players").LocalPlayer
+        local playerGui = player and player:FindFirstChildOfClass("PlayerGui")
+        local stats = playerGui and playerGui:FindFirstChild("Stats")
+        local stack = stats and stats:FindFirstChild("Stack")
+        local money = stack and stack:FindFirstChild("Money")
+        local count = money and money:FindFirstChild("Count")
+        if not count then return nil, nil end
+        local rawValue = count:IsA("TextLabel") or count:IsA("TextButton")
+            and count.Text or nil
+        if rawValue == nil then
+            pcall(function() rawValue = count.Text end)
+        end
+        return ParseCompactMoney(rawValue), tostring(rawValue or "Unknown")
+    end
+
+    local function SetUpgradeStatus(message)
+        UpgradeStatus.Text = message
+    end
+
+    local function HasUpgradeEnabled()
+        return (AutoUpgradeTraining and not UpgradePaused.Training)
+            or (AutoUpgradeFarm and not UpgradePaused.Farm)
+    end
+
+    local function OnEggResult(ok, result)
+        if type(result) ~= "table" or type(result.Text) ~= "string" then return end
+        local neededText = result.Text
+        if not neededText:match("^Need%s+%$") then return end
+
+        local failedUpgrade = CurrentUpgradeType
+        if failedUpgrade ~= "Training" and failedUpgrade ~= "Farm" then return end
+
+        local neededAmount = ParseCompactMoney(neededText:match("%$([%d%.]+%s*[KMBT]?)"))
+        local currentMoney, currentMoneyText = GetCurrentMoney()
+        UpgradePaused[failedUpgrade] = true
+
+        if currentMoney and neededAmount then
+            SetUpgradeStatus(failedUpgrade .. " paused: need $" .. tostring(neededText:match("%$([%d%.]+%s*[KMBT]?)"))
+                .. " more | Money: " .. currentMoneyText)
+            print("[SFA Upgrade] " .. failedUpgrade .. " paused. Current money:",
+                currentMoneyText, "| reported amount needed:", neededAmount)
+        else
+            SetUpgradeStatus(failedUpgrade .. " paused: insufficient money")
+            print("[SFA Upgrade] " .. failedUpgrade .. " paused. Current money could not be read.")
+        end
+    end
+
+    local RemotesFolder = game:GetService("ReplicatedStorage"):FindFirstChild("Remotes")
+    local EggResultRemote = RemotesFolder and RemotesFolder:FindFirstChild("EggResult")
+    local EggResultConnection
+    if EggResultRemote and EggResultRemote:IsA("RemoteEvent") then
+        EggResultConnection = EggResultRemote.OnClientEvent:Connect(OnEggResult)
+    else
+        warn("[SFA Upgrade] EggResult RemoteEvent not found.")
+    end
+
+    local function StartUpgradeWorker()
+        if UpgradeWorkerRunning then return end
+        UpgradeWorkerRunning = true
+
+        task.spawn(function()
+            while not Runtime.Stopped and (AutoUpgradeTraining or AutoUpgradeFarm) do
+                local upgradeType
+                if NextUpgradeType == "Training" then
+                    if AutoUpgradeTraining and not UpgradePaused.Training then
+                        upgradeType = "Training"
+                    elseif AutoUpgradeFarm and not UpgradePaused.Farm then
+                        upgradeType = "Farm"
+                    end
+                else
+                    if AutoUpgradeFarm and not UpgradePaused.Farm then
+                        upgradeType = "Farm"
+                    elseif AutoUpgradeTraining and not UpgradePaused.Training then
+                        upgradeType = "Training"
+                    end
+                end
+
+                if not upgradeType then
+                    if not HasUpgradeEnabled() then
+                        break
+                    end
+                    task.wait(0.2)
+                else
+                    CurrentUpgradeType = upgradeType
+                    local remotes = game:GetService("ReplicatedStorage"):FindFirstChild("Remotes")
+                    local remoteName = upgradeType == "Training" and "AfkUpgrade" or "FarmUpgrade"
+                    local upgradeRemote = remotes and remotes:FindFirstChild(remoteName)
+
+                    if upgradeRemote and upgradeRemote:IsA("RemoteEvent") then
+                        local fired, fireError = pcall(function()
+                            upgradeRemote:FireServer()
+                        end)
+                        if fired then
+                            SetUpgradeStatus("Upgrading " .. upgradeType .. "...")
+                            print("[SFA Upgrade] " .. upgradeType .. " upgrade request sent.")
+                        else
+                            warn("[SFA Upgrade] " .. upgradeType .. " request failed:", fireError)
+                            SetUpgradeStatus(upgradeType .. " request failed")
+                        end
+                    else
+                        warn("[SFA Upgrade] " .. remoteName .. " RemoteEvent not found.")
+                        UpgradePaused[upgradeType] = true
+                        SetUpgradeStatus(upgradeType .. " remote not found")
+                    end
+
+                    NextUpgradeType = upgradeType == "Training" and "Farm" or "Training"
+                    task.wait(1)
+                    CurrentUpgradeType = nil
+                end
+            end
+
+            CurrentUpgradeType = nil
+            UpgradeWorkerRunning = false
+            if not Runtime.Stopped then
+                if AutoUpgradeTraining or AutoUpgradeFarm then
+                    SetUpgradeStatus("Paused: insufficient money or upgrade remote unavailable")
+                else
+                    SetUpgradeStatus("Upgrade automation idle")
+                end
+            end
+        end)
+    end
+
+    local TrainingUpgradeToggle = CreateToggle(UpgradeCard, "Auto upgrade training", false, function(enabled)
+        AutoUpgradeTraining = enabled
+        if enabled then UpgradePaused.Training = false end
+        if enabled or AutoUpgradeFarm then
+            StartUpgradeWorker()
+        else
+            SetUpgradeStatus("Upgrade automation idle")
+        end
+    end)
+    TrainingUpgradeToggle.Position = UDim2.fromOffset(11, 27)
+    TrainingUpgradeToggle.Size = UDim2.new(1, -22, 0, 20)
+
+    local FarmUpgradeToggle = CreateToggle(UpgradeCard, "Auto upgrade farm", false, function(enabled)
+        AutoUpgradeFarm = enabled
+        if enabled then UpgradePaused.Farm = false end
+        if enabled or AutoUpgradeTraining then
+            StartUpgradeWorker()
+        else
+            SetUpgradeStatus("Upgrade automation idle")
+        end
+    end)
+    FarmUpgradeToggle.Position = UDim2.fromOffset(11, 47)
+    FarmUpgradeToggle.Size = UDim2.new(1, -22, 0, 20)
+
     local AutoAimTitle = AutoAimCard:FindFirstChildWhichIsA("TextLabel")
     if AutoAimTitle then
         AutoAimTitle.Size = UDim2.new(1, -82, 0, 18)
