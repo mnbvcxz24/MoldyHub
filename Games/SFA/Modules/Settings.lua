@@ -174,6 +174,8 @@ return function(Context)
         ApplyInterfaceScale(scalePercent / 100)
     end)
     if ScaleDropdown then
+        ScaleDropdown.Position = UDim2.fromOffset(11, 68)
+        ScaleDropdown.Size = UDim2.new(1, -22, 0, 28)
         for _, child in ipairs(ScaleDropdown:GetChildren()) do
             if child:IsA("TextLabel") then
                 child.Text = "UI Scale: " .. tostring(math.floor(UIScale.Scale * 100 + 0.5)) .. "%"
@@ -299,8 +301,8 @@ return function(Context)
         end
     end)
     if KeepMoldyHubToggle then
-        KeepMoldyHubToggle.Position = UDim2.fromOffset(15, 68)
-        KeepMoldyHubToggle.Size = UDim2.new(1, -30, 0, 22)
+        KeepMoldyHubToggle.Position = UDim2.fromOffset(11, 68)
+        KeepMoldyHubToggle.Size = UDim2.new(1, -22, 0, 22)
     end
 
     -- Queue MoldyHub to run again when the client reconnects through a teleport.
@@ -341,8 +343,8 @@ return function(Context)
         end
     end)
     if StatusBarToggle then
-        StatusBarToggle.Position = UDim2.fromOffset(15, 68)
-        StatusBarToggle.Size = UDim2.new(1, -30, 0, 22)
+        StatusBarToggle.Position = UDim2.fromOffset(11, 68)
+        StatusBarToggle.Size = UDim2.new(1, -22, 0, 22)
     end
 
     -- CreateCard automatically distributes settings cards between the page's
@@ -350,7 +352,7 @@ return function(Context)
     local SettingsCards = {ThemeCard, ScaleCard, AntiAFKCard, AutoExecuteCard, StatusBarCard}
     for _, card in ipairs(SettingsCards) do
         card.Size = UDim2.new(1, 0, 0, card.Size.Y.Offset)
-        FitCardToContent(card, 10)
+        FitCardToContent(card, 8)
         card.ChildAdded:Connect(function(child)
             if child:IsA("GuiObject") then
                 task.defer(function()
