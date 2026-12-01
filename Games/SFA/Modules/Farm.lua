@@ -1,8 +1,8 @@
 -- SFA FARM PAGE: stage-aware camera auto aim
 return function(Context)
     local Page = CreatePage(2, "Farm")
-    local AutoAimCard = CreateCard(Page, "Auto Aim", "")
-    AutoAimCard.Size = UDim2.new(1, 0, 0, 42)
+    local AutoAimCard = CreateCard(Page, "Auto Aim", "Aims at visible animals on your side of the ReachWall.")
+    AutoAimCard.Size = UDim2.new(1, 0, 0, 64)
     local AutoAimTitle = AutoAimCard:FindFirstChildWhichIsA("TextLabel")
     if AutoAimTitle then
         AutoAimTitle.Size = UDim2.new(1, -82, 0, 18)
