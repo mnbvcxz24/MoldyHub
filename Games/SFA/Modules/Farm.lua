@@ -218,7 +218,7 @@ return function(Context)
     local LastReachWallPart = nil
     local ReachWallRejectLogged = {}
 
-    local SelectedTier = "All"
+    local SelectedTiers = {All = true}
     local TierRank = {
         common = 1, uncommon = 2, rare = 3, epic = 4,
         legendary = 5, mythic = 6, secret = 7
@@ -629,9 +629,9 @@ return function(Context)
         for _, animal in ipairs(indexedModels) do
             if animal.Parent and (animal:IsDescendantOf(herdView) or animal.Parent == herdView) then
                 local creatureEntry = matchedEntries[animal]
-                local tierMatches = SelectedTier == "All"
+                local tierMatches = SelectedTiers.All == true
                 if not tierMatches and creatureEntry and type(creatureEntry.tier) == "string" then
-                    tierMatches = NormalizeKey(creatureEntry.tier) == NormalizeKey(SelectedTier)
+                    tierMatches = SelectedTiers[NormalizeKey(creatureEntry.tier)] == true
                 end
 
                 if tierMatches then
@@ -1286,11 +1286,130 @@ return function(Context)
         ScanInput.Text = tostring(ScanTime)
     end)
 
-    local TierDropdown = CreateDropdown(AutoAimCard, "Tier", TierOptions, function(tier)
-        SelectedTier = tier
-    end, 5)
-    TierDropdown.Position = UDim2.fromOffset(11, 113)
-    TierDropdown.Size = UDim2.new(1, -22, 0, 28)
+    -- Multi-select tier filter. "All" is exclusive; any other tiers can be
+    -- selected together and the target scan accepts any selected tier.
+    local TierDropdown = Create("TextButton", {
+        Parent = AutoAimCard,
+        Position = UDim2.fromOffset(11, 113),
+        Size = UDim2.new(1, -22, 0, 28),
+        BackgroundColor3 = Theme.SurfaceInput,
+        Text = "",
+        BorderSizePixel = 0,
+        AutoButtonColor = false,
+        ZIndex = 100
+    })
+    AddCorner(TierDropdown, 6)
+    AddStroke(TierDropdown, Theme.Border, 1)
+
+    local TierCurrent = Create("TextLabel", {
+        Parent = TierDropdown,
+        Position = UDim2.fromOffset(12, 0),
+        Size = UDim2.new(1, -35, 1, 0),
+        BackgroundTransparency = 1,
+        Text = "Tier: All",
+        TextColor3 = Theme.Text,
+        Font = Enum.Font.Gotham,
+        TextSize = 9,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        TextTruncate = Enum.TextTruncate.AtEnd,
+        ZIndex = 101
+    })
+    Create("TextLabel", {
+        Parent = TierDropdown,
+        Position = UDim2.new(1, -25, 0, 0),
+        Size = UDim2.fromOffset(20, 28),
+        BackgroundTransparency = 1,
+        Text = "v",
+        TextColor3 = Theme.Gray,
+        Font = Enum.Font.GothamBold,
+        TextSize = 9,
+        ZIndex = 101
+    })
+
+    local TierOpen = false
+    local TierVisibleRows = math.min(#TierOptions, 5)
+    local TierList = Create("ScrollingFrame", {
+        Parent = TierDropdown,
+        Position = UDim2.new(0, 0, 1, 5),
+        Size = UDim2.new(1, 0, 0, TierVisibleRows * 26),
+        CanvasSize = UDim2.new(0, 0, 0, #TierOptions * 26),
+        BackgroundColor3 = Theme.SurfaceInput,
+        BorderSizePixel = 0,
+        Visible = false,
+        Active = true,
+        ClipsDescendants = true,
+        ScrollingEnabled = #TierOptions > TierVisibleRows,
+        ScrollingDirection = Enum.ScrollingDirection.Y,
+        ScrollBarThickness = #TierOptions > TierVisibleRows and 3 or 0,
+        ScrollBarImageColor3 = Theme.Gray,
+        ZIndex = 200
+    })
+    AddCorner(TierList, 6)
+    AddStroke(TierList, Theme.Border, 1)
+    Create("UIListLayout", {
+        Parent = TierList,
+        SortOrder = Enum.SortOrder.LayoutOrder
+    })
+
+    local function RefreshTierSelection()
+        local selectedNames = {}
+        for _, tier in ipairs(TierOptions) do
+            if tier ~= "All" and SelectedTiers[NormalizeKey(tier)] then
+                table.insert(selectedNames, tier)
+            end
+        end
+        TierCurrent.Text = "Tier: " .. (#selectedNames == 0 and "All" or table.concat(selectedNames, ", "))
+        for _, option in ipairs(TierList:GetChildren()) do
+            if option:IsA("TextButton") then
+                local key = NormalizeKey(option.Name)
+                local selected = SelectedTiers.All or SelectedTiers[key]
+                option.Text = (selected and "✓  " or "    ") .. option.Name
+                option.TextColor3 = selected and (Theme.Selected or Theme.Text) or Theme.Text
+            end
+        end
+    end
+
+    for _, tier in ipairs(TierOptions) do
+        local Option = Create("TextButton", {
+            Parent = TierList,
+            Name = tostring(tier),
+            Size = UDim2.new(1, 0, 0, 26),
+            BackgroundTransparency = 1,
+            Text = tostring(tier),
+            TextColor3 = Theme.Text,
+            Font = Enum.Font.Gotham,
+            TextSize = 9,
+            BorderSizePixel = 0,
+            ZIndex = 201
+        })
+        Option.MouseButton1Click:Connect(function()
+            if tier == "All" then
+                table.clear(SelectedTiers)
+                SelectedTiers.All = true
+            else
+                SelectedTiers.All = nil
+                local key = NormalizeKey(tier)
+                SelectedTiers[key] = not SelectedTiers[key] or nil
+                local hasSelection = false
+                for _, candidate in ipairs(TierOptions) do
+                    if candidate ~= "All" and SelectedTiers[NormalizeKey(candidate)] then
+                        hasSelection = true
+                        break
+                    end
+                end
+                if not hasSelection then
+                    SelectedTiers.All = true
+                end
+            end
+            RefreshTierSelection()
+        end)
+    end
+    RefreshTierSelection()
+
+    TierDropdown.MouseButton1Click:Connect(function()
+        TierOpen = not TierOpen
+        TierList.Visible = TierOpen
+    end)
     AutoAimCard.Size = UDim2.new(1, 0, 0, 169)
 
     local AutoAimToggle = CreateToggle(AutoAimCard, "", savedAutoAim, function(enabled)
