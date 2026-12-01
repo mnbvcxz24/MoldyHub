@@ -14,9 +14,6 @@ return function(Context)
 
     local AUTO_AIM_BIND_NAME = "MoldyHub_SFA_AutoAim"
     local AUTO_AIM_SCAN_INTERVAL = 0.15
-    local DEFAULT_SCAN_TIME = 10
-    local MIN_SCAN_TIME = 1
-    local MAX_SCAN_TIME = 10
     local FLOOR_HORIZONTAL_PADDING = 8
     local MAX_HEIGHT_ABOVE_FLOOR = 100
 
@@ -27,15 +24,13 @@ return function(Context)
     local CurrentTarget = nil
     local CurrentAimPosition = nil
     local CachedFloorBounds = nil
-    local ScanTime = DEFAULT_SCAN_TIME
-    local ScanStartedAt = 0
-    local ScanBestTarget = nil
-    local ScanBestPosition = nil
-    local ScanBestTierRank = -1
-    local ScanBestScreenDistance = math.huge
     local TargetBestRarity = true
     local LastReachWallPart = nil
     local ReachWallRejectLogged = {}
+    local TrackedHerdView = nil
+    local TrackedAnimals = {}
+    local HerdChildAddedConnection = nil
+    local HerdChildRemovedConnection = nil
 
     local SelectedTier = "All"
     local TierRank = {
@@ -386,35 +381,40 @@ return function(Context)
         return entry, modelName, herdId
     end
 
-    local function GetAnimalModels(herdView)
-        local animals = {}
-        local seen = {}
+    local function TrackHerdAnimal(instance)
+        if not instance:IsA("Model") then return end
+        TrackedAnimals[instance] = {Entry = GetCreatureEntry(instance)}
+    end
 
-        for _, descendant in ipairs(herdView:GetDescendants()) do
-            if descendant:IsA("Model") then
-                local parentModel = descendant.Parent
-                    and descendant.Parent:FindFirstAncestorWhichIsA("Model")
-                if (not parentModel or not parentModel:IsDescendantOf(herdView))
-                    and not seen[descendant] then
-                    seen[descendant] = true
-                    table.insert(animals, descendant)
-                end
-            end
+    local function EnsureHerdTracking(herdView)
+        if TrackedHerdView == herdView then return end
+        if HerdChildAddedConnection then HerdChildAddedConnection:Disconnect() end
+        if HerdChildRemovedConnection then HerdChildRemovedConnection:Disconnect() end
+        table.clear(TrackedAnimals)
+        TrackedHerdView = herdView
+
+        if not herdView then
+            TrackedHerdView = nil
+            return
         end
 
+        -- Populate once; future spawns and removals are event-driven.
         for _, child in ipairs(herdView:GetChildren()) do
-            if child:IsA("Model") and not seen[child] then
-                seen[child] = true
-                table.insert(animals, child)
-            end
+            TrackHerdAnimal(child)
         end
-
-        return animals
+        HerdChildAddedConnection = herdView.ChildAdded:Connect(TrackHerdAnimal)
+        HerdChildRemovedConnection = herdView.ChildRemoved:Connect(function(instance)
+            TrackedAnimals[instance] = nil
+        end)
     end
 
     local function FindBestTarget(camera, wallPart, characterPosition, floorBounds)
         local herdView = workspace:FindFirstChild("HerdView")
-        if not herdView then return nil, nil end
+        if not herdView then
+            EnsureHerdTracking(nil)
+            return nil, nil
+        end
+        EnsureHerdTracking(herdView)
 
         local viewport = camera.ViewportSize
         local screenCenter = Vector2.new(viewport.X * 0.5, viewport.Y * 0.5)
@@ -423,9 +423,9 @@ return function(Context)
         local bestWorldDistance = math.huge
         local bestTierRank = -1
 
-        for _, animal in ipairs(GetAnimalModels(herdView)) do
-            if animal.Parent then
-                local creatureEntry = GetCreatureEntry(animal)
+        for animal, cached in pairs(TrackedAnimals) do
+            if animal.Parent == herdView then
+                local creatureEntry = cached.Entry
                 local tierMatches = SelectedTier == "All"
                 if not tierMatches and creatureEntry and type(creatureEntry.tier) == "string" then
                     tierMatches = NormalizeKey(creatureEntry.tier) == NormalizeKey(SelectedTier)
@@ -452,8 +452,8 @@ return function(Context)
                                 aimPosition = boxCFrame.Position
                             end
 
-                            local screenPoint, onScreen = camera:WorldToViewportPoint(aimPosition)
-                            if screenPoint then
+                            local screenPoint = camera:WorldToViewportPoint(aimPosition)
+                            if screenPoint and screenPoint.Z > 0 then
                                 local screenDistance = (
                                     Vector2.new(screenPoint.X, screenPoint.Y) - screenCenter
                                 ).Magnitude
@@ -495,7 +495,6 @@ return function(Context)
         AutoAimEnabled = false
         CurrentTarget = nil
         CurrentAimPosition = nil
-        ScanBestTarget, ScanBestPosition = nil, nil
         if AutoAimRenderBound then
             pcall(function()
                 RunService:UnbindFromRenderStep(AUTO_AIM_BIND_NAME)
@@ -519,10 +518,6 @@ return function(Context)
         CurrentTarget = nil
         CurrentAimPosition = nil
         CachedFloorBounds = nil
-        ScanStartedAt = os.clock()
-        ScanBestTarget, ScanBestPosition = nil, nil
-        ScanBestTierRank = -1
-        ScanBestScreenDistance = math.huge
         LastReachWallPart = nil
 
         RunService:BindToRenderStep(
@@ -581,35 +576,14 @@ return function(Context)
                                 "| normal axis:", axis, "| character side:", characterSide)
                         end
 
-                        local candidate, candidatePosition, candidateTierRank, candidateScreenDistance =
+                        -- Re-evaluate live models every scan tick and switch immediately
+                        -- when a higher-rarity valid animal appears.
+                        CurrentTarget, CurrentAimPosition =
                             FindBestTarget(camera, wallPart, root.Position, CachedFloorBounds)
-
-                        if candidate and candidate.Parent then
-                            local betterCandidate
-                            if TargetBestRarity and candidateTierRank ~= ScanBestTierRank then
-                                betterCandidate = candidateTierRank > ScanBestTierRank
-                            else
-                                betterCandidate = candidateScreenDistance < ScanBestScreenDistance
-                            end
-                            if not ScanBestTarget or betterCandidate then
-                                ScanBestTarget = candidate
-                                ScanBestPosition = candidatePosition
-                                ScanBestTierRank = candidateTierRank
-                                ScanBestScreenDistance = candidateScreenDistance
-                            end
-                        end
-
-                        if now - ScanStartedAt >= ScanTime then
-                            CurrentTarget, CurrentAimPosition = ScanBestTarget, ScanBestPosition
-                            ScanStartedAt = now
-                            ScanBestTarget, ScanBestPosition = nil, nil
-                            ScanBestTierRank = -1
-                            ScanBestScreenDistance = math.huge
-                            if CurrentTarget then
-                                SetAutoAimStatus("Best target: " .. CurrentTarget.Name, true)
-                            else
-                                SetAutoAimStatus("No valid targets found", false)
-                            end
+                        if CurrentTarget then
+                            SetAutoAimStatus("Best target: " .. CurrentTarget.Name, true)
+                        else
+                            SetAutoAimStatus("No valid targets found", false)
                         end
                     end
                 end
@@ -630,7 +604,6 @@ return function(Context)
     function GetFarmConfigSnapshot()
         return {
             AutoAim = AutoAimEnabled,
-            AutoAimScanTime = ScanTime,
             AutoAimBestRarity = TargetBestRarity
         }
     end
@@ -641,91 +614,15 @@ return function(Context)
     end
 
     if type(SavedConfig.Farm) == "table" then
-        local savedScanTime = tonumber(SavedConfig.Farm.AutoAimScanTime)
-        if savedScanTime then ScanTime = math.clamp(math.floor(savedScanTime), MIN_SCAN_TIME, MAX_SCAN_TIME) end
         TargetBestRarity = true
     end
-
-    local ScanLabel = Instance.new("TextLabel")
-    ScanLabel.Name = "ScanTimeLabel"
-    ScanLabel.Parent = AutoAimCard
-    ScanLabel.Position = UDim2.fromOffset(11, 64)
-    ScanLabel.Size = UDim2.fromOffset(100, 24)
-    ScanLabel.BackgroundTransparency = 1
-    ScanLabel.Text = "Scanning time (sec)"
-    ScanLabel.TextColor3 = Theme.Text
-    ScanLabel.Font = Enum.Font.Gotham
-    ScanLabel.TextSize = 9
-    ScanLabel.TextXAlignment = Enum.TextXAlignment.Left
-
-    local ScanInput = Instance.new("TextBox")
-    ScanInput.Name = "ScanTimeInput"
-    ScanInput.Parent = AutoAimCard
-    ScanInput.Position = UDim2.new(1, -72, 0, 63)
-    ScanInput.Size = UDim2.fromOffset(61, 26)
-    ScanInput.BackgroundColor3 = Theme.SurfaceInput
-    ScanInput.BorderSizePixel = 0
-    ScanInput.Text = tostring(ScanTime)
-    ScanInput.PlaceholderText = tostring(DEFAULT_SCAN_TIME)
-    ScanInput.TextColor3 = Theme.Text
-    ScanInput.Font = Enum.Font.Gotham
-    ScanInput.TextSize = 9
-    ScanInput.ClearTextOnFocus = false
-    ScanInput.FocusLost:Connect(function()
-        local value = tonumber(ScanInput.Text)
-        if not value then
-            ScanTime = DEFAULT_SCAN_TIME
-        else
-            ScanTime = math.clamp(math.floor(value), MIN_SCAN_TIME, MAX_SCAN_TIME)
-        end
-        ScanInput.Text = tostring(ScanTime)
-    end)
-
-    local BestRarityToggle = Instance.new("TextButton")
-    BestRarityToggle.Name = "TargetBestRarity"
-    BestRarityToggle.Parent = AutoAimCard
-    BestRarityToggle.Position = UDim2.fromOffset(11, 95)
-    BestRarityToggle.Size = UDim2.new(1, -22, 0, 24)
-    BestRarityToggle.BackgroundTransparency = 1
-    BestRarityToggle.Text = ""
-    BestRarityToggle.AutoButtonColor = false
-
-    local BestRarityBox = Instance.new("Frame")
-    BestRarityBox.Parent = BestRarityToggle
-    BestRarityBox.Size = UDim2.fromOffset(14, 14)
-    BestRarityBox.Position = UDim2.fromOffset(0, 5)
-    BestRarityBox.BackgroundColor3 = Theme.Accent
-    BestRarityBox.BorderSizePixel = 0
-    AddCorner(BestRarityBox, 3)
-    local BestRarityMark = Instance.new("TextLabel")
-    BestRarityMark.Parent = BestRarityBox
-    BestRarityMark.Size = UDim2.fromScale(1, 1)
-    BestRarityMark.BackgroundTransparency = 1
-    BestRarityMark.Text = "✓"
-    BestRarityMark.TextColor3 = Theme.SelectedText
-    BestRarityMark.Font = Enum.Font.GothamBold
-    BestRarityMark.TextSize = 10
-    local BestRarityLabel = Instance.new("TextLabel")
-    BestRarityLabel.Parent = BestRarityToggle
-    BestRarityLabel.Position = UDim2.fromOffset(21, 0)
-    BestRarityLabel.Size = UDim2.new(1, -21, 1, 0)
-    BestRarityLabel.BackgroundTransparency = 1
-    BestRarityLabel.Text = "Target best rarity"
-    BestRarityLabel.TextColor3 = Theme.Text
-    BestRarityLabel.Font = Enum.Font.Gotham
-    BestRarityLabel.TextSize = 9
-    BestRarityLabel.TextXAlignment = Enum.TextXAlignment.Left
-    BestRarityToggle.MouseButton1Click:Connect(function()
-        TargetBestRarity = true
-        BestRarityBox.BackgroundColor3 = TargetBestRarity and Theme.Accent or Theme.SurfaceInput
-        BestRarityMark.Text = TargetBestRarity and "✓" or ""
-    end)
 
     local TierDropdown = CreateDropdown(AutoAimCard, "Tier", TierOptions, function(tier)
         SelectedTier = tier
     end, 5)
-    TierDropdown.Position = UDim2.fromOffset(11, 126)
+    TierDropdown.Position = UDim2.fromOffset(11, 64)
     TierDropdown.Size = UDim2.new(1, -22, 0, 28)
+    AutoAimCard.Size = UDim2.new(1, 0, 0, 112)
 
     local AutoAimToggle = CreateToggle(AutoAimCard, "", savedAutoAim, function(enabled)
         if enabled then
