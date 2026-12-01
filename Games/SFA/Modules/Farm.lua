@@ -987,11 +987,17 @@ return function(Context)
                     local remotes = replicatedStorage:FindFirstChild("Remotes")
                     local herdShoot = remotes and remotes:FindFirstChild("HerdShoot")
 
+                    warn("[SFA AutoAim Debug] Fire check:", "Target=", targetForShot.Name,
+                        "Raw HerdId=", tostring(GetHerdId(targetForShot)),
+                        "Numeric HerdId=", tostring(herdId),
+                        "HerdShoot=", herdShoot and herdShoot.ClassName or "missing")
+
                     if herdId and herdShoot and herdShoot:IsA("RemoteEvent") then
                         HerdShootFired = true
                         AutoAimPhase = "PostFire"
 
                         task.spawn(function()
+                            warn("[SFA AutoAim Debug] Firing HerdShoot for", targetForShot.Name, "HerdId=", herdId)
                             if not SkipAnimation then
                                 local player = game:GetService("Players").LocalPlayer
                                 local playerGui = player and player:FindFirstChildOfClass("PlayerGui")
@@ -1032,19 +1038,20 @@ return function(Context)
                             end)
 
                             if not fired then
-                                warn("[SFA AutoAim] HerdShoot failed:", fireError)
+                                warn("[SFA AutoAim Debug] HerdShoot FireServer ERROR:", fireError)
                                 if AutoAimEnabled and AutoAimCycleToken == thisCycleToken then
                                     HerdShootFired = false
                                     AutoAimPhase = "Scanning"
                                 end
                                 return
                             end
-
+                            warn("[SFA AutoAim Debug] HerdShoot FireServer call completed.")
 
                             local shotFx = remotes and remotes:FindFirstChild("ShotFx")
                             local eggAction = remotes and remotes:FindFirstChild("EggAction")
 
                             if shotFx and shotFx:IsA("RemoteEvent") then
+                                warn("[SFA AutoAim Debug] ShotFx remote found; preparing hit position.")
                                 local shotOk, shotError = pcall(function()
                                     -- Use the live target's hit position instead of a fixed world coordinate.
                                     local hitPosition
@@ -1061,11 +1068,13 @@ return function(Context)
                                     shotFx:FireServer(hitPosition)
                                 end)
                                 if shotOk then
+                                    warn("[SFA AutoAim Debug] ShotFx FireServer call completed.")
                                 else
-                                    warn("[SFA AutoAim] ShotFx failed:", shotError)
+                                    warn("[SFA AutoAim Debug] ShotFx ERROR:", shotError)
                                 end
                             else
-                                warn("[SFA AutoAim] ShotFx RemoteEvent not found.")
+                                warn("[SFA AutoAim Debug] ShotFx RemoteEvent missing or wrong class:",
+                                    shotFx and shotFx.ClassName or "missing")
                             end
 
                             task.wait(2)
@@ -1094,6 +1103,12 @@ return function(Context)
                                 AutoAimPhase = "ReturningToZone"
                             end
                         end)
+                    else
+                        warn("[SFA AutoAim Debug] FIRE SKIPPED:",
+                            not herdId and "Target HerdId missing or non-numeric" or
+                            (not herdShoot and "Remotes.HerdShoot missing" or
+                            "Remotes.HerdShoot is not a RemoteEvent"))
+                        SetAutoAimStatus("Fire blocked: check console", false)
                     end
                 end
 
