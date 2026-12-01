@@ -561,12 +561,15 @@ return function(Context)
                     local wallPart = root and wallParts
                         and GetNearestReachWallPart(wallParts, root.Position)
 
-                    if not CachedFloorBounds then
+                    if not stageName then
                         CurrentTarget, CurrentAimPosition = nil, nil
-                        SetAutoAimStatus("Stage floors not found", false)
+                        SetAutoAimStatus("Waiting for target stage", false)
                     elseif not root then
                         CurrentTarget, CurrentAimPosition = nil, nil
                         SetAutoAimStatus("Waiting for character", false)
+                    elseif not CachedFloorBounds then
+                        CurrentTarget, CurrentAimPosition = nil, nil
+                        SetAutoAimStatus("Stage floors not found: " .. string.upper(stageName), false)
                     elseif not wallPart then
                         CurrentTarget, CurrentAimPosition = nil, nil
                         SetAutoAimStatus("ReachWall not found", false)
