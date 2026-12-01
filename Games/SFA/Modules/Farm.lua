@@ -24,6 +24,8 @@ return function(Context)
     local AutoAimRenderBound = false
     local LastScanAt = 0
     local LastFloorRefreshAt = 0
+    local AutoAimStartedAt = nil
+    local HerdShootFired = false
     local CurrentTarget = nil
     local CurrentAimPosition = nil
     local CachedFloorBounds = nil
@@ -533,6 +535,8 @@ return function(Context)
         AutoAimEnabled = true
         LastScanAt = 0
         LastFloorRefreshAt = 0
+        AutoAimStartedAt = os.clock()
+        HerdShootFired = false
         CurrentTarget = nil
         CurrentAimPosition = nil
         CachedFloorBounds = nil
@@ -594,6 +598,31 @@ return function(Context)
                             else
                                 SetAutoAimStatus("No valid targets found", false)
                             end
+                        end
+                    end
+                end
+
+                -- Fire once after the configured scan duration, using the
+                -- currently selected live target's HerdId.
+                if not HerdShootFired
+                    and AutoAimStartedAt
+                    and now - AutoAimStartedAt >= ScanTime
+                    and CurrentTarget
+                    and CurrentTarget.Parent then
+                    local herdId = tonumber(GetHerdId(CurrentTarget))
+                    local replicatedStorage = game:GetService("ReplicatedStorage")
+                    local remotes = replicatedStorage:FindFirstChild("Remotes")
+                    local herdShoot = remotes and remotes:FindFirstChild("HerdShoot")
+
+                    if herdId and herdShoot and herdShoot:IsA("RemoteEvent") then
+                        local fired = pcall(function()
+                            herdShoot:FireServer(herdId)
+                        end)
+                        if fired then
+                            HerdShootFired = true
+                            print("[SFA AutoAim] HerdShoot fired for HerdId:", herdId)
+                        else
+                            warn("[SFA AutoAim] HerdShoot failed for HerdId:", herdId)
                         end
                     end
                 end
