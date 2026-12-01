@@ -534,60 +534,89 @@ return function(Context)
     end
 
     local function walk(destination, token)
-        while AutoAimEnabled and AutoAimCycleToken == token and not Runtime.Stopped do
-            local character = LocalPlayer and LocalPlayer.Character
-            local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-            local root = character and character:FindFirstChild("HumanoidRootPart")
-
-            if not humanoid or not root or humanoid.Health <= 0 then
-                task.wait(0.25)
-                character = LocalPlayer and LocalPlayer.Character
-                humanoid = character and character:FindFirstChildOfClass("Humanoid")
-                root = character and character:FindFirstChild("HumanoidRootPart")
-            end
-
-            if humanoid and root and root.Parent and humanoid.Health > 0 then
-                local startedAt = os.clock()
-                local distance = (Vector3.new(root.Position.X, 0, root.Position.Z)
-                    - Vector3.new(destination.X, 0, destination.Z)).Magnitude
-                local timeout = math.max(20, distance / math.max(humanoid.WalkSpeed, 1) * 3 + 10)
-
-                while AutoAimEnabled and AutoAimCycleToken == token
-                    and not Runtime.Stopped and humanoid.Parent and root.Parent
-                    and humanoid.Health > 0 and os.clock() - startedAt < timeout do
-                    local offset = Vector3.new(destination.X - root.Position.X, 0, destination.Z - root.Position.Z)
-                    if offset.Magnitude <= 5 then
-                        humanoid:Move(Vector3.zero, false)
-                        return true
-                    end
-
-                    -- Drive the Humanoid continuously instead of relying on a single MoveTo request.
-                    humanoid:Move(offset.Unit, false)
-                    RunService.Heartbeat:Wait()
-                end
-
-                if humanoid.Parent then
-                    humanoid:Move(Vector3.zero, false)
-                end
-
-                if not AutoAimEnabled or AutoAimCycleToken ~= token or Runtime.Stopped then
-                    return false
-                end
-
-                if root.Parent then
-                    local remaining = Vector3.new(destination.X - root.Position.X, 0, destination.Z - root.Position.Z).Magnitude
-                    if remaining <= 5 then
-                        return true
-                    end
-                end
-                warn("[SFA AutoAim] Could not reach ZoneGlow; retrying.")
-            else
-                warn("[SFA AutoAim] Waiting for a living character.")
-            end
-
-            task.wait(0.5)
+        local character = LocalPlayer and LocalPlayer.Character
+        local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+        local root = character and character:FindFirstChild("HumanoidRootPart")
+        if not character or not humanoid or not root or humanoid.Health <= 0 then
+            return false
         end
-        return false
+
+        local startedAt = os.clock()
+        local lastProgressAt = startedAt
+        local bestDistance = math.huge
+        local arrived = false
+        local connection
+
+        -- Use the same proven movement pattern as BASAE: drive Move on RenderStepped.
+        connection = RunService.RenderStepped:Connect(function()
+            if not AutoAimEnabled or AutoAimCycleToken ~= token or Runtime.Stopped
+                or LocalPlayer.Character ~= character or not character.Parent
+                or not root.Parent or not humanoid.Parent or humanoid.Health <= 0 then
+                humanoid:Move(Vector3.zero, false)
+                if connection then
+                    connection:Disconnect()
+                    connection = nil
+                end
+                return
+            end
+
+            local offset = Vector3.new(destination.X - root.Position.X, 0, destination.Z - root.Position.Z)
+            local distance = offset.Magnitude
+
+            if distance <= 5 then
+                arrived = true
+                humanoid:Move(Vector3.zero, false)
+                if connection then
+                    connection:Disconnect()
+                    connection = nil
+                end
+                return
+            end
+
+            if distance < bestDistance - 0.5 then
+                bestDistance = distance
+                lastProgressAt = os.clock()
+            end
+
+            humanoid:Move(offset.Unit, false)
+        end)
+
+        while AutoAimEnabled and AutoAimCycleToken == token and not Runtime.Stopped
+            and LocalPlayer.Character == character and character.Parent
+            and root.Parent and humanoid.Health > 0 do
+            if arrived then break end
+            if os.clock() - startedAt >= 60 then break end
+            if os.clock() - lastProgressAt >= 8 then break end
+            task.wait(0.05)
+        end
+
+        if connection then
+            connection:Disconnect()
+            connection = nil
+        end
+        if humanoid.Parent then
+            humanoid:Move(Vector3.zero, false)
+        end
+
+        if not AutoAimEnabled or AutoAimCycleToken ~= token or Runtime.Stopped then
+            return false
+        end
+
+        if not arrived and root.Parent then
+            local remaining = Vector3.new(destination.X - root.Position.X, 0, destination.Z - root.Position.Z).Magnitude
+            if remaining <= 5 then
+                arrived = true
+            end
+        end
+
+        if not arrived then
+            local remaining = root.Parent
+                and Vector3.new(destination.X - root.Position.X, 0, destination.Z - root.Position.Z).Magnitude
+                or math.huge
+            warn(string.format("[SFA AutoAim] walk() stopped before ZoneGlow (%.1f studs remaining).", remaining))
+        end
+
+        return arrived
     end
 
     local function WalkToZoneGlow(token)
