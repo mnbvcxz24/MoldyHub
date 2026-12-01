@@ -14,6 +14,9 @@ return function(Context)
 
     local AUTO_AIM_BIND_NAME = "MoldyHub_SFA_AutoAim"
     local AUTO_AIM_SCAN_INTERVAL = 0.15
+    local DEFAULT_SCAN_TIME = 10
+    local MIN_SCAN_TIME = 1
+    local MAX_SCAN_TIME = 10
     local FLOOR_HORIZONTAL_PADDING = 8
     local MAX_HEIGHT_ABOVE_FLOOR = 100
 
@@ -24,6 +27,7 @@ return function(Context)
     local CurrentTarget = nil
     local CurrentAimPosition = nil
     local CachedFloorBounds = nil
+    local ScanTime = DEFAULT_SCAN_TIME
     local TargetBestRarity = true
     local LastReachWallPart = nil
     local ReachWallRejectLogged = {}
@@ -383,7 +387,9 @@ return function(Context)
 
     local function TrackHerdAnimal(instance)
         if not instance:IsA("Model") then return end
-        TrackedAnimals[instance] = {Entry = GetCreatureEntry(instance)}
+        -- Cache only the live model reference. Creature metadata can be added
+        -- or updated after the model is parented into HerdView.
+        TrackedAnimals[instance] = true
     end
 
     local function EnsureHerdTracking(herdView)
@@ -425,7 +431,7 @@ return function(Context)
 
         for animal, cached in pairs(TrackedAnimals) do
             if animal.Parent == herdView then
-                local creatureEntry = cached.Entry
+                local creatureEntry = GetCreatureEntry(animal)
                 local tierMatches = SelectedTier == "All"
                 if not tierMatches and creatureEntry and type(creatureEntry.tier) == "string" then
                     tierMatches = NormalizeKey(creatureEntry.tier) == NormalizeKey(SelectedTier)
@@ -453,7 +459,7 @@ return function(Context)
                             end
 
                             local screenPoint = camera:WorldToViewportPoint(aimPosition)
-                            if screenPoint and screenPoint.Z > 0 then
+                            if screenPoint then
                                 local screenDistance = (
                                     Vector2.new(screenPoint.X, screenPoint.Y) - screenCenter
                                 ).Magnitude
@@ -604,6 +610,7 @@ return function(Context)
     function GetFarmConfigSnapshot()
         return {
             AutoAim = AutoAimEnabled,
+            AutoAimScanTime = ScanTime,
             AutoAimBestRarity = TargetBestRarity
         }
     end
@@ -614,15 +621,54 @@ return function(Context)
     end
 
     if type(SavedConfig.Farm) == "table" then
+        local savedScanTime = tonumber(SavedConfig.Farm.AutoAimScanTime)
+        if savedScanTime then
+            ScanTime = math.clamp(math.floor(savedScanTime), MIN_SCAN_TIME, MAX_SCAN_TIME)
+        end
         TargetBestRarity = true
     end
+
+    local ScanLabel = Instance.new("TextLabel")
+    ScanLabel.Name = "ScanTimeLabel"
+    ScanLabel.Parent = AutoAimCard
+    ScanLabel.Position = UDim2.fromOffset(11, 64)
+    ScanLabel.Size = UDim2.fromOffset(100, 24)
+    ScanLabel.BackgroundTransparency = 1
+    ScanLabel.Text = "Scanning time (sec)"
+    ScanLabel.TextColor3 = Theme.Text
+    ScanLabel.Font = Enum.Font.Gotham
+    ScanLabel.TextSize = 9
+    ScanLabel.TextXAlignment = Enum.TextXAlignment.Left
+
+    local ScanInput = Instance.new("TextBox")
+    ScanInput.Name = "ScanTimeInput"
+    ScanInput.Parent = AutoAimCard
+    ScanInput.Position = UDim2.new(1, -72, 0, 63)
+    ScanInput.Size = UDim2.fromOffset(61, 26)
+    ScanInput.BackgroundColor3 = Theme.SurfaceInput
+    ScanInput.BorderSizePixel = 0
+    ScanInput.Text = tostring(ScanTime)
+    ScanInput.PlaceholderText = tostring(DEFAULT_SCAN_TIME)
+    ScanInput.TextColor3 = Theme.Text
+    ScanInput.Font = Enum.Font.Gotham
+    ScanInput.TextSize = 9
+    ScanInput.ClearTextOnFocus = false
+    ScanInput.FocusLost:Connect(function()
+        local value = tonumber(ScanInput.Text)
+        if not value then
+            ScanTime = DEFAULT_SCAN_TIME
+        else
+            ScanTime = math.clamp(math.floor(value), MIN_SCAN_TIME, MAX_SCAN_TIME)
+        end
+        ScanInput.Text = tostring(ScanTime)
+    end)
 
     local TierDropdown = CreateDropdown(AutoAimCard, "Tier", TierOptions, function(tier)
         SelectedTier = tier
     end, 5)
-    TierDropdown.Position = UDim2.fromOffset(11, 64)
+    TierDropdown.Position = UDim2.fromOffset(11, 95)
     TierDropdown.Size = UDim2.new(1, -22, 0, 28)
-    AutoAimCard.Size = UDim2.new(1, 0, 0, 112)
+    AutoAimCard.Size = UDim2.new(1, 0, 0, 143)
 
     local AutoAimToggle = CreateToggle(AutoAimCard, "", savedAutoAim, function(enabled)
         if enabled then
