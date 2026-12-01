@@ -453,7 +453,7 @@ return function(Context)
                             end
 
                             local screenPoint, onScreen = camera:WorldToViewportPoint(aimPosition)
-                            if onScreen and screenPoint.Z > 0 then
+                            if screenPoint then
                                 local screenDistance = (
                                     Vector2.new(screenPoint.X, screenPoint.Y) - screenCenter
                                 ).Magnitude
