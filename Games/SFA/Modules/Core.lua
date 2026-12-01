@@ -1270,7 +1270,8 @@ return function(Context)
                     BackgroundColor3 = Theme.Accent
                 })
                 Tween(Circle, {
-                    Position = Compact and UDim2.new(1, -12, 0, 2) or UDim2.new(1, -16, 0, 2)
+                    Position = Compact and UDim2.new(1, -12, 0, 2) or UDim2.new(1, -16, 0, 2),
+                    BackgroundColor3 = Color3.fromRGB(10, 11, 13)
                 })
             else
                 Tween(Switch, {
