@@ -450,7 +450,7 @@ return function(Context)
         local titleLabel = ScreenGui:FindFirstChild("Title", true)
         if titleLabel and titleLabel:IsA("TextLabel") then
             titleLabel.RichText = true
-            titleLabel.Text = '<font color="#' .. selectedTheme.Accent:ToHex() .. '">Moldy</font>Hub <font face="Gotham" size="9" color="#' .. selectedTheme.Accent:ToHex() .. '">' .. (string.match(testver, "[%d%.]+") and ("v" .. string.match(testver, "[%d%.]+")) or testver) .. '</font>'
+            titleLabel.Text = '<font color="#' .. selectedTheme.Text:ToHex() .. '">Moldy</font><font color="#' .. selectedTheme.Gray:ToHex() .. '">Hub</font> <font face="Gotham" size="9" color="#' .. selectedTheme.Accent:ToHex() .. '">' .. (string.match(testver, "[%d%.]+") and ("v" .. string.match(testver, "[%d%.]+")) or testver) .. '</font>'
         end
     
         -- The status bar uses a separate ScreenGui for input priority, so update
@@ -482,7 +482,7 @@ return function(Context)
             if brandText then
                 brandText.RichText = true
                 brandText.TextColor3 = selectedTheme.Text
-                brandText.Text = '<font color="#' .. selectedTheme.Accent:ToHex() .. '">Moldy</font><font color="#' .. selectedTheme.Text:ToHex() .. '">Hub</font>'
+                brandText.Text = '<font color="#' .. selectedTheme.Text:ToHex() .. '">Moldy</font><font color="#' .. selectedTheme.Gray:ToHex() .. '">Hub</font>'
             end
             local gameName = statusGui:FindFirstChild("GameName", true)
             local fps = statusGui:FindFirstChild("FPS", true)
@@ -613,7 +613,7 @@ return function(Context)
         Parent = BrandBadge,
         Size = UDim2.new(1, 0, 1, 0),
         BackgroundTransparency = 1,
-        Text = '<font color="#' .. Theme.Accent:ToHex() .. '">Moldy</font><font color="#' .. Theme.Text:ToHex() .. '">Hub</font>',
+        Text = '<font color="#' .. Theme.Text:ToHex() .. '">Moldy</font><font color="#' .. Theme.Gray:ToHex() .. '">Hub</font>',
         TextColor3 = Theme.Text,
         RichText = true,
         Font = Enum.Font.GothamBold,
@@ -795,7 +795,7 @@ return function(Context)
         Position = UDim2.fromOffset(14, 0),
         Size = UDim2.new(1, -56, 1, 0),
         BackgroundTransparency = 1,
-        Text = '<font color="#' .. Theme.Accent:ToHex() .. '">Moldy</font>Hub <font face="Gotham" size="9" color="#' .. Theme.Accent:ToHex() .. '">' .. (string.match(testver, "[%d%.]+") and ("v" .. string.match(testver, "[%d%.]+")) or testver) .. '</font>',
+        Text = '<font color="#' .. Theme.Text:ToHex() .. '">Moldy</font><font color="#' .. Theme.Gray:ToHex() .. '">Hub</font> <font face="Gotham" size="9" color="#' .. Theme.Accent:ToHex() .. '">' .. (string.match(testver, "[%d%.]+") and ("v" .. string.match(testver, "[%d%.]+")) or testver) .. '</font>',
         RichText = true,
         TextColor3 = Theme.Text,
         Font = Enum.Font.GothamBold,
