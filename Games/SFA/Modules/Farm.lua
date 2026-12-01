@@ -934,11 +934,29 @@ return function(Context)
 
                 AutoAimPhase = "WaitingAtZone"
                 CurrentTarget, CurrentAimPosition = nil, nil
+                -- Release the previous camera lock while the ZoneGlow arrival animation plays.
+                RestoreCameraLock()
+                CameraLockCamera = nil
+                CameraLockPreviousType = nil
                 SetAutoAimStatus("Waiting 7 seconds at ZoneGlow", false)
                 task.wait(7)
                 if not AutoAimEnabled or AutoAimCycleToken ~= thisCycleToken or Runtime.Stopped then
                     break
                 end
+
+                -- Begin a fresh scan from the current live HerdView contents.
+                -- FindBestTarget rebuilds its indexed model list from GetDescendants()
+                -- on every scan, so no model references from the previous cycle are reused.
+                local herdView = workspace:FindFirstChild("HerdView")
+                local herdModelCount = 0
+                if herdView then
+                    for _, descendant in ipairs(herdView:GetDescendants()) do
+                        if descendant:IsA("Model") then
+                            herdModelCount += 1
+                        end
+                    end
+                end
+                print("[SFA AutoAim] Fresh HerdView rescan starting. Models:", herdModelCount)
 
                 CurrentTarget, CurrentAimPosition = nil, nil
                 LastScanAt = 0
@@ -949,7 +967,7 @@ return function(Context)
                 CachedAccessibleStages = nil
                 LastReachWallPart = nil
                 AutoAimPhase = "Scanning"
-                SetAutoAimStatus("Scanning", false)
+                SetAutoAimStatus("Rescanning HerdView", false)
 
                 while AutoAimEnabled and AutoAimCycleToken == thisCycleToken
                     and not Runtime.Stopped
