@@ -1332,11 +1332,13 @@ return function(Context)
     Auto2xBoostToggle.Position = UDim2.fromOffset(11, 43)
     Auto2xBoostToggle.Size = UDim2.new(1, -22, 0, 20)
 
-    local function AddDurationInput(labelText, xOffset, initialValue, onChanged)
+    local function AddDurationInput(labelText, columnIndex, initialValue, onChanged)
+        local columnX = columnIndex == 1 and 11 or 5
+
         local label = Instance.new("TextLabel")
         label.Parent = AutoTrainingCard
-        label.Position = UDim2.fromOffset(xOffset, 67)
-        label.Size = UDim2.fromOffset(90, 16)
+        label.Position = UDim2.new(columnIndex == 1 and 0 or 0.5, columnX, 0, 68)
+        label.Size = UDim2.new(0.5, -16, 0, 16)
         label.BackgroundTransparency = 1
         label.Text = labelText
         label.TextColor3 = Theme.Text
@@ -1346,8 +1348,8 @@ return function(Context)
 
         local input = Instance.new("TextBox")
         input.Parent = AutoTrainingCard
-        input.Position = UDim2.fromOffset(xOffset, 84)
-        input.Size = UDim2.fromOffset(76, 24)
+        input.Position = UDim2.new(columnIndex == 1 and 0 or 0.5, columnX, 0, 85)
+        input.Size = UDim2.new(0.5, -16, 0, 24)
         input.BackgroundColor3 = Theme.SurfaceInput
         input.BorderSizePixel = 0
         input.Text = tostring(initialValue)
@@ -1355,6 +1357,7 @@ return function(Context)
         input.TextColor3 = Theme.Text
         input.Font = Enum.Font.Gotham
         input.TextSize = 9
+        input.TextXAlignment = Enum.TextXAlignment.Center
         input.ClearTextOnFocus = false
         input.FocusLost:Connect(function()
             local value = tonumber(input.Text)
@@ -1366,13 +1369,13 @@ return function(Context)
         return input
     end
 
-    AddDurationInput("Training (sec)", 11, TrainingDuration, function(value)
+    AddDurationInput("Training (sec)", 1, TrainingDuration, function(value)
         TrainingDuration = value
     end)
-    AddDurationInput("Farming (sec)", 112, FarmingDuration, function(value)
+    AddDurationInput("Farming (sec)", 2, FarmingDuration, function(value)
         FarmingDuration = value
     end)
-    AutoTrainingCard.Size = UDim2.new(1, 0, 0, 116)
+    AutoTrainingCard.Size = UDim2.new(1, 0, 0, 120)
 
     local function SetTrainingStatus(message)
         TrainingStatus.Text = message
