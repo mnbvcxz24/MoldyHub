@@ -132,8 +132,33 @@ return function(Context)
 
     local CreatureByName, TierOptions, CreatureIndexEntries = LoadCreatureIndex()
 
-    local function SetAutoAimStatus()
-        -- Status text is intentionally omitted from the compact Auto Aim card.
+    local TargetStatus = Instance.new("TextLabel")
+    TargetStatus.Name = "TargetStatus"
+    TargetStatus.Parent = AutoAimCard
+    TargetStatus.Position = UDim2.fromOffset(11, 126)
+    TargetStatus.Size = UDim2.new(1, -22, 0, 16)
+    TargetStatus.BackgroundTransparency = 1
+    TargetStatus.Text = "Target: None"
+    TargetStatus.TextColor3 = Theme.Gray or Theme.Text
+    TargetStatus.Font = Enum.Font.Gotham
+    TargetStatus.TextSize = 9
+    TargetStatus.TextXAlignment = Enum.TextXAlignment.Left
+    TargetStatus.TextTruncate = Enum.TextTruncate.AtEnd
+
+    local function SetAutoAimStatus(status, aiming)
+        if aiming and CurrentTarget and CurrentTarget.Parent then
+            TargetStatus.Text = "Target: " .. CurrentTarget.Name
+            TargetStatus.TextColor3 = Theme.Text
+        elseif status == "Disabled" then
+            TargetStatus.Text = "Target: None"
+            TargetStatus.TextColor3 = Theme.Gray or Theme.Text
+        elseif status and status ~= "" then
+            TargetStatus.Text = status
+            TargetStatus.TextColor3 = Theme.Gray or Theme.Text
+        else
+            TargetStatus.Text = "Target: None"
+            TargetStatus.TextColor3 = Theme.Gray or Theme.Text
+        end
     end
 
     local function StripRichText(value)
@@ -194,6 +219,38 @@ return function(Context)
 
         if bounds.MinX == math.huge then return nil end
         return bounds
+    end
+
+    local function GetWallSide(part, worldPosition)
+        local localPosition = part.CFrame:PointToObjectSpace(worldPosition)
+        local size = part.Size
+        if size.X <= size.Y and size.X <= size.Z then
+            return localPosition.X, "X"
+        elseif size.Y <= size.X and size.Y <= size.Z then
+            return localPosition.Y, "Y"
+        end
+        return localPosition.Z, "Z"
+    end
+
+    local function GetNearestReachWallPart(parts, characterPosition)
+        local nearestPart, nearestDistance
+        for _, part in ipairs(parts) do
+            if part.Parent then
+                local distance = (part.Position - characterPosition).Magnitude
+                if not nearestDistance or distance < nearestDistance then
+                    nearestPart, nearestDistance = part, distance
+                end
+            end
+        end
+        return nearestPart
+    end
+
+    local function IsValidReachWallSide(wallPart, characterPosition, animalPosition)
+        local characterSide, axis = GetWallSide(wallPart, characterPosition)
+        local animalSide = GetWallSide(wallPart, animalPosition)
+        local sameSide = (characterSide >= 0 and animalSide >= 0)
+            or (characterSide < 0 and animalSide < 0)
+        return sameSide, characterSide, animalSide, axis
     end
 
     local function GetAccessibleStageFloors(wallPart, characterPosition)
@@ -292,38 +349,6 @@ return function(Context)
         end
 
         return #parts > 0 and parts or nil
-    end
-
-    local function GetWallSide(part, worldPosition)
-        local localPosition = part.CFrame:PointToObjectSpace(worldPosition)
-        local size = part.Size
-        if size.X <= size.Y and size.X <= size.Z then
-            return localPosition.X, "X"
-        elseif size.Y <= size.X and size.Y <= size.Z then
-            return localPosition.Y, "Y"
-        end
-        return localPosition.Z, "Z"
-    end
-
-    local function GetNearestReachWallPart(parts, characterPosition)
-        local nearestPart, nearestDistance
-        for _, part in ipairs(parts) do
-            if part.Parent then
-                local distance = (part.Position - characterPosition).Magnitude
-                if not nearestDistance or distance < nearestDistance then
-                    nearestPart, nearestDistance = part, distance
-                end
-            end
-        end
-        return nearestPart
-    end
-
-    local function IsValidReachWallSide(wallPart, characterPosition, animalPosition)
-        local characterSide, axis = GetWallSide(wallPart, characterPosition)
-        local animalSide = GetWallSide(wallPart, animalPosition)
-        local sameSide = (characterSide >= 0 and animalSide >= 0)
-            or (characterSide < 0 and animalSide < 0)
-        return sameSide, characterSide, animalSide, axis
     end
 
     local function GetHerdId(animal)
@@ -647,7 +672,7 @@ return function(Context)
     end, 5)
     TierDropdown.Position = UDim2.fromOffset(11, 95)
     TierDropdown.Size = UDim2.new(1, -22, 0, 28)
-    AutoAimCard.Size = UDim2.new(1, 0, 0, 143)
+    AutoAimCard.Size = UDim2.new(1, 0, 0, 151)
 
     local AutoAimToggle = CreateToggle(AutoAimCard, "", savedAutoAim, function(enabled)
         if enabled then
