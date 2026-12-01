@@ -844,8 +844,8 @@ return function(Context)
 
                 AutoAimPhase = "WaitingAtZone"
                 CurrentTarget, CurrentAimPosition = nil, nil
-                SetAutoAimStatus("Waiting 4 seconds at ZoneGlow", false)
-                task.wait(4)
+                SetAutoAimStatus("Waiting 5 seconds at ZoneGlow", false)
+                task.wait(5)
                 if not AutoAimEnabled or AutoAimCycleToken ~= thisCycleToken or Runtime.Stopped then
                     break
                 end
