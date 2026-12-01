@@ -4,6 +4,9 @@ return function(Context)
     local AutoAimCard = CreateCard(Page, "Auto Aim", "Targets animals above any floor in the current stage.")
     AutoAimCard.Size = UDim2.new(1, 0, 0, 104)
 
+    local AutoTrainingCard = CreateCard(Page, "Auto training", "")
+    AutoTrainingCard.Size = UDim2.new(1, 0, 0, 42)
+
     local AutoAimTitle = AutoAimCard:FindFirstChildWhichIsA("TextLabel")
     if AutoAimTitle then
         AutoAimTitle.Size = UDim2.new(1, -82, 0, 18)
@@ -575,7 +578,7 @@ return function(Context)
 
     local TierDropdown = CreateDropdown(AutoAimCard, "Tier", TierOptions, function(tier)
         SelectedTier = tier
-    end)
+    end, 5)
     TierDropdown.Position = UDim2.fromOffset(11, 68)
     TierDropdown.Size = UDim2.new(1, -22, 0, 28)
 
