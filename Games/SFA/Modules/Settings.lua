@@ -186,7 +186,7 @@ return function(Context)
     end
     
 
-    local AntiAFKCard = CreateCard(Page, "️  Anti AFK", "Prevent the game from marking you as idle.")
+    local AntiAFKCard = CreateCard(Page, "Anti AFK", "Prevent the game from marking you as idle.")
     local SavedAntiAFK = true
     if type(SavedConfig.Toggles) == "table" and type(SavedConfig.Toggles.AntiAFK_Main) == "boolean" then
         SavedAntiAFK = SavedConfig.Toggles.AntiAFK_Main
