@@ -516,137 +516,6 @@ return function(Context)
     local AutoAimCycleToken = 0
     local AutoAimPhase = "Idle"
 
-    local function GetZoneGlowPosition()
-        -- ZoneGlow is a SurfaceGui attached to a Part under Spawn.
-        -- Search dynamically: the Part's child index is not fixed.
-        local spawnFolder = workspace:FindFirstChild("Spawn")
-        if not spawnFolder then
-            return nil
-        end
-
-        for _, descendant in ipairs(spawnFolder:GetDescendants()) do
-            local objectName = string.lower(descendant.Name)
-            if descendant:IsA("SurfaceGui")
-                and (objectName == "zoneglow" or objectName == "zoneclow") then
-                local adornee = descendant.Adornee
-                if adornee and adornee:IsA("BasePart") then
-                    return adornee.Position
-                end
-
-                local parent = descendant.Parent
-                while parent and parent ~= spawnFolder do
-                    if parent:IsA("BasePart") then
-                        return parent.Position
-                    end
-                    parent = parent.Parent
-                end
-            end
-        end
-
-        return nil
-    end
-
-    local function walk(destination, token)
-        local character = LocalPlayer and LocalPlayer.Character
-        local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-        local root = character and character:FindFirstChild("HumanoidRootPart")
-        if not character or not humanoid or not root or humanoid.Health <= 0 then
-            return false
-        end
-
-        local startedAt = os.clock()
-        local lastProgressAt = startedAt
-        local bestDistance = math.huge
-        local arrived = false
-        local connection
-
-        -- Use the same proven movement pattern as BASAE: drive Move on RenderStepped.
-        connection = RunService.RenderStepped:Connect(function()
-            if not AutoAimEnabled or AutoAimCycleToken ~= token or Runtime.Stopped
-                or LocalPlayer.Character ~= character or not character.Parent
-                or not root.Parent or not humanoid.Parent or humanoid.Health <= 0 then
-                humanoid:Move(Vector3.zero, false)
-                if connection then
-                    connection:Disconnect()
-                    connection = nil
-                end
-                return
-            end
-
-            local offset = Vector3.new(destination.X - root.Position.X, 0, destination.Z - root.Position.Z)
-            local distance = offset.Magnitude
-
-            if distance <= 5 then
-                arrived = true
-                humanoid:Move(Vector3.zero, false)
-                if connection then
-                    connection:Disconnect()
-                    connection = nil
-                end
-                return
-            end
-
-            if distance < bestDistance - 0.5 then
-                bestDistance = distance
-                lastProgressAt = os.clock()
-            end
-
-            humanoid:Move(offset.Unit, false)
-        end)
-
-        while AutoAimEnabled and AutoAimCycleToken == token and not Runtime.Stopped
-            and LocalPlayer.Character == character and character.Parent
-            and root.Parent and humanoid.Health > 0 do
-            if arrived then break end
-            if os.clock() - startedAt >= 60 then break end
-            if os.clock() - lastProgressAt >= 8 then break end
-            task.wait(0.05)
-        end
-
-        if connection then
-            connection:Disconnect()
-            connection = nil
-        end
-        if humanoid.Parent then
-            humanoid:Move(Vector3.zero, false)
-        end
-
-        if not AutoAimEnabled or AutoAimCycleToken ~= token or Runtime.Stopped then
-            return false
-        end
-
-        if not arrived and root.Parent then
-            local remaining = Vector3.new(destination.X - root.Position.X, 0, destination.Z - root.Position.Z).Magnitude
-            if remaining <= 5 then
-                arrived = true
-            end
-        end
-
-        if not arrived then
-            local remaining = root.Parent
-                and Vector3.new(destination.X - root.Position.X, 0, destination.Z - root.Position.Z).Magnitude
-                or math.huge
-            warn(string.format("[SFA AutoAim] walk() stopped before ZoneGlow (%.1f studs remaining).", remaining))
-        end
-
-        return arrived
-    end
-
-    local function WalkToZoneGlow(token)
-        while AutoAimEnabled and AutoAimCycleToken == token and not Runtime.Stopped do
-            local destination = GetZoneGlowPosition()
-            if destination then
-                if walk(destination, token) then
-                    return true
-                end
-            else
-                warn("[SFA AutoAim] Waiting for ZoneGlow SurfaceGui under Workspace.Spawn.")
-            end
-            task.wait(0.5)
-        end
-        return false
-    end
-
     local function RestoreCameraLock()
         if CameraLockCamera and CameraLockPreviousType then
             pcall(function()
@@ -701,10 +570,10 @@ return function(Context)
         AutoAimEnabled = true
         AutoAimCycleToken += 1
         local thisCycleToken = AutoAimCycleToken
-        AutoAimPhase = "MovingToZone"
+        AutoAimPhase = "Scanning"
         LastScanAt = 0
         LastFloorRefreshAt = 0
-        AutoAimStartedAt = nil
+        AutoAimStartedAt = os.clock()
         HerdShootFired = false
         CurrentTarget = nil
         CurrentAimPosition = nil
@@ -829,41 +698,28 @@ return function(Context)
         AutoAimRenderBound = true
         table.insert(Runtime.BoundRenderSteps, AUTO_AIM_BIND_NAME)
 
-        -- Movement and scan phases run separately from the render-step aim loop.
+        -- Scan immediately without walking to ZoneGlow. After a successful
+        -- fire cycle, reset the scan timer and acquire the next target.
         task.spawn(function()
             while AutoAimEnabled and AutoAimCycleToken == thisCycleToken and not Runtime.Stopped do
-                AutoAimPhase = "MovingToZone"
-                SetAutoAimStatus("Walking to ZoneGlow", false)
-                local reachedZone = WalkToZoneGlow(thisCycleToken)
-                if not reachedZone then
-                    if AutoAimEnabled and AutoAimCycleToken == thisCycleToken then
-                        task.wait(1)
+                if AutoAimPhase == "ReturningToZone" then
+                    -- Allow the 2-second HoldPet delay/action to finish first.
+                    task.wait(2.1)
+                    if not AutoAimEnabled or AutoAimCycleToken ~= thisCycleToken or Runtime.Stopped then
+                        break
                     end
-                    continue
-                end
 
-                AutoAimPhase = "WaitingAtZone"
-                CurrentTarget, CurrentAimPosition = nil, nil
-                SetAutoAimStatus("Waiting 5 seconds at ZoneGlow", false)
-                task.wait(5)
-                if not AutoAimEnabled or AutoAimCycleToken ~= thisCycleToken or Runtime.Stopped then
-                    break
-                end
-
-                -- Reset all scan caches so each arrival starts a fresh scan.
-                CurrentTarget, CurrentAimPosition = nil, nil
-                LastScanAt = 0
-                LastFloorRefreshAt = 0
-                AutoAimStartedAt = os.clock()
-                HerdShootFired = false
-                CachedFloorBounds = nil
-                CachedAccessibleStages = nil
-                LastReachWallPart = nil
-                AutoAimPhase = "Scanning"
-                SetAutoAimStatus("Scanning", false)
-
-                while AutoAimEnabled and AutoAimCycleToken == thisCycleToken
-                    and not Runtime.Stopped and AutoAimPhase == "Scanning" do
+                    CurrentTarget, CurrentAimPosition = nil, nil
+                    LastScanAt = 0
+                    LastFloorRefreshAt = 0
+                    AutoAimStartedAt = os.clock()
+                    HerdShootFired = false
+                    CachedFloorBounds = nil
+                    CachedAccessibleStages = nil
+                    LastReachWallPart = nil
+                    AutoAimPhase = "Scanning"
+                    SetAutoAimStatus("Scanning", false)
+                else
                     task.wait(0.05)
                 end
             end
