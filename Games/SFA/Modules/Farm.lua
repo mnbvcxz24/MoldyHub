@@ -624,6 +624,7 @@ return function(Context)
     local function FindBestTarget(camera, wallPart, characterPosition, floorBounds, accessibleStages)
         local herdView = workspace:FindFirstChild("HerdView")
         if not herdView then
+            AutoAimDebugWarn("Cannot scan: workspace.HerdView is missing.")
             return nil, nil
         end
 
@@ -968,9 +969,11 @@ return function(Context)
                         and GetNearestReachWallPart(wallParts, root.Position)
 
                     if not root then
+                        AutoAimDebugWarn("Scan blocked: HumanoidRootPart is missing.")
                         CurrentTarget, CurrentAimPosition = nil, nil
                         SetAutoAimStatus("Waiting for character", false)
                     elseif not wallPart then
+                        AutoAimDebugWarn("Scan blocked: no ReachWall part was found.")
                         CurrentTarget, CurrentAimPosition = nil, nil
                         SetAutoAimStatus("ReachWall not found", false)
                     else
@@ -984,6 +987,7 @@ return function(Context)
                         end
 
                         if not CachedFloorBounds or #CachedFloorBounds == 0 then
+                            AutoAimDebugWarn("Scan blocked: no accessible stage floors on the player's ReachWall side.")
                             CurrentTarget, CurrentAimPosition = nil, nil
                             SetAutoAimStatus("No accessible stage floors", false)
                         else
@@ -994,7 +998,14 @@ return function(Context)
                                 CurrentTarget, CurrentAimPosition = foundTarget, foundAimPosition
                                 SetAutoAimStatus("Best target: " .. CurrentTarget.Name, true)
                             elseif CurrentTarget and CurrentTarget.Parent
-                                and IsTierSelected(matchedEntries[CurrentTarget]) then
+                                and CurrentTarget:IsDescendantOf(workspace:FindFirstChild("HerdView") or workspace)
+                                and IsTierSelected(
+                                    CreatureByName[NormalizeKey(CurrentTarget.Name)]
+                                    or CreatureByName[NormalizeKey(GetHerdId(CurrentTarget))]
+                                ) then
+                                -- Keep the current valid target between scan refreshes.
+                                -- This prevents the camera from releasing and reacquiring
+                                -- Scriptable mode every 0.15 seconds.
                                 SetAutoAimStatus("Keeping target: " .. CurrentTarget.Name, true)
                             else
                                 CurrentTarget, CurrentAimPosition = nil, nil
@@ -1008,9 +1019,11 @@ return function(Context)
                 if AutoAimPhase == "Scanning"
                     and not HerdShootFired
                     and AutoAimStartedAt
-                    and now - AutoAimStartedAt >= ScanTime
-                    and CurrentTarget
-                    and CurrentTarget.Parent then
+                    and now - AutoAimStartedAt >= ScanTime then
+                    if not CurrentTarget or not CurrentTarget.Parent then
+                        AutoAimDebugWarn("Not firing: scan timer elapsed (" .. tostring(ScanTime)
+                            .. "s), but no eligible target is locked. Current phase: " .. tostring(AutoAimPhase))
+                    else
                     local targetForShot = CurrentTarget
                     local herdId = tonumber(GetHerdId(targetForShot))
                     local replicatedStorage = game:GetService("ReplicatedStorage")
@@ -1133,6 +1146,7 @@ return function(Context)
                             end
                         end)
                     end
+                    end
                 end
 
                 -- Keep the last valid target through brief scan gaps and update its
@@ -1202,19 +1216,9 @@ return function(Context)
                     break
                 end
 
-                -- Reinitialize Roblox's active camera after the ZoneGlow animation.
-                -- Restore the normal character camera first; the render-step lock below
-                -- will take control again at the final render priority after a fresh target is found.
-                RestoreCameraLock()
-                CameraLockCamera = nil
-                CameraLockPreviousType = nil
-                local activeCamera = workspace.CurrentCamera
-                local character = LocalPlayer and LocalPlayer.Character
-                local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-                if activeCamera and humanoid then
-                    activeCamera.CameraSubject = humanoid
-                    activeCamera.CameraType = Enum.CameraType.Custom
-                end
+                -- RestoreCameraLock already returns the camera to its previous mode.
+                -- Do not force CameraSubject / CameraType to Custom on every cycle:
+                -- that caused the camera to visibly snap/reset before each fresh scan.
                 task.wait(0.1)
                 if not AutoAimEnabled or AutoAimCycleToken ~= thisCycleToken or Runtime.Stopped then
                     break
