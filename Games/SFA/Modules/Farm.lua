@@ -519,32 +519,35 @@ return function(Context)
         local root = character and character:FindFirstChild("HumanoidRootPart")
         local nearestPosition, nearestDistance
 
-        -- Find ZoneGlow anywhere in Workspace; do not depend on Spawn child order.
-        for _, instance in ipairs(workspace:GetDescendants()) do
-            if string.lower(instance.Name) == "zoneglow" then
-                local position
+        -- The hierarchy is Workspace > Part > ZoneGlow.
+        for _, parentPart in ipairs(workspace:GetDescendants()) do
+            if parentPart:IsA("BasePart") and parentPart.Name == "Part" then
+                local zoneGlow = parentPart:FindFirstChild("ZoneGlow", true)
+                if zoneGlow then
+                    local position
 
-                if instance:IsA("BasePart") then
-                    position = instance.Position
-                elseif instance:IsA("Model") then
-                    local ok, pivot = pcall(function()
-                        return instance:GetPivot()
-                    end)
-                    if ok and pivot then
-                        position = pivot.Position
+                    if zoneGlow:IsA("BasePart") then
+                        position = zoneGlow.Position
+                    elseif zoneGlow:IsA("Model") then
+                        local ok, pivot = pcall(function()
+                            return zoneGlow:GetPivot()
+                        end)
+                        if ok and pivot then
+                            position = pivot.Position
+                        end
+                    elseif zoneGlow:IsA("Attachment") then
+                        position = zoneGlow.WorldPosition
+                    else
+                        local part = zoneGlow:FindFirstChildWhichIsA("BasePart", true)
+                        position = part and part.Position or nil
                     end
-                elseif instance:IsA("Attachment") then
-                    position = instance.WorldPosition
-                else
-                    local part = instance:FindFirstChildWhichIsA("BasePart", true)
-                    position = part and part.Position or nil
-                end
 
-                if position then
-                    local distance = root and (position - root.Position).Magnitude or 0
-                    if not nearestDistance or distance < nearestDistance then
-                        nearestPosition = position
-                        nearestDistance = distance
+                    if position then
+                        local distance = root and (position - root.Position).Magnitude or 0
+                        if not nearestDistance or distance < nearestDistance then
+                            nearestPosition = position
+                            nearestDistance = distance
+                        end
                     end
                 end
             end
@@ -647,7 +650,7 @@ return function(Context)
                     return true
                 end
             else
-                warn("[SFA AutoAim] Waiting for any Workspace descendant named ZoneGlow.")
+                warn("[SFA AutoAim] Waiting for Workspace.Part.ZoneGlow.")
             end
             task.wait(0.5)
         end
