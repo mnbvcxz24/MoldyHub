@@ -242,5 +242,7 @@ return function(Context)
     
     -- Start minimized: keep the floating SFA toggle visible so the window can be reopened.
     Main.Visible = false
+    WindowStatus.Text = "Window: Minimized"
+    WindowAction.Text = "Show Window"
     ScreenGui.Enabled = true
 end
