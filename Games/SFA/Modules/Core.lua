@@ -14,10 +14,12 @@ return function(Context)
     ConfigRootPath = "MoldyHub"
     ConfigFolderPath = ConfigRootPath .. "/config"
     LegacyConfigFolderPath = ConfigRootPath
-    ConfigFilePath = ConfigFolderPath .. "/moldyhub_sfa_config.json"
+    ConfigGameId = "SFA"
+    ConfigFileSuffix = ".sfa.json"
+    ConfigFilePath = ConfigFolderPath .. "/moldyhub_sfa.sfa.json"
     LegacyConfigFilePath = LegacyConfigFolderPath .. "/SFA_Config.json"
     LegacyNamedConfigPath = LegacyConfigFolderPath
-    ActiveConfigPath = ConfigFolderPath .. "/activesfaconfig.txt"
+    ActiveConfigPath = ConfigFolderPath .. "/active_sfa.txt"
     LegacyActiveConfigPath = LegacyConfigFolderPath .. "/ActiveSFAConfig.txt"
     SavedConfig = {}
     ActiveConfigName = nil
@@ -40,6 +42,9 @@ return function(Context)
     function ValidateConfigData(decoded)
         if type(decoded) ~= "table" or decoded.Version ~= 1 then
             return nil, "Unsupported or invalid config version"
+        end
+        if decoded.Game ~= nil and decoded.Game ~= ConfigGameId then
+            return nil, "Config belongs to another game"
         end
         if decoded.Toggles ~= nil and type(decoded.Toggles) ~= "table" then
             return nil, "Toggles must be an object"
@@ -76,7 +81,6 @@ return function(Context)
 
     if type(readfile) == "function" then
         local activeName = TryReadConfigFile(ActiveConfigPath)
-            or TryReadConfigFile(LegacyActiveConfigPath)
         activeName = activeName and tostring(activeName):gsub("^%s+", ""):gsub("%s+$", "") or nil
 
         if activeName == "DEFAULT" then
@@ -85,11 +89,9 @@ return function(Context)
             local candidates = {}
             if activeName and activeName:match("^[%w_%-]+$") then
                 ActiveConfigName = activeName
-                table.insert(candidates, ConfigFolderPath .. "/" .. activeName .. ".json")
-                table.insert(candidates, LegacyNamedConfigPath .. "/" .. activeName .. ".json")
+                table.insert(candidates, ConfigFolderPath .. "/" .. activeName .. ConfigFileSuffix)
             else
                 table.insert(candidates, ConfigFilePath)
-                table.insert(candidates, LegacyNamedConfigPath .. "/MoldyHub_SFA_Config.json")
                 table.insert(candidates, LegacyConfigFilePath)
             end
 
@@ -1227,7 +1229,7 @@ return function(Context)
         local cleanText = tostring(text or ""):gsub("[^%w_%-]", "")
         return cleanParent .. (cleanText ~= "" and ("_" .. cleanText) or "_Main")
     end
-    function CreateToggle(parent, text, default, callback)
+    function CreateToggle(parent, text, default, callback, skipConfigPersistence)
         local Compact = text ~= ""
         local Toggle = Create("TextButton", {
             Parent = parent,
@@ -1294,16 +1296,18 @@ return function(Context)
                 return Enabled
             end
         }
-        local configKey = GetConfigToggleKey(parent, text)
-        local previousOwner = ConfigToggleKeyOwners[configKey]
-        if previousOwner then
-            warn("[SFA Config] Duplicate toggle key detected: " .. configKey)
-        else
-            ConfigToggleKeyOwners[configKey] = parent
-        end
-        ConfigToggleControllers[configKey] = ToggleControllers[Toggle]
-        if type(SavedConfig.Toggles) == "table" and type(SavedConfig.Toggles[configKey]) == "boolean" then
-            Enabled = SavedConfig.Toggles[configKey]
+        if not skipConfigPersistence then
+            local configKey = GetConfigToggleKey(parent, text)
+            local previousOwner = ConfigToggleKeyOwners[configKey]
+            if previousOwner then
+                warn("[SFA Config] Duplicate toggle key detected: " .. configKey)
+            else
+                ConfigToggleKeyOwners[configKey] = parent
+            end
+            ConfigToggleControllers[configKey] = ToggleControllers[Toggle]
+            if type(SavedConfig.Toggles) == "table" and type(SavedConfig.Toggles[configKey]) == "boolean" then
+                Enabled = SavedConfig.Toggles[configKey]
+            end
         end
         Toggle.MouseButton1Click:Connect(function()
             Enabled = not Enabled
