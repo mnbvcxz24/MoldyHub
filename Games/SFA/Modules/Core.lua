@@ -952,27 +952,27 @@ return function(Context)
         local LeftColumn = Create("Frame", {
             Name = "LeftColumn",
             Parent = Page,
-            Position = UDim2.fromOffset(10, 10),
-            Size = UDim2.new(0.5, -15, 0, 0),
+            Position = UDim2.fromOffset(8, 8),
+            Size = UDim2.new(0.5, -12, 0, 0),
             BackgroundTransparency = 1,
             AutomaticSize = Enum.AutomaticSize.Y
         })
         local RightColumn = Create("Frame", {
             Name = "RightColumn",
             Parent = Page,
-            Position = UDim2.new(0.5, 5, 0, 10),
-            Size = UDim2.new(0.5, -15, 0, 0),
+            Position = UDim2.new(0.5, 4, 0, 8),
+            Size = UDim2.new(0.5, -12, 0, 0),
             BackgroundTransparency = 1,
             AutomaticSize = Enum.AutomaticSize.Y
         })
         local LeftLayout = Create("UIListLayout", {
             Parent = LeftColumn,
-            Padding = UDim.new(0, 10),
+            Padding = UDim.new(0, 6),
             SortOrder = Enum.SortOrder.LayoutOrder
         })
         local RightLayout = Create("UIListLayout", {
             Parent = RightColumn,
-            Padding = UDim.new(0, 10),
+            Padding = UDim.new(0, 6),
             SortOrder = Enum.SortOrder.LayoutOrder
         })
         PageColumnMap[Page] = {
