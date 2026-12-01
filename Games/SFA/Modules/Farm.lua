@@ -213,6 +213,14 @@ return function(Context)
     local TargetBestRarity = true
     local LastReachWallPart = nil
     local ReachWallRejectLogged = {}
+    local AutoAimDebugWarnAt = {}
+
+    local function AutoAimDebugWarn(reason, ...)
+        local now = os.clock()
+        if now - (AutoAimDebugWarnAt[reason] or 0) < 2 then return end
+        AutoAimDebugWarnAt[reason] = now
+        warn("[SFA AutoAim Debug] " .. reason, ...)
+    end
 
     local SelectedTiers = {All = true}
     local TierRank = {
@@ -626,6 +634,9 @@ return function(Context)
         local bestScreenDistance = math.huge
         local bestWorldDistance = math.huge
         local bestTierRank = -1
+        local rejectedByTier = 0
+        local rejectedByFloor = 0
+        local rejectedByWall = 0
 
         -- Iterate Index-matched models only. The Index supplies the valid
         -- creature names and tier metadata; HerdView supplies live instances.
@@ -677,14 +688,33 @@ return function(Context)
                                     bestTierRank = tierRank
                                 end
                             end
-                        elseif isAboveFloor and not isValidSide then
-                            if not ReachWallRejectLogged[animal] then
-                                ReachWallRejectLogged[animal] = true
-                            end
+                        else
+                            if not isAboveFloor then rejectedByFloor += 1 end
+                            if not isValidSide then rejectedByWall += 1 end
                         end
                     end
+                else
+                    rejectedByTier += 1
                 end
             end
+        end
+
+        if #indexedModels == 0 then
+            AutoAimDebugWarn("No Index-matched animals found in HerdView; check animal names / Index stage mapping.")
+        elseif rejectedByTier > 0 and not bestModel then
+            AutoAimDebugWarn("No target fired: rarity filter rejected all " .. tostring(rejectedByTier)
+                .. " matched animal(s). Selected tiers: " .. table.concat((function()
+                    local selected = {}
+                    for _, tier in ipairs(TierOptions) do
+                        if tier ~= "All" and SelectedTiers[NormalizeKey(tier)] then
+                            table.insert(selected, tier)
+                        end
+                    end
+                    return selected
+                end)(), ", "))
+        elseif not bestModel and (rejectedByFloor > 0 or rejectedByWall > 0) then
+            AutoAimDebugWarn("No target passed position filters. Below/outside floor:", rejectedByFloor,
+                "opposite ReachWall side:", rejectedByWall)
         end
 
         return bestModel, bestPosition, bestTierRank, bestScreenDistance
@@ -986,6 +1016,14 @@ return function(Context)
                     local replicatedStorage = game:GetService("ReplicatedStorage")
                     local remotes = replicatedStorage:FindFirstChild("Remotes")
                     local herdShoot = remotes and remotes:FindFirstChild("HerdShoot")
+
+                    if not herdId then
+                        AutoAimDebugWarn("Not firing " .. targetForShot.Name .. ": HerdId is missing or not numeric. Raw value:", GetHerdId(targetForShot))
+                    elseif not herdShoot then
+                        AutoAimDebugWarn("Not firing " .. targetForShot.Name .. ": Remotes.HerdShoot is missing.")
+                    elseif not herdShoot:IsA("RemoteEvent") then
+                        AutoAimDebugWarn("Not firing " .. targetForShot.Name .. ": HerdShoot is not a RemoteEvent. Class:", herdShoot.ClassName)
+                    end
 
                     if herdId and herdShoot and herdShoot:IsA("RemoteEvent") then
                         HerdShootFired = true
