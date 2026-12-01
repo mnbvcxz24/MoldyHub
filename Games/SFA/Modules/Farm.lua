@@ -1,7 +1,7 @@
 -- SFA FARM PAGE: current-stage, nearby-floor and ReachWall filtered camera auto aim
 return function(Context)
     local Page = CreatePage(2, "Farm")
-    local AutoAimCard = CreateCard(Page, "Auto aim & fire", "Scans the current stage and nearby floors, then aims at the highest rarity animal.")
+    local AutoAimCard = CreateCard(Page, "Auto aim & fire", "")
     AutoAimCard.Size = UDim2.new(1, 0, 0, 174)
 
     local AutoTrainingCard = CreateCard(Page, "Auto training", "")
@@ -135,8 +135,8 @@ return function(Context)
     local TargetStatus = Instance.new("TextLabel")
     TargetStatus.Name = "TargetStatus"
     TargetStatus.Parent = AutoAimCard
-    TargetStatus.Position = UDim2.fromOffset(11, 126)
-    TargetStatus.Size = UDim2.new(1, -22, 0, 16)
+    TargetStatus.Position = UDim2.fromOffset(11, 29)
+    TargetStatus.Size = UDim2.new(1, -22, 0, 24)
     TargetStatus.BackgroundTransparency = 1
     TargetStatus.Text = "Target: None"
     TargetStatus.TextColor3 = Theme.Gray or Theme.Text
