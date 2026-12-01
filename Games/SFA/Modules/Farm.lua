@@ -648,26 +648,23 @@ return function(Context)
     end
 
     local function GetNextCaughtId()
-        local players = game:GetService("Players")
-        local player = players.LocalPlayer
+        local player = game:GetService("Players").LocalPlayer
         if not player then return nil end
 
         local highestCaughtId
-        local function CheckAttributes(instance)
-            for attributeName in pairs(instance:GetAttributes()) do
-                local caughtNumber = tostring(attributeName):match("^Caught(%d+)$")
-                local number = caughtNumber and tonumber(caughtNumber)
-                if number and (not highestCaughtId or number > highestCaughtId) then
-                    highestCaughtId = number
-                end
+        local function CheckCaughtAttribute(instance)
+            local value = instance:GetAttribute("Caught")
+            local number = tonumber(value)
+            if number and (not highestCaughtId or number > highestCaughtId) then
+                highestCaughtId = number
             end
         end
 
-        -- Search the LocalPlayer object and its descendants dynamically;
-        -- no specific character-data child or Caught number is hardcoded.
-        CheckAttributes(player)
+        -- Search LocalPlayer and its descendants for the attribute named
+        -- "Caught". Its VALUE is the numeric ID; the attribute name is fixed.
+        CheckCaughtAttribute(player)
         for _, descendant in ipairs(player:GetDescendants()) do
-            CheckAttributes(descendant)
+            CheckCaughtAttribute(descendant)
         end
 
         return highestCaughtId and (highestCaughtId + 1) or nil
@@ -846,7 +843,7 @@ return function(Context)
                                         eggAction:FireServer("HoldPet", nextCaughtId)
                                         print("[SFA AutoAim] HoldPet sent with Caught ID:", nextCaughtId)
                                     else
-                                        warn("[SFA AutoAim] No Caught<number> attribute found under LocalPlayer.")
+                                        warn("[SFA AutoAim] No numeric Caught attribute found under LocalPlayer.")
                                     end
                                 end)
                                 if holdOk then
