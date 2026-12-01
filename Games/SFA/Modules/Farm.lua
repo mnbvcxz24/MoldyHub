@@ -26,6 +26,7 @@ return function(Context)
     local CurrentTarget = nil
     local CurrentAimPosition = nil
     local LastReachWallPart = nil
+    local ReachWallRejectLogged = {}
 
     local function SetAutoAimStatus(message, active)
         if AutoAimStatus and AutoAimStatus.Parent then
@@ -148,10 +149,12 @@ return function(Context)
                                 bestWorldDistance = worldDistance
                             end
                         end
-                    end
                     else
-                        print("[SFA AutoAim] Rejected animal beyond ReachWall:", animal.Name,
-                            "| axis:", wallAxis, "| character side:", characterSide, "| animal side:", animalSide)
+                        if not ReachWallRejectLogged[animal] then
+                            ReachWallRejectLogged[animal] = true
+                            print("[SFA AutoAim] Rejected animal beyond ReachWall:", animal.Name,
+                                "| axis:", wallAxis, "| character side:", characterSide, "| animal side:", animalSide)
+                        end
                     end
                 end
             end
