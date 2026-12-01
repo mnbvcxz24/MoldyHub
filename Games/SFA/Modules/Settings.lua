@@ -267,6 +267,339 @@ return function(Context)
     end
 
 
+    local ConfigSaveCard = CreateCard(Page, "Config Save", "Save named configs, load one on rerun, or restore defaults.")
+    ConfigSaveCard.Size = UDim2.new(1, 0, 0, 190)
+    local ConfigNameInput = Create("TextBox", {
+        Parent = ConfigSaveCard,
+        Position = UDim2.fromOffset(11, 62),
+        Size = UDim2.new(1, -22, 0, 26),
+        BackgroundColor3 = Theme.SurfaceInput,
+        Text = ActiveConfigName or "",
+        PlaceholderText = "Enter config name",
+        PlaceholderColor3 = Theme.Gray,
+        TextColor3 = Theme.Text,
+        Font = Enum.Font.Gotham,
+        TextSize = 10,
+        ClearTextOnFocus = false,
+        BorderSizePixel = 0
+    })
+    AddCorner(ConfigNameInput, 6)
+    AddStroke(ConfigNameInput, Theme.Border, 1)
+
+    local ConfigDropdown = Create("TextButton", {
+        Parent = ConfigSaveCard,
+        Position = UDim2.fromOffset(11, 94),
+        Size = UDim2.new(1, -75, 0, 26),
+        BackgroundColor3 = Theme.SurfaceInput,
+        Text = "",
+        TextColor3 = Theme.Text,
+        Font = Enum.Font.Gotham,
+        TextSize = 9,
+        BorderSizePixel = 0,
+        AutoButtonColor = false,
+        ZIndex = 110
+    })
+    AddCorner(ConfigDropdown, 6)
+    AddStroke(ConfigDropdown, Theme.Border, 1)
+    local SelectedConfigName = ActiveConfigName
+    local ConfigDropdownLabel = Create("TextLabel", {
+        Parent = ConfigDropdown,
+        Position = UDim2.fromOffset(10, 0),
+        Size = UDim2.new(1, -24, 1, 0),
+        BackgroundTransparency = 1,
+        Text = SelectedConfigName or "Select saved config",
+        TextColor3 = Theme.Text,
+        Font = Enum.Font.Gotham,
+        TextSize = 9,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        TextTruncate = Enum.TextTruncate.AtEnd,
+        ZIndex = 111
+    })
+    Create("TextLabel", {
+        Parent = ConfigDropdown,
+        Position = UDim2.new(1, -20, 0, 0),
+        Size = UDim2.fromOffset(16, 26),
+        BackgroundTransparency = 1,
+        Text = "v",
+        TextColor3 = Theme.Gray,
+        Font = Enum.Font.GothamBold,
+        TextSize = 9,
+        ZIndex = 111
+    })
+    local ConfigList = Create("Frame", {
+        Parent = ConfigDropdown,
+        Position = UDim2.new(0, 0, 1, 3),
+        Size = UDim2.new(1, 0, 0, 0),
+        BackgroundColor3 = Theme.SurfaceInput,
+        BorderSizePixel = 0,
+        Visible = false,
+        ClipsDescendants = true,
+        ZIndex = 220
+    })
+    AddCorner(ConfigList, 6)
+    AddStroke(ConfigList, Theme.Border, 1)
+    Create("UIListLayout", {
+        Parent = ConfigList,
+        SortOrder = Enum.SortOrder.LayoutOrder
+    })
+
+    local ConfigOptions = {}
+    local function RefreshConfigOptions()
+        for _, child in ipairs(ConfigList:GetChildren()) do
+            if child:IsA("TextButton") then child:Destroy() end
+        end
+        ConfigOptions = {}
+        if type(listfiles) == "function" then
+            local ok, files = pcall(function() return listfiles(ConfigFolderPath) end)
+            if ok and type(files) == "table" then
+                for _, filePath in ipairs(files) do
+                    local fileName = tostring(filePath):match("[/\\\\]([^/\\\\]+)%.json$")
+                    if fileName and fileName:match("^[%w_%-]+$") then
+                        table.insert(ConfigOptions, fileName)
+                    end
+                end
+            end
+        end
+        table.sort(ConfigOptions, function(left, right)
+            return string.lower(left) < string.lower(right)
+        end)
+        if SelectedConfigName then
+            local found = false
+            for _, configName in ipairs(ConfigOptions) do
+                if configName == SelectedConfigName then found = true break end
+            end
+            if not found then SelectedConfigName = nil end
+        end
+        ConfigDropdownLabel.Text = SelectedConfigName
+            or (#ConfigOptions > 0 and "Select saved config" or "No saved configs found")
+        for index, configName in ipairs(ConfigOptions) do
+            local option = Create("TextButton", {
+                Parent = ConfigList,
+                Size = UDim2.new(1, 0, 0, 24),
+                BackgroundTransparency = 1,
+                Text = configName,
+                TextColor3 = Theme.Text,
+                Font = Enum.Font.Gotham,
+                TextSize = 9,
+                BorderSizePixel = 0,
+                LayoutOrder = index,
+                ZIndex = 221
+            })
+            option.MouseButton1Click:Connect(function()
+                SelectedConfigName = configName
+                ConfigDropdownLabel.Text = configName
+                ConfigNameInput.Text = configName
+                ConfigList.Visible = false
+            end)
+        end
+        ConfigList.Size = UDim2.new(1, 0, 0, math.min(#ConfigOptions, 5) * 24)
+    end
+    ConfigDropdown.MouseButton1Click:Connect(function()
+        if #ConfigOptions == 0 then RefreshConfigOptions() end
+        ConfigList.Visible = not ConfigList.Visible
+    end)
+
+    local ConfigRefreshButton = Create("TextButton", {
+        Parent = ConfigSaveCard,
+        Position = UDim2.new(1, -55, 0, 94),
+        Size = UDim2.fromOffset(44, 26),
+        BackgroundColor3 = Theme.SurfaceInput,
+        Text = "Refresh",
+        TextColor3 = Theme.Text,
+        Font = Enum.Font.GothamMedium,
+        TextSize = 8,
+        BorderSizePixel = 0,
+        AutoButtonColor = false
+    })
+    AddCorner(ConfigRefreshButton, 6)
+    AddStroke(ConfigRefreshButton, Theme.Border, 1)
+    ConfigRefreshButton.MouseButton1Click:Connect(RefreshConfigOptions)
+
+    local ConfigStatus = Create("TextLabel", {
+        Parent = ConfigSaveCard,
+        Position = UDim2.fromOffset(11, 125),
+        Size = UDim2.new(1, -22, 0, 14),
+        BackgroundTransparency = 1,
+        Text = ConfigLoadError and ("Status: " .. ConfigLoadError)
+            or (ConfigStorageAvailable
+                and (ActiveConfigName and ("Status: Active config - " .. ActiveConfigName) or "Status: Default config")
+                or "Status: Executor file API unavailable"),
+        TextColor3 = ConfigStorageAvailable and Theme.Gray or Color3.fromRGB(235, 120, 100),
+        Font = Enum.Font.Gotham,
+        TextSize = 9,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        TextTruncate = Enum.TextTruncate.AtEnd
+    })
+    local function SetConfigStatus(message, success)
+        ConfigStatus.Text = "Status: " .. message
+        ConfigStatus.TextColor3 = success and Theme.Accent or Color3.fromRGB(235, 120, 100)
+    end
+    local function GetSafeConfigName()
+        local rawName = tostring(ConfigNameInput.Text or "")
+        local safeName = string.lower(rawName:gsub("[^%w_%-]", ""))
+        if safeName == "" then return nil end
+        return safeName
+    end
+    local function EnsureConfigFolder()
+        local function FolderExists(path)
+            if type(isfolder) ~= "function" then return false end
+            local ok, exists = pcall(isfolder, path)
+            return ok and exists == true
+        end
+
+        if FolderExists(ConfigFolderPath) then return end
+        if type(makefolder) ~= "function" then
+            error("Executor makefolder API unavailable and config folder does not exist")
+        end
+        if type(isfolder) ~= "function" then
+            pcall(makefolder, ConfigRootPath)
+            pcall(makefolder, ConfigFolderPath)
+            return
+        end
+        if not FolderExists(ConfigRootPath) then
+            pcall(makefolder, ConfigRootPath)
+        end
+        if not FolderExists(ConfigFolderPath) then
+            local ok, err = pcall(makefolder, ConfigFolderPath)
+            if not ok and not FolderExists(ConfigFolderPath) then
+                error("Could not create config folder: " .. tostring(err))
+            end
+        end
+    end
+    local function CreateConfigActionButton(label, xScale, xOffset, color, hoverColor, callback)
+        local button = Create("TextButton", {
+            Parent = ConfigSaveCard,
+            Position = UDim2.new(xScale, xOffset, 0, 149),
+            Size = UDim2.new(1 / 3, -12, 0, 27),
+            BackgroundColor3 = color,
+            Text = label,
+            TextColor3 = Theme.AccentText,
+            Font = Enum.Font.GothamMedium,
+            TextSize = 8,
+            BorderSizePixel = 0,
+            AutoButtonColor = false
+        })
+        AddCorner(button, 6)
+        button.MouseEnter:Connect(function() Tween(button, {BackgroundColor3 = hoverColor}) end)
+        button.MouseLeave:Connect(function() Tween(button, {BackgroundColor3 = color}) end)
+        button.MouseButton1Click:Connect(callback)
+        return button
+    end
+
+    CreateConfigActionButton("Save Config", 0, 11, Theme.Accent, Theme.Selected, function()
+        if not ConfigStorageAvailable then
+            SetConfigStatus("Executor file API unavailable", false)
+            return
+        end
+        local configName = GetSafeConfigName()
+        if not configName then
+            SetConfigStatus("Enter a valid config name", false)
+            return
+        end
+        local config = {
+            Version = 1,
+            SavedAt = os.time(),
+            Theme = ActiveThemeName,
+            UIScale = UIScale.Scale,
+            Toggles = {},
+            Farm = type(GetFarmConfigSnapshot) == "function" and GetFarmConfigSnapshot() or nil
+        }
+        for key, controller in pairs(ConfigToggleControllers) do
+            if controller and type(controller.GetEnabled) == "function" then
+                config.Toggles[key] = controller.GetEnabled()
+            end
+        end
+        local configPath = ConfigFolderPath .. "/" .. configName .. ".json"
+        local replacingExistingConfig = false
+        local ok, err = pcall(function()
+            EnsureConfigFolder()
+            if type(readfile) == "function" then
+                local previousPayloadOk = pcall(readfile, configPath)
+                replacingExistingConfig = previousPayloadOk
+            end
+            local jsonPayload = game:GetService("HttpService"):JSONEncode(config)
+            writefile(configPath, jsonPayload)
+            local savedPayload = readfile(configPath)
+            if savedPayload ~= jsonPayload then
+                error("Config file could not be verified after writing")
+            end
+            local decodeOk, verifiedConfig = pcall(function()
+                return game:GetService("HttpService"):JSONDecode(savedPayload)
+            end)
+            if not decodeOk or type(verifiedConfig) ~= "table"
+                or verifiedConfig.Version ~= config.Version
+                or verifiedConfig.SavedAt ~= config.SavedAt then
+                error("Saved config verification failed")
+            end
+            writefile(ActiveConfigPath, configName)
+            local activePayload = readfile(ActiveConfigPath)
+            if tostring(activePayload or ""):gsub("^%s+", ""):gsub("%s+$", "") ~= configName then
+                error("Active config pointer could not be verified")
+            end
+        end)
+        if ok then
+            SavedConfig = config
+            ActiveConfigName = configName
+            SelectedConfigName = configName
+            ConfigDropdownLabel.Text = configName
+            RefreshConfigOptions()
+            SetConfigStatus((replacingExistingConfig and "Overwritten and selected - " or "Saved and selected - ") .. configName, true)
+        else
+            SetConfigStatus("Save failed - " .. tostring(err):sub(1, 65), false)
+        end
+    end)
+    CreateConfigActionButton("Load Selected", 1 / 3, 5, Theme.Selected, Theme.Accent, function()
+        if not SelectedConfigName then
+            SetConfigStatus("Select a saved config first", false)
+            return
+        end
+        local configPath = ConfigFolderPath .. "/" .. SelectedConfigName .. ".json"
+        local ok, result = pcall(function()
+            local payload = readfile(configPath)
+            if type(payload) ~= "string" or payload == "" then error("Config file not found or empty") end
+            local decoded = game:GetService("HttpService"):JSONDecode(payload)
+            local validated, validationError = ValidateConfigData(decoded)
+            if not validated then error(validationError or "Invalid config file") end
+            decoded = validated
+            writefile(ActiveConfigPath, SelectedConfigName)
+            local activePayload = readfile(ActiveConfigPath)
+            if tostring(activePayload or ""):gsub("^%s+", ""):gsub("%s+$", "") ~= SelectedConfigName then
+                error("Active config pointer could not be verified")
+            end
+            return decoded
+        end)
+        if ok then
+            SavedConfig = result
+            ActiveConfigName = SelectedConfigName
+            SetConfigStatus("Selected " .. SelectedConfigName .. "; rerun SFA to apply", true)
+        else
+            SetConfigStatus("Load failed - " .. tostring(result):sub(1, 65), false)
+        end
+    end)
+    CreateConfigActionButton("Unload Config", 2 / 3, 0, Theme.Selected, Theme.Accent, function()
+        if type(writefile) ~= "function" then
+            SetConfigStatus("Executor writefile API unavailable", false)
+            return
+        end
+        local ok, err = pcall(function()
+            EnsureConfigFolder()
+            writefile(ActiveConfigPath, "DEFAULT")
+            local activePayload = readfile(ActiveConfigPath)
+            if tostring(activePayload or ""):gsub("^%s+", ""):gsub("%s+$", "") ~= "DEFAULT" then
+                error("Default config pointer could not be verified")
+            end
+        end)
+        if ok then
+            ActiveConfigName = nil
+            SelectedConfigName = nil
+            ConfigDropdownLabel.Text = #ConfigOptions > 0 and "Select saved config" or "No saved configs found"
+            SetConfigStatus("Default config selected; rerun SFA to apply", true)
+        else
+            SetConfigStatus("Unload failed - " .. tostring(err):sub(1, 65), false)
+        end
+    end)
+    RefreshConfigOptions()
+
     local AutoExecuteCard = CreateCard(Page, "Auto Execute", "Automatically run SFA again after reconnecting.")
     local AutoExecuteFolderPath = "MoldyHub/SFA/autoexec"
     local AutoExecutePath = AutoExecuteFolderPath .. "/sfa_execute.lua"
@@ -361,7 +694,7 @@ return function(Context)
 
     -- CreateCard automatically distributes settings cards between the page's
     -- left and right columns. Keep each card fitted to its own content.
-    local SettingsCards = {ThemeCard, ScaleCard, AntiAFKCard, AutoExecuteCard, StatusBarCard}
+    local SettingsCards = {ThemeCard, ScaleCard, AntiAFKCard, ConfigSaveCard, AutoExecuteCard, StatusBarCard}
     for _, card in ipairs(SettingsCards) do
         card.Size = UDim2.new(1, 0, 0, card.Size.Y.Offset)
         FitCardToContent(card, 8)
