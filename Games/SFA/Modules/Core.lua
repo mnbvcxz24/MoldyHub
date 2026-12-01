@@ -185,19 +185,19 @@ return function(Context)
     }
     -- THEME
     Theme = {
-        Background = Color3.fromRGB(6, 12, 9),
-        Sidebar = Color3.fromRGB(11, 19, 14),
-        Card = Color3.fromRGB(17, 28, 21),
-        Border = Color3.fromRGB(37, 58, 42),
-        Text = Color3.fromRGB(244, 252, 242),
-        DarkGray = Color3.fromRGB(202, 216, 199),
-        Gray = Color3.fromRGB(145, 169, 141),
-        LightGray = Color3.fromRGB(25, 39, 28),
-        SurfaceInput = Color3.fromRGB(21, 34, 24),
-        Selected = Color3.fromRGB(36, 72, 36),
-        SelectedText = Color3.fromRGB(248, 255, 240),
-        Accent = Color3.fromRGB(174, 255, 74),
-        AccentText = Color3.fromRGB(19, 35, 4)
+        Background = Color3.fromRGB(10, 11, 13),
+        Sidebar = Color3.fromRGB(15, 16, 19),
+        Card = Color3.fromRGB(23, 24, 28),
+        Border = Color3.fromRGB(54, 56, 62),
+        Text = Color3.fromRGB(248, 249, 252),
+        DarkGray = Color3.fromRGB(210, 212, 218),
+        Gray = Color3.fromRGB(160, 164, 172),
+        LightGray = Color3.fromRGB(34, 36, 42),
+        SurfaceInput = Color3.fromRGB(18, 20, 24),
+        Selected = Color3.fromRGB(58, 61, 70),
+        SelectedText = Color3.fromRGB(250, 250, 252),
+        Accent = Color3.fromRGB(225, 228, 235),
+        AccentText = Color3.fromRGB(15, 16, 19)
     }
     -- HELPER FUNCTIONS
     function Create(className, properties)
@@ -277,22 +277,21 @@ return function(Context)
             Accent = Color3.fromRGB(190, 100, 255),
             AccentText = Color3.fromRGB(25, 12, 35)
         },
-        ["Dark Gray + Green"] = {
-            -- Near-black surfaces keep the interface darker while preserving
-            -- clear separation between the background, cards, and input areas.
-            Background = Color3.fromRGB(10, 13, 12),
-            Sidebar = Color3.fromRGB(15, 19, 17),
-            Card = Color3.fromRGB(22, 28, 25),
-            Border = Color3.fromRGB(49, 65, 56),
-            Text = Color3.fromRGB(250, 255, 251),
-            DarkGray = Color3.fromRGB(218, 229, 221),
-            Gray = Color3.fromRGB(174, 190, 180),
-            LightGray = Color3.fromRGB(31, 41, 35),
-            SurfaceInput = Color3.fromRGB(17, 23, 20),
-            Selected = Color3.fromRGB(29, 69, 47),
-            SelectedText = Color3.fromRGB(250, 255, 251),
-            Accent = Color3.fromRGB(100, 255, 155),
-            AccentText = Color3.fromRGB(5, 22, 12)
+        ["Monochrome"] = {
+            -- Neutral charcoal surfaces with white and silver accents.
+            Background = Color3.fromRGB(10, 11, 13),
+            Sidebar = Color3.fromRGB(15, 16, 19),
+            Card = Color3.fromRGB(23, 24, 28),
+            Border = Color3.fromRGB(54, 56, 62),
+            Text = Color3.fromRGB(248, 249, 252),
+            DarkGray = Color3.fromRGB(210, 212, 218),
+            Gray = Color3.fromRGB(160, 164, 172),
+            LightGray = Color3.fromRGB(34, 36, 42),
+            SurfaceInput = Color3.fromRGB(18, 20, 24),
+            Selected = Color3.fromRGB(58, 61, 70),
+            SelectedText = Color3.fromRGB(250, 250, 252),
+            Accent = Color3.fromRGB(225, 228, 235),
+            AccentText = Color3.fromRGB(15, 16, 19)
         },
         ["Black + Electric Blue"] = {
             Background = Color3.fromRGB(10, 12, 18),
@@ -400,10 +399,10 @@ return function(Context)
             AccentText = Color3.fromRGB(19, 35, 4)
         }
     }
-    for key, color in pairs(ThemePresets["Dark Gray + Green"]) do
+    for key, color in pairs(ThemePresets["Monochrome"]) do
         Theme[key] = color
     end
-    ActiveThemeName = "Dark Gray + Green"
+    ActiveThemeName = "Monochrome"
     -- SCREEN GUI
     ScreenGui = Create("ScreenGui", {
         Name = "MoldyHub_SFA_UI",
