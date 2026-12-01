@@ -647,6 +647,32 @@ return function(Context)
         return false
     end
 
+    local function GetNextCaughtId()
+        local players = game:GetService("Players")
+        local player = players.LocalPlayer
+        if not player then return nil end
+
+        local highestCaughtId
+        local function CheckAttributes(instance)
+            for attributeName in pairs(instance:GetAttributes()) do
+                local caughtNumber = tostring(attributeName):match("^Caught%-(%d+)$")
+                local number = caughtNumber and tonumber(caughtNumber)
+                if number and (not highestCaughtId or number > highestCaughtId) then
+                    highestCaughtId = number
+                end
+            end
+        end
+
+        -- Search the LocalPlayer object and its descendants dynamically;
+        -- no specific character-data child or Caught number is hardcoded.
+        CheckAttributes(player)
+        for _, descendant in ipairs(player:GetDescendants()) do
+            CheckAttributes(descendant)
+        end
+
+        return highestCaughtId and (highestCaughtId + 1) or nil
+    end
+
     local function RestoreCameraLock()
         if CameraLockCamera and CameraLockPreviousType then
             pcall(function()
@@ -815,7 +841,13 @@ return function(Context)
 
                             if eggAction and eggAction:IsA("RemoteEvent") then
                                 local holdOk, holdError = pcall(function()
-                                    eggAction:FireServer("HoldPet", 33)
+                                    local nextCaughtId = GetNextCaughtId()
+                                    if nextCaughtId then
+                                        eggAction:FireServer("HoldPet", nextCaughtId)
+                                        print("[SFA AutoAim] HoldPet sent with Caught ID:", nextCaughtId)
+                                    else
+                                        warn("[SFA AutoAim] No Caught-<number> attribute found under LocalPlayer.")
+                                    end
                                 end)
                                 if holdOk then
                                     print("[SFA AutoAim] HoldPet sent.")
