@@ -33,8 +33,8 @@ return function(Context)
     local ReachWallRejectLogged = {}
     local TrackedHerdView = nil
     local TrackedAnimals = {}
-    local HerdChildAddedConnection = nil
-    local HerdChildRemovedConnection = nil
+    local HerdDescendantAddedConnection = nil
+    local HerdDescendantRemovingConnection = nil
 
     local SelectedTier = "All"
     local TierRank = {
@@ -64,6 +64,7 @@ return function(Context)
         end
 
         local byName = {}
+        local indexEntries = {}
         local tierOptions = {"All"}
         local seenTiers = {}
         local entryCount = 0
@@ -75,6 +76,12 @@ return function(Context)
                 local tier = entry.tier
 
                 if type(name) == "string" and name ~= "" then
+                    local indexedEntry = {
+                        Name = name,
+                        Shown = type(shown) == "string" and shown ~= "" and shown or name,
+                        Data = entry
+                    }
+                    table.insert(indexEntries, indexedEntry)
                     byName[NormalizeKey(name)] = entry
                     if type(shown) == "string" and shown ~= "" then
                         byName[NormalizeKey(shown)] = entry
@@ -123,10 +130,10 @@ return function(Context)
         end)
 
         print("[SFA AutoAim] Creature Index entries:", entryCount, "| unique tiers:", #tierOptions - 1)
-        return byName, tierOptions
+        return byName, tierOptions, indexEntries
     end
 
-    local CreatureByName, TierOptions = LoadCreatureIndex()
+    local CreatureByName, TierOptions, CreatureIndexEntries = LoadCreatureIndex()
 
     local function SetAutoAimStatus()
         -- Status text is intentionally omitted from the compact Auto Aim card.
@@ -373,29 +380,16 @@ return function(Context)
         return nil
     end
 
-    local function GetCreatureEntry(animal)
-        local modelName = animal.Name
-        local herdId = GetHerdId(animal)
-
-        local entry = CreatureByName[NormalizeKey(modelName)]
-        if not entry and herdId then
-            entry = CreatureByName[NormalizeKey(herdId)]
-        end
-
-        return entry, modelName, herdId
-    end
-
     local function TrackHerdAnimal(instance)
-        if not instance:IsA("Model") then return end
-        -- Cache only the live model reference. Creature metadata can be added
-        -- or updated after the model is parented into HerdView.
-        TrackedAnimals[instance] = true
+        if instance:IsA("Model") then
+            TrackedAnimals[instance] = true
+        end
     end
 
     local function EnsureHerdTracking(herdView)
         if TrackedHerdView == herdView then return end
-        if HerdChildAddedConnection then HerdChildAddedConnection:Disconnect() end
-        if HerdChildRemovedConnection then HerdChildRemovedConnection:Disconnect() end
+        if HerdDescendantAddedConnection then HerdDescendantAddedConnection:Disconnect() end
+        if HerdDescendantRemovingConnection then HerdDescendantRemovingConnection:Disconnect() end
         table.clear(TrackedAnimals)
         TrackedHerdView = herdView
 
@@ -404,14 +398,65 @@ return function(Context)
             return
         end
 
-        -- Populate once; future spawns and removals are event-driven.
+        -- HerdView can contain nested animal models, so index every live Model,
+        -- not only direct children.
+        for _, descendant in ipairs(herdView:GetDescendants()) do
+            TrackHerdAnimal(descendant)
+        end
         for _, child in ipairs(herdView:GetChildren()) do
             TrackHerdAnimal(child)
         end
-        HerdChildAddedConnection = herdView.ChildAdded:Connect(TrackHerdAnimal)
-        HerdChildRemovedConnection = herdView.ChildRemoved:Connect(function(instance)
+
+        HerdDescendantAddedConnection = herdView.DescendantAdded:Connect(TrackHerdAnimal)
+        HerdDescendantRemovingConnection = herdView.DescendantRemoving:Connect(function(instance)
             TrackedAnimals[instance] = nil
         end)
+    end
+
+    local function GetIndexedAnimalModels(herdView)
+        local modelsByKey = {}
+
+        -- Build a live-model lookup once, then drive the match from the
+        -- creature names supplied by ReplicatedStorage's Index.
+        for animal in pairs(TrackedAnimals) do
+            if animal.Parent and animal:IsA("Model") then
+                local modelKey = NormalizeKey(animal.Name)
+                if modelKey ~= "" then
+                    modelsByKey[modelKey] = modelsByKey[modelKey] or {}
+                    table.insert(modelsByKey[modelKey], animal)
+                end
+
+                local herdId = GetHerdId(animal)
+                local herdKey = herdId and NormalizeKey(herdId) or ""
+                if herdKey ~= "" and herdKey ~= modelKey then
+                    modelsByKey[herdKey] = modelsByKey[herdKey] or {}
+                    table.insert(modelsByKey[herdKey], animal)
+                end
+            end
+        end
+
+        local indexedModels = {}
+        local included = {}
+        for _, indexedEntry in ipairs(CreatureIndexEntries) do
+            local keys = {
+                NormalizeKey(indexedEntry.Name),
+                NormalizeKey(indexedEntry.Shown)
+            }
+
+            for _, key in ipairs(keys) do
+                local matchingModels = key ~= "" and modelsByKey[key] or nil
+                if matchingModels then
+                    for _, animal in ipairs(matchingModels) do
+                        if not included[animal] then
+                            included[animal] = indexedEntry.Data
+                            table.insert(indexedModels, animal)
+                        end
+                    end
+                end
+            end
+        end
+
+        return indexedModels, included
     end
 
     local function FindBestTarget(camera, wallPart, characterPosition, floorBounds)
@@ -422,6 +467,7 @@ return function(Context)
         end
         EnsureHerdTracking(herdView)
 
+        local indexedModels, matchedEntries = GetIndexedAnimalModels(herdView)
         local viewport = camera.ViewportSize
         local screenCenter = Vector2.new(viewport.X * 0.5, viewport.Y * 0.5)
         local bestModel, bestPosition
@@ -429,9 +475,11 @@ return function(Context)
         local bestWorldDistance = math.huge
         local bestTierRank = -1
 
-        for animal, cached in pairs(TrackedAnimals) do
-            if animal.Parent == herdView then
-                local creatureEntry = GetCreatureEntry(animal)
+        -- Iterate Index-matched models only. The Index supplies the valid
+        -- creature names and tier metadata; HerdView supplies live instances.
+        for _, animal in ipairs(indexedModels) do
+            if animal.Parent and (animal:IsDescendantOf(herdView) or animal.Parent == herdView) then
+                local creatureEntry = matchedEntries[animal]
                 local tierMatches = SelectedTier == "All"
                 if not tierMatches and creatureEntry and type(creatureEntry.tier) == "string" then
                     tierMatches = NormalizeKey(creatureEntry.tier) == NormalizeKey(SelectedTier)
