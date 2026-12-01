@@ -1,10 +1,6 @@
 -- ORIGINAL SFA RUNTIME: FIRST PAGE, FLOATING TOGGLE, DRAGGING, AND CLOSE BEHAVIOR
 return function(Context)
     local RuntimePage = CreatePage(5, "Runtime")
-    local RuntimeCard = CreateCard(RuntimePage, " ", "")
-    RuntimeCard.Parent = RuntimePage
-    RuntimeCard.Position = UDim2.fromOffset(10, 10)
-    RuntimeCard.Size = UDim2.new(1, -20, 0, 64)
 
     local RuntimePage = CreatePage(5, "Runtime")
 
@@ -107,7 +103,8 @@ return function(Context)
         TextSize = 9,
         TextXAlignment = Enum.TextXAlignment.Left
     })
-    local WindowAction = CreateButton(WindowCard, Main.Visible and "Minimize Window" or "Show Window", function()
+    local WindowAction
+    WindowAction = CreateButton(WindowCard, Main.Visible and "Minimize Window" or "Show Window", function()
         ToggleMainWindow()
         WindowStatus.Text = "Window: " .. (Main.Visible and "Visible" or "Minimized")
         WindowAction.Text = Main.Visible and "Minimize Window" or "Show Window"
