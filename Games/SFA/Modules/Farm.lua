@@ -544,13 +544,19 @@ return function(Context)
                 if now - LastScanAt >= AUTO_AIM_SCAN_INTERVAL then
                     LastScanAt = now
 
-                    if not CachedFloorBounds or now - LastFloorRefreshAt >= 3 then
-                        LastFloorRefreshAt = now
-                        CachedFloorBounds = stageName and root and GetStageFloorBounds(stageName, root.Position.Y) or nil
-                    end
-
+                    local stageName = ReadTargetStageName()
                     local character = LocalPlayer and LocalPlayer.Character
                     local root = character and character:FindFirstChild("HumanoidRootPart")
+
+                    if stageName ~= CachedStageName
+                        or not CachedFloorBounds
+                        or now - LastFloorRefreshAt >= 3 then
+                        CachedStageName = stageName
+                        LastFloorRefreshAt = now
+                        CachedFloorBounds = stageName and root
+                            and GetStageFloorBounds(stageName, root.Position.Y) or nil
+                    end
+
                     local wallParts = GetReachWallParts()
                     local wallPart = root and wallParts
                         and GetNearestReachWallPart(wallParts, root.Position)
