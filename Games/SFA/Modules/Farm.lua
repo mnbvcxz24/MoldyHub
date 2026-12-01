@@ -1,8 +1,8 @@
--- SFA FARM PAGE: stage-floor and ReachWall filtered camera auto aim
+-- SFA FARM PAGE: all-stage floor and ReachWall filtered camera auto aim
 return function(Context)
     local Page = CreatePage(2, "Farm")
-    local AutoAimCard = CreateCard(Page, "Auto Aim", "Targets animals above any floor in the current stage.")
-    AutoAimCard.Size = UDim2.new(1, 0, 0, 104)
+    local AutoAimCard = CreateCard(Page, "Auto aim & fire", "Scans valid animals across every stage, then aims at the best target.")
+    AutoAimCard.Size = UDim2.new(1, 0, 0, 174)
 
     local AutoTrainingCard = CreateCard(Page, "Auto training", "")
     AutoTrainingCard.Size = UDim2.new(1, 0, 0, 42)
@@ -14,6 +14,9 @@ return function(Context)
 
     local AUTO_AIM_BIND_NAME = "MoldyHub_SFA_AutoAim"
     local AUTO_AIM_SCAN_INTERVAL = 0.15
+    local DEFAULT_SCAN_TIME = 10
+    local MIN_SCAN_TIME = 1
+    local MAX_SCAN_TIME = 120
     local FLOOR_HORIZONTAL_PADDING = 8
     local MAX_HEIGHT_ABOVE_FLOOR = 100
 
@@ -23,12 +26,22 @@ return function(Context)
     local LastFloorRefreshAt = 0
     local CurrentTarget = nil
     local CurrentAimPosition = nil
-    local CachedStageName = nil
     local CachedFloorBounds = nil
+    local ScanTime = DEFAULT_SCAN_TIME
+    local ScanStartedAt = 0
+    local ScanBestTarget = nil
+    local ScanBestPosition = nil
+    local ScanBestTierRank = -1
+    local ScanBestScreenDistance = math.huge
+    local TargetBestRarity = false
     local LastReachWallPart = nil
     local ReachWallRejectLogged = {}
 
     local SelectedTier = "All"
+    local TierRank = {
+        common = 1, uncommon = 2, rare = 3, epic = 4,
+        legendary = 5, mythic = 6, secret = 7
+    }
 
     local function NormalizeKey(value)
         return string.lower(tostring(value or "")):gsub("%s+", "")
@@ -205,59 +218,27 @@ return function(Context)
         return bounds
     end
 
-    local function GetStageFloorBounds(targetStageName)
+    local function GetAllStageFloorBounds()
         local stages = workspace:FindFirstChild("Stages")
-        if not stages or not targetStageName then return nil end
-
-        local matchingStage
-        for _, stage in ipairs(stages:GetChildren()) do
-            local stageName = stage:GetAttribute("StageName")
-            if type(stageName) ~= "string" or stageName == "" then
-                stageName = stage.Name
-            end
-
-            if string.lower(StripRichText(stageName)) == targetStageName then
-                matchingStage = stage
-                break
-            end
-        end
-
-        if not matchingStage then
-            print("[SFA AutoAim] No stage matched:", targetStageName)
-            return nil
-        end
+        if not stages then return nil end
 
         local floors = {}
         local seenFloors = {}
-
-        -- Search every descendant, not only direct children, so nested Floor_N
-        -- folders/models are included as well.
-        for _, descendant in ipairs(matchingStage:GetDescendants()) do
-            local floorNumber = descendant.Name:match("^Floor_(%d+)$")
-            if floorNumber and not seenFloors[descendant] then
+        for _, descendant in ipairs(stages:GetDescendants()) do
+            if descendant.Name:match("^Floor_%d+$") and not seenFloors[descendant] then
                 seenFloors[descendant] = true
-                table.insert(floors, {
-                    Number = tonumber(floorNumber),
-                    Instance = descendant
-                })
+                table.insert(floors, descendant)
             end
         end
-
-        table.sort(floors, function(a, b)
-            return a.Number < b.Number
-        end)
 
         local bounds = {}
         for _, floor in ipairs(floors) do
-            local floorBounds = GetInstanceBounds(floor.Instance)
-            if floorBounds then
-                table.insert(bounds, floorBounds)
-            end
+            local floorBounds = GetInstanceBounds(floor)
+            if floorBounds then table.insert(bounds, floorBounds) end
         end
 
-        print("[SFA AutoAim] Stage:", matchingStage:GetFullName(),
-            "| Floor_N objects:", #floors, "| usable floor bounds:", #bounds)
-
+        print("[SFA AutoAim] All stages | Floor_N objects:", #floors,
+            "| usable floor bounds:", #bounds)
         return #bounds > 0 and bounds or nil
     end
 
@@ -397,6 +378,7 @@ return function(Context)
         local bestModel, bestPosition
         local bestScreenDistance = math.huge
         local bestWorldDistance = math.huge
+        local bestTierRank = -1
 
         for _, animal in ipairs(GetAnimalModels(herdView)) do
             if animal.Parent then
@@ -434,12 +416,21 @@ return function(Context)
                                 ).Magnitude
                                 local worldDistance = (aimPosition - camera.CFrame.Position).Magnitude
 
-                                if screenDistance < bestScreenDistance
-                                    or (screenDistance == bestScreenDistance and worldDistance < bestWorldDistance) then
+                                local tierRank = creatureEntry and TierRank[NormalizeKey(creatureEntry.tier)] or 0
+                                local betterTarget
+                                if TargetBestRarity and tierRank ~= bestTierRank then
+                                    betterTarget = tierRank > bestTierRank
+                                else
+                                    betterTarget = screenDistance < bestScreenDistance
+                                        or (screenDistance == bestScreenDistance and worldDistance < bestWorldDistance)
+                                end
+
+                                if betterTarget then
                                     bestModel = animal
                                     bestPosition = aimPosition
                                     bestScreenDistance = screenDistance
                                     bestWorldDistance = worldDistance
+                                    bestTierRank = tierRank
                                 end
                             end
                         elseif isAboveFloor and not isValidSide then
@@ -454,13 +445,14 @@ return function(Context)
             end
         end
 
-        return bestModel, bestPosition
+        return bestModel, bestPosition, bestTierRank, bestScreenDistance
     end
 
     local function StopAutoAim()
         AutoAimEnabled = false
         CurrentTarget = nil
         CurrentAimPosition = nil
+        ScanBestTarget, ScanBestPosition = nil, nil
         if AutoAimRenderBound then
             pcall(function()
                 RunService:UnbindFromRenderStep(AUTO_AIM_BIND_NAME)
@@ -483,8 +475,11 @@ return function(Context)
         LastFloorRefreshAt = 0
         CurrentTarget = nil
         CurrentAimPosition = nil
-        CachedStageName = nil
         CachedFloorBounds = nil
+        ScanStartedAt = os.clock()
+        ScanBestTarget, ScanBestPosition = nil, nil
+        ScanBestTierRank = -1
+        ScanBestScreenDistance = math.huge
         LastReachWallPart = nil
 
         RunService:BindToRenderStep(
@@ -506,13 +501,9 @@ return function(Context)
                 if now - LastScanAt >= AUTO_AIM_SCAN_INTERVAL then
                     LastScanAt = now
 
-                    local stageName = ReadTargetStageName()
-                    if stageName ~= CachedStageName
-                        or not CachedFloorBounds
-                        or now - LastFloorRefreshAt >= 3 then
-                        CachedStageName = stageName
+                    if not CachedFloorBounds or now - LastFloorRefreshAt >= 3 then
                         LastFloorRefreshAt = now
-                        CachedFloorBounds = stageName and GetStageFloorBounds(stageName) or nil
+                        CachedFloorBounds = GetAllStageFloorBounds()
                     end
 
                     local character = LocalPlayer and LocalPlayer.Character
@@ -521,12 +512,9 @@ return function(Context)
                     local wallPart = root and wallParts
                         and GetNearestReachWallPart(wallParts, root.Position)
 
-                    if not stageName then
+                    if not CachedFloorBounds then
                         CurrentTarget, CurrentAimPosition = nil, nil
-                        SetAutoAimStatus("Waiting for target stage", false)
-                    elseif not CachedFloorBounds then
-                        CurrentTarget, CurrentAimPosition = nil, nil
-                        SetAutoAimStatus("Stage floors not found: " .. string.upper(stageName), false)
+                        SetAutoAimStatus("Stage floors not found", false)
                     elseif not root then
                         CurrentTarget, CurrentAimPosition = nil, nil
                         SetAutoAimStatus("Waiting for character", false)
@@ -541,13 +529,35 @@ return function(Context)
                                 "| normal axis:", axis, "| character side:", characterSide)
                         end
 
-                        CurrentTarget, CurrentAimPosition =
+                        local candidate, candidatePosition, candidateTierRank, candidateScreenDistance =
                             FindBestTarget(camera, wallPart, root.Position, CachedFloorBounds)
 
-                        if CurrentTarget then
-                            SetAutoAimStatus("Target: " .. CurrentTarget.Name, true)
-                        else
-                            SetAutoAimStatus("Searching valid animals", false)
+                        if candidate and candidate.Parent then
+                            local betterCandidate
+                            if TargetBestRarity and candidateTierRank ~= ScanBestTierRank then
+                                betterCandidate = candidateTierRank > ScanBestTierRank
+                            else
+                                betterCandidate = candidateScreenDistance < ScanBestScreenDistance
+                            end
+                            if not ScanBestTarget or betterCandidate then
+                                ScanBestTarget = candidate
+                                ScanBestPosition = candidatePosition
+                                ScanBestTierRank = candidateTierRank
+                                ScanBestScreenDistance = candidateScreenDistance
+                            end
+                        end
+
+                        if now - ScanStartedAt >= ScanTime then
+                            CurrentTarget, CurrentAimPosition = ScanBestTarget, ScanBestPosition
+                            ScanStartedAt = now
+                            ScanBestTarget, ScanBestPosition = nil, nil
+                            ScanBestTierRank = -1
+                            ScanBestScreenDistance = math.huge
+                            if CurrentTarget then
+                                SetAutoAimStatus("Best target: " .. CurrentTarget.Name, true)
+                            else
+                                SetAutoAimStatus("No valid targets found", false)
+                            end
                         end
                     end
                 end
@@ -567,7 +577,9 @@ return function(Context)
 
     function GetFarmConfigSnapshot()
         return {
-            AutoAim = AutoAimEnabled
+            AutoAim = AutoAimEnabled,
+            AutoAimScanTime = ScanTime,
+            AutoAimBestRarity = TargetBestRarity
         }
     end
 
@@ -576,10 +588,91 @@ return function(Context)
         savedAutoAim = SavedConfig.Farm.AutoAim
     end
 
+    if type(SavedConfig.Farm) == "table" then
+        local savedScanTime = tonumber(SavedConfig.Farm.AutoAimScanTime)
+        if savedScanTime then ScanTime = math.clamp(math.floor(savedScanTime), MIN_SCAN_TIME, MAX_SCAN_TIME) end
+        TargetBestRarity = SavedConfig.Farm.AutoAimBestRarity == true
+    end
+
+    local ScanLabel = Instance.new("TextLabel")
+    ScanLabel.Name = "ScanTimeLabel"
+    ScanLabel.Parent = AutoAimCard
+    ScanLabel.Position = UDim2.fromOffset(11, 64)
+    ScanLabel.Size = UDim2.fromOffset(100, 24)
+    ScanLabel.BackgroundTransparency = 1
+    ScanLabel.Text = "Scanning time (sec)"
+    ScanLabel.TextColor3 = Theme.Text
+    ScanLabel.Font = Enum.Font.Gotham
+    ScanLabel.TextSize = 9
+    ScanLabel.TextXAlignment = Enum.TextXAlignment.Left
+
+    local ScanInput = Instance.new("TextBox")
+    ScanInput.Name = "ScanTimeInput"
+    ScanInput.Parent = AutoAimCard
+    ScanInput.Position = UDim2.new(1, -72, 0, 63)
+    ScanInput.Size = UDim2.fromOffset(61, 26)
+    ScanInput.BackgroundColor3 = Theme.SurfaceInput
+    ScanInput.BorderSizePixel = 0
+    ScanInput.Text = tostring(ScanTime)
+    ScanInput.PlaceholderText = tostring(DEFAULT_SCAN_TIME)
+    ScanInput.TextColor3 = Theme.Text
+    ScanInput.Font = Enum.Font.Gotham
+    ScanInput.TextSize = 9
+    ScanInput.ClearTextOnFocus = false
+    ScanInput.FocusLost:Connect(function()
+        local value = tonumber(ScanInput.Text)
+        if not value then
+            ScanTime = DEFAULT_SCAN_TIME
+        else
+            ScanTime = math.clamp(math.floor(value), MIN_SCAN_TIME, MAX_SCAN_TIME)
+        end
+        ScanInput.Text = tostring(ScanTime)
+    end)
+
+    local BestRarityToggle = Instance.new("TextButton")
+    BestRarityToggle.Name = "TargetBestRarity"
+    BestRarityToggle.Parent = AutoAimCard
+    BestRarityToggle.Position = UDim2.fromOffset(11, 95)
+    BestRarityToggle.Size = UDim2.new(1, -22, 0, 24)
+    BestRarityToggle.BackgroundTransparency = 1
+    BestRarityToggle.Text = ""
+    BestRarityToggle.AutoButtonColor = false
+
+    local BestRarityBox = Instance.new("Frame")
+    BestRarityBox.Parent = BestRarityToggle
+    BestRarityBox.Size = UDim2.fromOffset(14, 14)
+    BestRarityBox.Position = UDim2.fromOffset(0, 5)
+    BestRarityBox.BackgroundColor3 = TargetBestRarity and Theme.Accent or Theme.SurfaceInput
+    BestRarityBox.BorderSizePixel = 0
+    AddCorner(BestRarityBox, 3)
+    local BestRarityMark = Instance.new("TextLabel")
+    BestRarityMark.Parent = BestRarityBox
+    BestRarityMark.Size = UDim2.fromScale(1, 1)
+    BestRarityMark.BackgroundTransparency = 1
+    BestRarityMark.Text = TargetBestRarity and "✓" or ""
+    BestRarityMark.TextColor3 = Theme.SelectedText
+    BestRarityMark.Font = Enum.Font.GothamBold
+    BestRarityMark.TextSize = 10
+    local BestRarityLabel = Instance.new("TextLabel")
+    BestRarityLabel.Parent = BestRarityToggle
+    BestRarityLabel.Position = UDim2.fromOffset(21, 0)
+    BestRarityLabel.Size = UDim2.new(1, -21, 1, 0)
+    BestRarityLabel.BackgroundTransparency = 1
+    BestRarityLabel.Text = "Target best rarity"
+    BestRarityLabel.TextColor3 = Theme.Text
+    BestRarityLabel.Font = Enum.Font.Gotham
+    BestRarityLabel.TextSize = 9
+    BestRarityLabel.TextXAlignment = Enum.TextXAlignment.Left
+    BestRarityToggle.MouseButton1Click:Connect(function()
+        TargetBestRarity = not TargetBestRarity
+        BestRarityBox.BackgroundColor3 = TargetBestRarity and Theme.Accent or Theme.SurfaceInput
+        BestRarityMark.Text = TargetBestRarity and "✓" or ""
+    end)
+
     local TierDropdown = CreateDropdown(AutoAimCard, "Tier", TierOptions, function(tier)
         SelectedTier = tier
     end, 5)
-    TierDropdown.Position = UDim2.fromOffset(11, 68)
+    TierDropdown.Position = UDim2.fromOffset(11, 126)
     TierDropdown.Size = UDim2.new(1, -22, 0, 28)
 
     local AutoAimToggle = CreateToggle(AutoAimCard, "", savedAutoAim, function(enabled)
