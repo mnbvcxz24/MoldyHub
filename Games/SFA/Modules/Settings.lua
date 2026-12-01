@@ -343,8 +343,14 @@ return function(Context)
         end
     end)
     if StatusBarToggle then
-        StatusBarToggle.Position = UDim2.fromOffset(11, 68)
-        StatusBarToggle.Size = UDim2.new(1, -22, 0, 22)
+        -- Keep the switch beside the card title instead of creating a
+        -- separate row below the description.
+        StatusBarToggle.Position = UDim2.new(1, -58, 0, 7)
+        StatusBarToggle.Size = UDim2.fromOffset(48, 24)
+        local StatusBarTitle = StatusBarCard:FindFirstChildWhichIsA("TextLabel")
+        if StatusBarTitle then
+            StatusBarTitle.Size = UDim2.new(1, -78, 0, 22)
+        end
     end
 
     -- CreateCard automatically distributes settings cards between the page's
@@ -356,7 +362,7 @@ return function(Context)
         card.ChildAdded:Connect(function(child)
             if child:IsA("GuiObject") then
                 task.defer(function()
-                    if card.Parent then FitCardToContent(card, 10) end
+                    if card.Parent then FitCardToContent(card, 8) end
                 end)
             end
         end)
