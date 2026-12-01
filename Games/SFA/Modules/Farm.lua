@@ -1216,10 +1216,23 @@ return function(Context)
     end
 
     function GetFarmConfigSnapshot()
+        local savedTiers = {}
+        if not SelectedTiers.All then
+            for _, tier in ipairs(TierOptions) do
+                if tier ~= "All" and SelectedTiers[NormalizeKey(tier)] then
+                    table.insert(savedTiers, tier)
+                end
+            end
+        end
         return {
             AutoAim = AutoAimEnabled,
             AutoAimScanTime = ScanTime,
-            AutoAimBestRarity = TargetBestRarity
+            AutoAimBestRarity = TargetBestRarity,
+            SkipAnimation = SkipAnimation,
+            SelectedTiers = savedTiers,
+            TrainingDuration = TrainingDuration,
+            FarmingDuration = FarmingDuration,
+            Auto2xBoost = Auto2xBoostEnabled
         }
     end
 
@@ -1236,8 +1249,10 @@ return function(Context)
         TargetBestRarity = true
     end
 
-    local SkipAnimation = true
-    local SkipAnimationToggle = CreateToggle(AutoAimCard, "Skip animation", true, function(enabled)
+    local SkipAnimation = type(SavedConfig.Farm) == "table"
+        and type(SavedConfig.Farm.SkipAnimation) == "boolean"
+        and SavedConfig.Farm.SkipAnimation or true
+    local SkipAnimationToggle = CreateToggle(AutoAimCard, "Skip animation", SkipAnimation, function(enabled)
         SkipAnimation = enabled
     end)
     SkipAnimationToggle.Position = UDim2.fromOffset(11, 54)
@@ -1317,6 +1332,22 @@ return function(Context)
         TextSize = 9,
         ZIndex = 101
     })
+
+    if type(SavedConfig.Farm) == "table" and type(SavedConfig.Farm.SelectedTiers) == "table" then
+        table.clear(SelectedTiers)
+        for _, savedTier in ipairs(SavedConfig.Farm.SelectedTiers) do
+            if type(savedTier) == "string" then
+                local normalized = NormalizeKey(savedTier)
+                for _, availableTier in ipairs(TierOptions) do
+                    if availableTier ~= "All" and NormalizeKey(availableTier) == normalized then
+                        SelectedTiers[normalized] = true
+                        break
+                    end
+                end
+            end
+        end
+        if next(SelectedTiers) == nil then SelectedTiers.All = true end
+    end
 
     local TierOpen = false
     local TierVisibleRows = math.min(#TierOptions, 5)
@@ -1437,6 +1468,12 @@ return function(Context)
     local Auto2xBoostEnabled = false
     local TrainingDuration = 20
     local FarmingDuration = 10
+    if type(SavedConfig.Farm) == "table" then
+        local savedTraining = tonumber(SavedConfig.Farm.TrainingDuration)
+        local savedFarming = tonumber(SavedConfig.Farm.FarmingDuration)
+        if savedTraining then TrainingDuration = math.clamp(math.floor(savedTraining), 1, 3600) end
+        if savedFarming then FarmingDuration = math.clamp(math.floor(savedFarming), 1, 3600) end
+    end
     local AutoTrainingToken = 0
 
     local TrainingStatus = Instance.new("TextLabel")
@@ -1452,7 +1489,9 @@ return function(Context)
     TrainingStatus.TextXAlignment = Enum.TextXAlignment.Left
     TrainingStatus.TextTruncate = Enum.TextTruncate.AtEnd
 
-    local Auto2xBoostToggle = CreateToggle(AutoTrainingCard, "Auto 2x boost", false, function(enabled)
+    local savedAuto2xBoost = type(SavedConfig.Farm) == "table"
+        and SavedConfig.Farm.Auto2xBoost == true
+    local Auto2xBoostToggle = CreateToggle(AutoTrainingCard, "Auto 2x boost", savedAuto2xBoost, function(enabled)
         Auto2xBoostEnabled = enabled
     end)
     Auto2xBoostToggle.Position = UDim2.fromOffset(11, 65)
