@@ -48,7 +48,7 @@ return function(Context)
         local money = stack and stack:FindFirstChild("Money")
         local count = money and money:FindFirstChild("Count")
         if not count then return nil, nil end
-        local rawValue = count:IsA("TextLabel") or count:IsA("TextButton")
+        local rawValue = (count:IsA("TextLabel") or count:IsA("TextButton"))
             and count.Text or nil
         if rawValue == nil then
             pcall(function() rawValue = count.Text end)
@@ -65,7 +65,7 @@ return function(Context)
             or (AutoUpgradeFarm and not UpgradePaused.Farm)
     end
 
-    local function OnEggResult(ok, result)
+    local function OnEggResult(result)
         if type(result) ~= "table" or type(result.Text) ~= "string" then return end
         local neededText = result.Text
         if not neededText:match("^Need%s+%$") then return end
