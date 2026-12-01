@@ -655,7 +655,7 @@ return function(Context)
         local highestCaughtId
         local function CheckAttributes(instance)
             for attributeName in pairs(instance:GetAttributes()) do
-                local caughtNumber = tostring(attributeName):match("^Caught%-(%d+)$")
+                local caughtNumber = tostring(attributeName):match("^Caught(%d+)$")
                 local number = caughtNumber and tonumber(caughtNumber)
                 if number and (not highestCaughtId or number > highestCaughtId) then
                     highestCaughtId = number
@@ -846,7 +846,7 @@ return function(Context)
                                         eggAction:FireServer("HoldPet", nextCaughtId)
                                         print("[SFA AutoAim] HoldPet sent with Caught ID:", nextCaughtId)
                                     else
-                                        warn("[SFA AutoAim] No Caught-<number> attribute found under LocalPlayer.")
+                                        warn("[SFA AutoAim] No Caught<number> attribute found under LocalPlayer.")
                                     end
                                 end)
                                 if holdOk then
