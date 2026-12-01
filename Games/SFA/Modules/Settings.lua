@@ -154,7 +154,6 @@ return function(Context)
         item.Row.BackgroundColor3 = item.Name == ActiveThemeName and Theme.Selected or Theme.SurfaceInput
     end
     
-end
 
     local ScaleCard = CreateCard(Page, "Interface Scale", "Adjust the size of the entire interface.")
     local ScaleOptions = {"50%", "75%", "100%", "150%", "200%"}
@@ -210,6 +209,17 @@ end
     if type(SavedConfig.Toggles) == "table" and type(SavedConfig.Toggles.AntiAFK_Main) == "boolean" then
         SavedAntiAFK = SavedConfig.Toggles.AntiAFK_Main
     end
+    local AntiAFKStatus = Create("TextLabel", {
+        Parent = AntiAFKCard,
+        Position = UDim2.fromOffset(11, 39),
+        Size = UDim2.new(1, -22, 0, 18),
+        BackgroundTransparency = 1,
+        Text = "Status: Disabled",
+        TextColor3 = Theme.Gray,
+        Font = Enum.Font.Gotham,
+        TextSize = 8,
+        TextXAlignment = Enum.TextXAlignment.Left
+    })
     local AntiAFKEnabled = false
     local AntiAFKConnection
 
@@ -345,6 +355,4 @@ end
         end
     end
     
-end
-
 end
