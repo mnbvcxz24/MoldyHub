@@ -1303,6 +1303,250 @@ return function(Context)
     AutoAimToggle.Position = UDim2.new(1, -64, 0, 5)
     AutoAimToggle.Size = UDim2.fromOffset(54, 28)
 
+
+    -- Auto training / farming cycle.
+    local Players = game:GetService("Players")
+    local TrainingPlayer = Players.LocalPlayer
+    local AutoTrainingEnabled = false
+    local Auto2xBoostEnabled = false
+    local TrainingDuration = 20
+    local FarmingDuration = 10
+    local AutoTrainingToken = 0
+
+    local TrainingStatus = Instance.new("TextLabel")
+    TrainingStatus.Name = "TrainingStatus"
+    TrainingStatus.Parent = AutoTrainingCard
+    TrainingStatus.Position = UDim2.fromOffset(11, 25)
+    TrainingStatus.Size = UDim2.new(1, -22, 0, 16)
+    TrainingStatus.BackgroundTransparency = 1
+    TrainingStatus.Text = "Auto training idle"
+    TrainingStatus.TextColor3 = Theme.Gray or Theme.Text
+    TrainingStatus.Font = Enum.Font.Gotham
+    TrainingStatus.TextSize = 9
+    TrainingStatus.TextXAlignment = Enum.TextXAlignment.Left
+    TrainingStatus.TextTruncate = Enum.TextTruncate.AtEnd
+
+    local Auto2xBoostToggle = CreateToggle(AutoTrainingCard, "Auto 2x boost", false, function(enabled)
+        Auto2xBoostEnabled = enabled
+    end)
+    Auto2xBoostToggle.Position = UDim2.fromOffset(11, 43)
+    Auto2xBoostToggle.Size = UDim2.new(1, -22, 0, 20)
+
+    local function AddDurationInput(labelText, xOffset, initialValue, onChanged)
+        local label = Instance.new("TextLabel")
+        label.Parent = AutoTrainingCard
+        label.Position = UDim2.fromOffset(xOffset, 67)
+        label.Size = UDim2.fromOffset(90, 16)
+        label.BackgroundTransparency = 1
+        label.Text = labelText
+        label.TextColor3 = Theme.Text
+        label.Font = Enum.Font.Gotham
+        label.TextSize = 9
+        label.TextXAlignment = Enum.TextXAlignment.Left
+
+        local input = Instance.new("TextBox")
+        input.Parent = AutoTrainingCard
+        input.Position = UDim2.fromOffset(xOffset, 84)
+        input.Size = UDim2.fromOffset(76, 24)
+        input.BackgroundColor3 = Theme.SurfaceInput
+        input.BorderSizePixel = 0
+        input.Text = tostring(initialValue)
+        input.PlaceholderText = tostring(initialValue)
+        input.TextColor3 = Theme.Text
+        input.Font = Enum.Font.Gotham
+        input.TextSize = 9
+        input.ClearTextOnFocus = false
+        input.FocusLost:Connect(function()
+            local value = tonumber(input.Text)
+            if not value then value = initialValue end
+            value = math.clamp(math.floor(value), 1, 3600)
+            input.Text = tostring(value)
+            onChanged(value)
+        end)
+        return input
+    end
+
+    AddDurationInput("Training (sec)", 11, TrainingDuration, function(value)
+        TrainingDuration = value
+    end)
+    AddDurationInput("Farming (sec)", 112, FarmingDuration, function(value)
+        FarmingDuration = value
+    end)
+    AutoTrainingCard.Size = UDim2.new(1, 0, 0, 116)
+
+    local function SetTrainingStatus(message)
+        TrainingStatus.Text = message
+    end
+
+    local function GetTrainingZonePosition()
+        local stations = workspace:FindFirstChild("AfkStations")
+        local station = stations and stations:FindFirstChild(tostring(TrainingPlayer.UserId))
+        local zone = station and station:FindFirstChild("Zone")
+        if not zone then return nil end
+
+        if zone:IsA("BasePart") then
+            return zone.Position
+        elseif zone:IsA("Model") then
+            local ok, pivot = pcall(function() return zone:GetPivot() end)
+            return ok and pivot.Position or nil
+        elseif zone:IsA("Attachment") then
+            return zone.WorldPosition
+        end
+        local part = zone:FindFirstChildWhichIsA("BasePart", true)
+        return part and part.Position or nil
+    end
+
+    local function WalkToTrainingZone(token)
+        while AutoTrainingEnabled and AutoTrainingToken == token and not Runtime.Stopped do
+            local destination = GetTrainingZonePosition()
+            local character = TrainingPlayer.Character
+            local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+            local root = character and character:FindFirstChild("HumanoidRootPart")
+            if destination and humanoid and root and humanoid.Health > 0 then
+                if (root.Position - destination).Magnitude <= 5 then
+                    humanoid:Move(Vector3.zero, false)
+                    return true
+                end
+
+                humanoid:MoveTo(destination)
+                local moveStarted = os.clock()
+                while AutoTrainingEnabled and AutoTrainingToken == token
+                    and not Runtime.Stopped and TrainingPlayer.Character == character
+                    and humanoid.Health > 0 and os.clock() - moveStarted < 1.5 do
+                    if (root.Position - destination).Magnitude <= 5 then
+                        humanoid:Move(Vector3.zero, false)
+                        return true
+                    end
+                    task.wait(0.1)
+                end
+            else
+                SetTrainingStatus("Waiting for training station / character")
+                task.wait(0.5)
+            end
+        end
+        return false
+    end
+
+    local function FireAfkRemote(remoteName)
+        local remotes = game:GetService("ReplicatedStorage"):FindFirstChild("Remotes")
+        local remote = remotes and remotes:FindFirstChild(remoteName)
+        if remote and remote:IsA("RemoteEvent") then
+            local ok, err = pcall(function() remote:FireServer() end)
+            if not ok then warn("[SFA AutoTraining] " .. remoteName .. " failed:", err) end
+            return ok
+        end
+        warn("[SFA AutoTraining] " .. remoteName .. " RemoteEvent not found.")
+        return false
+    end
+
+    local function WaitForAutoTrainingDuration(duration, token, boostDuringWait)
+        local startedAt = os.clock()
+        local nextBoostAt = startedAt
+        while AutoTrainingEnabled and AutoTrainingToken == token and not Runtime.Stopped do
+            local elapsed = os.clock() - startedAt
+            if elapsed >= duration then return true end
+            if boostDuringWait and Auto2xBoostEnabled and os.clock() >= nextBoostAt then
+                FireAfkRemote("AfkBoost")
+                nextBoostAt = os.clock() + 3
+            end
+            task.wait(0.1)
+        end
+        return false
+    end
+
+    local function TriggerCharacterRespawn(token)
+        if not AutoTrainingEnabled or AutoTrainingToken ~= token or Runtime.Stopped then return false end
+        local oldCharacter = TrainingPlayer.Character
+        local humanoid = oldCharacter and oldCharacter:FindFirstChildOfClass("Humanoid")
+        if not humanoid then
+            warn("[SFA AutoTraining] Cannot respawn: Humanoid not found.")
+            return false
+        end
+
+        SetTrainingStatus("Respawning from ZoneGlow...")
+        local ok, err = pcall(function()
+            humanoid:ChangeState(Enum.HumanoidStateType.Dead)
+        end)
+        if not ok then
+            warn("[SFA AutoTraining] Respawn request failed:", err)
+            return false
+        end
+
+        local newCharacter = TrainingPlayer.CharacterAdded:Wait()
+        if not AutoTrainingEnabled or AutoTrainingToken ~= token or Runtime.Stopped then return false end
+        if newCharacter == oldCharacter then
+            newCharacter = TrainingPlayer.CharacterAdded:Wait()
+        end
+        task.wait(1)
+        return true
+    end
+
+    local function StartAutoTraining()
+        if AutoTrainingEnabled then return end
+        AutoTrainingEnabled = true
+        AutoTrainingToken += 1
+        local token = AutoTrainingToken
+
+        -- Auto training owns the auto-aim cycle while this routine is active.
+        StopAutoAim()
+        task.spawn(function()
+            while AutoTrainingEnabled and AutoTrainingToken == token and not Runtime.Stopped do
+                SetTrainingStatus("Walking to training station")
+                if not WalkToTrainingZone(token) then break end
+
+                SetTrainingStatus("Training for " .. TrainingDuration .. " sec")
+                if not WaitForAutoTrainingDuration(TrainingDuration, token, true) then break end
+                FireAfkRemote("AfkLeave")
+
+                if not AutoTrainingEnabled or AutoTrainingToken ~= token or Runtime.Stopped then break end
+
+                SetTrainingStatus("Walking to ZoneGlow")
+                StartAutoAim()
+
+                -- Start the farming timer only once the existing auto-aim routine
+                -- has reached ZoneGlow, completed its arrival wait, and begun scanning.
+                while AutoTrainingEnabled and AutoTrainingToken == token and not Runtime.Stopped
+                    and AutoAimEnabled and AutoAimPhase ~= "Scanning" do
+                    task.wait(0.1)
+                end
+                if not AutoTrainingEnabled or AutoTrainingToken ~= token or Runtime.Stopped then break end
+
+                SetTrainingStatus("Farming for " .. FarmingDuration .. " sec")
+                if not WaitForAutoTrainingDuration(FarmingDuration, token, false) then break end
+
+                StopAutoAim()
+                TriggerCharacterRespawn(token)
+                if AutoTrainingEnabled and AutoTrainingToken == token and not Runtime.Stopped then
+                    SetTrainingStatus("Preparing next training cycle")
+                    task.wait(1)
+                end
+            end
+
+            if AutoTrainingToken == token then
+                AutoTrainingEnabled = false
+                StopAutoAim()
+                SetTrainingStatus("Auto training idle")
+            end
+        end)
+    end
+
+    local function StopAutoTraining()
+        AutoTrainingEnabled = false
+        AutoTrainingToken += 1
+        StopAutoAim()
+        SetTrainingStatus("Auto training stopped")
+    end
+
+    local AutoTrainingToggle = CreateToggle(AutoTrainingCard, "Enable auto training", false, function(enabled)
+        if enabled then
+            StartAutoTraining()
+        else
+            StopAutoTraining()
+        end
+    end)
+    AutoTrainingToggle.Position = UDim2.new(1, -64, 0, 2)
+    AutoTrainingToggle.Size = UDim2.fromOffset(54, 24)
+
     Runtime.StopAutoAim = StopAutoAim
     Context.StopAutoAim = StopAutoAim
 end
