@@ -31,10 +31,6 @@ return function(Context)
     local TargetBestRarity = true
     local LastReachWallPart = nil
     local ReachWallRejectLogged = {}
-    local TrackedHerdView = nil
-    local TrackedAnimals = {}
-    local HerdDescendantAddedConnection = nil
-    local HerdDescendantRemovingConnection = nil
 
     local SelectedTier = "All"
     local TierRank = {
@@ -54,7 +50,7 @@ return function(Context)
 
         if not indexModule or not indexModule:IsA("ModuleScript") then
             warn("[SFA AutoAim] ReplicatedStorage.Shared.Creatures.Data.Index not found")
-            return {}, {"All"}
+            return {}, {"All"}, {}
         end
 
         local ok, indexData = pcall(require, indexModule)
@@ -380,83 +376,52 @@ return function(Context)
         return nil
     end
 
-    local function TrackHerdAnimal(instance)
-        if instance:IsA("Model") then
-            TrackedAnimals[instance] = true
+    local function GetIndexedAnimalModels(herdView)
+        local indexedModels = {}
+        local matchedEntries = {}
+        local indexedNames = {}
+
+        -- Build the accepted-name set from the Index once per scan.
+        for _, indexedEntry in ipairs(CreatureIndexEntries or {}) do
+            local nameKey = NormalizeKey(indexedEntry.Name)
+            local shownKey = NormalizeKey(indexedEntry.Shown)
+            if nameKey ~= "" then
+                indexedNames[nameKey] = indexedEntry.Data
+            end
+            if shownKey ~= "" then
+                indexedNames[shownKey] = indexedEntry.Data
+            end
         end
-    end
 
-    local function EnsureHerdTracking(herdView)
-        if TrackedHerdView == herdView then return end
-        if HerdDescendantAddedConnection then HerdDescendantAddedConnection:Disconnect() end
-        if HerdDescendantRemovingConnection then HerdDescendantRemovingConnection:Disconnect() end
-        table.clear(TrackedAnimals)
-        TrackedHerdView = herdView
+        -- Scan the live HerdView hierarchy directly. This avoids stale
+        -- event-tracked references and includes models nested in folders.
+        local seen = {}
+        local function CheckModel(animal)
+            if not animal:IsA("Model") or seen[animal] then return end
+            seen[animal] = true
 
-        if not herdView then
-            TrackedHerdView = nil
-            return
+            local entry = indexedNames[NormalizeKey(animal.Name)]
+            if not entry then
+                local herdId = GetHerdId(animal)
+                if herdId then
+                    entry = indexedNames[NormalizeKey(herdId)]
+                end
+            end
+
+            if entry then
+                matchedEntries[animal] = entry
+                table.insert(indexedModels, animal)
+            end
         end
 
-        -- HerdView can contain nested animal models, so index every live Model,
-        -- not only direct children.
         for _, descendant in ipairs(herdView:GetDescendants()) do
-            TrackHerdAnimal(descendant)
+            CheckModel(descendant)
         end
         for _, child in ipairs(herdView:GetChildren()) do
-            TrackHerdAnimal(child)
+            CheckModel(child)
         end
 
-        HerdDescendantAddedConnection = herdView.DescendantAdded:Connect(TrackHerdAnimal)
-        HerdDescendantRemovingConnection = herdView.DescendantRemoving:Connect(function(instance)
-            TrackedAnimals[instance] = nil
-        end)
-    end
-
-    local function GetIndexedAnimalModels(herdView)
-        local modelsByKey = {}
-
-        -- Build a live-model lookup once, then drive the match from the
-        -- creature names supplied by ReplicatedStorage's Index.
-        for animal in pairs(TrackedAnimals) do
-            if animal.Parent and animal:IsA("Model") then
-                local modelKey = NormalizeKey(animal.Name)
-                if modelKey ~= "" then
-                    modelsByKey[modelKey] = modelsByKey[modelKey] or {}
-                    table.insert(modelsByKey[modelKey], animal)
-                end
-
-                local herdId = GetHerdId(animal)
-                local herdKey = herdId and NormalizeKey(herdId) or ""
-                if herdKey ~= "" and herdKey ~= modelKey then
-                    modelsByKey[herdKey] = modelsByKey[herdKey] or {}
-                    table.insert(modelsByKey[herdKey], animal)
-                end
-            end
-        end
-
-        local indexedModels = {}
-        local included = {}
-        for _, indexedEntry in ipairs(CreatureIndexEntries) do
-            local keys = {
-                NormalizeKey(indexedEntry.Name),
-                NormalizeKey(indexedEntry.Shown)
-            }
-
-            for _, key in ipairs(keys) do
-                local matchingModels = key ~= "" and modelsByKey[key] or nil
-                if matchingModels then
-                    for _, animal in ipairs(matchingModels) do
-                        if not included[animal] then
-                            included[animal] = indexedEntry.Data
-                            table.insert(indexedModels, animal)
-                        end
-                    end
-                end
-            end
-        end
-
-        return indexedModels, included
+        return indexedModels, matchedEntries
     end
 
     local function FindBestTarget(camera, wallPart, characterPosition, floorBounds)
