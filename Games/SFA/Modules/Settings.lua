@@ -5,10 +5,6 @@ return function(Context)
     local Page = CreatePage(index, name)
 
     local ThemeCard = CreateCard(Page, "Theme Settings", "Choose a color palette for the interface.")
-    -- The Theme page has one card, so let it use the full page width.
-    ThemeCard.Parent = Page
-    ThemeCard.Position = UDim2.fromOffset(10, 10)
-    ThemeCard.Size = UDim2.new(1, -20, 0, ThemeCard.Size.Y.Offset)
     local ThemeOptions = {
         "Midnight Blue + Cyan",
         "Black + Purple",
@@ -25,13 +21,12 @@ return function(Context)
     local RowHeight = 34
     local ColumnGap = 8
     local ThemeRowCount = math.ceil(#ThemeOptions / 2)
-    ThemeCard.Size = UDim2.new(1, -20, 0, 64 + ((ThemeRowCount - 1) * RowHeight) + 30 + 10)
+    ThemeCard.Size = UDim2.new(1, 0, 0, 64 + ((ThemeRowCount - 1) * RowHeight) + 30 + 10)
     
     for i, themeName in ipairs(ThemeOptions) do
         local palette = ThemePresets[themeName]
         local column = i > ThemeRowCount and 2 or 1
         local rowIndex = column == 1 and i or (i - ThemeRowCount)
-        local rowWidth = (1 - 0.0) / 2
         local rowXScale = column == 1 and 0 or 0.5
         local Row = Create("TextButton", {
             Name = "ThemeOption_" .. tostring(i),
@@ -72,7 +67,7 @@ return function(Context)
         local Swatch = Create("Frame", {
             Parent = Row,
             Position = UDim2.fromOffset(24, 7),
-            Size = UDim2.fromOffset(30, 16),
+            Size = UDim2.fromOffset(70, 16),
             BackgroundColor3 = palette.Background,
             BorderSizePixel = 0,
             ZIndex = 3
@@ -82,42 +77,27 @@ return function(Context)
     
         Create("Frame", {
             Parent = Swatch,
-            Position = UDim2.fromOffset(3, 4),
-            Size = UDim2.fromOffset(7, 8),
+            Position = UDim2.fromOffset(5, 4),
+            Size = UDim2.fromOffset(18, 8),
             BackgroundColor3 = palette.Card,
             BorderSizePixel = 0,
             ZIndex = 4
         })
         Create("Frame", {
             Parent = Swatch,
-            Position = UDim2.fromOffset(12, 4),
-            Size = UDim2.fromOffset(7, 8),
+            Position = UDim2.fromOffset(26, 4),
+            Size = UDim2.fromOffset(18, 8),
             BackgroundColor3 = palette.Accent,
             BorderSizePixel = 0,
             ZIndex = 4
         })
         Create("Frame", {
             Parent = Swatch,
-            Position = UDim2.fromOffset(21, 4),
-            Size = UDim2.fromOffset(6, 8),
+            Position = UDim2.fromOffset(47, 4),
+            Size = UDim2.fromOffset(18, 8),
             BackgroundColor3 = palette.Selected,
             BorderSizePixel = 0,
             ZIndex = 4
-        })
-    
-        Create("TextLabel", {
-            Parent = Row,
-            Position = UDim2.fromOffset(59, 1),
-            Size = UDim2.new(1, -64, 1, -2),
-            BackgroundTransparency = 1,
-            Text = themeName,
-            TextColor3 = Theme.Text,
-            Font = Enum.Font.Gotham,
-            TextSize = 8,
-            TextWrapped = true,
-            TextXAlignment = Enum.TextXAlignment.Left,
-            TextYAlignment = Enum.TextYAlignment.Center,
-            ZIndex = 3
         })
     
         ThemeRows[#ThemeRows + 1] = {
@@ -365,44 +345,19 @@ return function(Context)
         StatusBarToggle.Size = UDim2.new(1, -30, 0, 22)
     end
 
-    -- Full-width settings cards are measured independently and stacked vertically.
+    -- CreateCard automatically distributes settings cards between the page's
+    -- left and right columns. Keep each card fitted to its own content.
     local SettingsCards = {ThemeCard, ScaleCard, AntiAFKCard, AutoExecuteCard, StatusBarCard}
-    local RelayoutQueued = false
-    local function RelayoutSettingsCards()
-        if RelayoutQueued then return end
-        RelayoutQueued = true
-        task.defer(function()
-            RelayoutQueued = false
-            local SettingsY = 10
-            for _, card in ipairs(SettingsCards) do
-                if card and card.Parent then
-                    card.Parent = Page
-                    card.Position = UDim2.fromOffset(10, SettingsY)
-                    card.Size = UDim2.new(1, -20, 0, card.Size.Y.Offset)
-                    FitCardToContent(card, 10)
-                    SettingsY = SettingsY + card.Size.Y.Offset + 10
-                end
-            end
-        end)
-    end
     for _, card in ipairs(SettingsCards) do
-        card.Parent = Page
-        for _, child in ipairs(card:GetChildren()) do
-            if child:IsA("GuiObject") then
-                child:GetPropertyChangedSignal("Position"):Connect(RelayoutSettingsCards)
-                child:GetPropertyChangedSignal("Size"):Connect(RelayoutSettingsCards)
-                child:GetPropertyChangedSignal("Visible"):Connect(RelayoutSettingsCards)
-            end
-        end
+        card.Size = UDim2.new(1, 0, 0, card.Size.Y.Offset)
+        FitCardToContent(card, 10)
         card.ChildAdded:Connect(function(child)
             if child:IsA("GuiObject") then
-                child:GetPropertyChangedSignal("Position"):Connect(RelayoutSettingsCards)
-                child:GetPropertyChangedSignal("Size"):Connect(RelayoutSettingsCards)
-                child:GetPropertyChangedSignal("Visible"):Connect(RelayoutSettingsCards)
-                RelayoutSettingsCards()
+                task.defer(function()
+                    if card.Parent then FitCardToContent(card, 10) end
+                end)
             end
         end)
     end
-    RelayoutSettingsCards()
 
 end
