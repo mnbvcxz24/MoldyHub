@@ -180,8 +180,7 @@ return function(Context)
             "Main",
             "Farm",
             "Misc",
-            "Settings",
-            "Runtime"
+            "Settings"
         }
     }
     -- THEME
@@ -574,15 +573,12 @@ return function(Context)
     end
     
     GameNameLabel = CreateStatusText("GameName", UDim2.fromOffset(10, 3), UDim2.fromOffset(112, 28), "Loading game...", Theme.DarkGray, Enum.Font.GothamBold, 10, Enum.TextXAlignment.Left)
-    GameNameLabel.TextScaled = true
+    -- Keep the game name at the same fixed text size as FPS, Ping, and Duration.
+    -- The parent UIScale already applies the selected interface scale uniformly.
+    GameNameLabel.TextScaled = false
+    GameNameLabel.TextSize = 10
     GameNameLabel.TextWrapped = false
-    -- Keep long game names inside their own slot; scale down first, then truncate
-    -- rather than allowing the text to overlap the FPS section.
     GameNameLabel.TextTruncate = Enum.TextTruncate.AtEnd
-    GameNameTextConstraint = Instance.new("UITextSizeConstraint")
-    GameNameTextConstraint.MinTextSize = 5
-    GameNameTextConstraint.MaxTextSize = 10
-    GameNameTextConstraint.Parent = GameNameLabel
     function CreateStatusDivider(x)
         local divider = Create("Frame", {
             Name = "StatusDivider",
