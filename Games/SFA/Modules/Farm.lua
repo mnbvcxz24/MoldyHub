@@ -201,7 +201,7 @@ return function(Context)
     local AutoAimRenderBound = false
     local LastScanAt = 0
     local LastFloorRefreshAt = 0
-    local AutoAimStartedAt = nil
+    local AutoAimScanStartedAt = nil
     local HerdShootFired = false
     local CurrentTarget = nil
     local CurrentAimPosition = nil
@@ -723,6 +723,9 @@ return function(Context)
 
     local AutoAimCycleToken = 0
     local AutoAimPhase = "Idle"
+    local AutoAimScanStartedAt = nil
+    local AutoTrainingEnabled = false
+    local AutoTrainingOwnsAutoAim = false
 
     local function GetZoneGlowPosition()
         -- ZoneGlow is a SurfaceGui attached to a Part under Spawn.
@@ -921,7 +924,12 @@ return function(Context)
         SetAutoAimStatus("Disabled", false)
     end
 
-    local function StartAutoAim()
+    local function StartAutoAim(fromTraining)
+        -- During Auto Training, only its own cycle may control Auto Aim.
+        if AutoTrainingEnabled and not fromTraining then
+            SetAutoAimStatus("Auto Aim is controlled by Auto Training", AutoAimEnabled)
+            return
+        end
         if AutoAimRenderBound then
             pcall(function()
                 RunService:UnbindFromRenderStep(AUTO_AIM_BIND_NAME)
@@ -935,7 +943,7 @@ return function(Context)
         AutoAimPhase = "MovingToZone"
         LastScanAt = 0
         LastFloorRefreshAt = 0
-        AutoAimStartedAt = os.clock()
+        AutoAimScanStartedAt = nil
         HerdShootFired = false
         CurrentTarget = nil
         CurrentAimPosition = nil
@@ -1018,8 +1026,8 @@ return function(Context)
                 -- Start the firing sequence outside RenderStepped so camera updates never yield.
                 if AutoAimPhase == "Scanning"
                     and not HerdShootFired
-                    and AutoAimStartedAt
-                    and now - AutoAimStartedAt >= ScanTime then
+                    and AutoAimScanStartedAt
+                    and now - AutoAimScanStartedAt >= ScanTime then
                     if not CurrentTarget or not CurrentTarget.Parent then
                         AutoAimDebugWarn("Not firing: scan timer elapsed (" .. tostring(ScanTime)
                             .. "s), but no eligible target is locked. Current phase: " .. tostring(AutoAimPhase))
@@ -1240,7 +1248,7 @@ return function(Context)
                 CurrentTarget, CurrentAimPosition = nil, nil
                 LastScanAt = 0
                 LastFloorRefreshAt = 0
-                AutoAimStartedAt = os.clock()
+                AutoAimScanStartedAt = os.clock()
                 HerdShootFired = false
                 CachedFloorBounds = nil
                 CachedAccessibleStages = nil
@@ -1462,7 +1470,7 @@ return function(Context)
             CurrentTarget, CurrentAimPosition = nil, nil
             LastScanAt = 0
             if AutoAimEnabled and AutoAimPhase == "Scanning" then
-                AutoAimStartedAt = os.clock()
+                AutoAimScanStartedAt = os.clock()
                 HerdShootFired = false
             end
 
@@ -1478,6 +1486,10 @@ return function(Context)
     AutoAimCard.Size = UDim2.new(1, 0, 0, 169)
 
     local AutoAimToggle = CreateToggle(AutoAimCard, "", savedAutoAim, function(enabled)
+        if AutoTrainingEnabled then
+            SetAutoAimStatus("Auto Aim is controlled by Auto Training", AutoAimEnabled)
+            return
+        end
         if enabled then
             StartAutoAim()
         else
@@ -1491,7 +1503,6 @@ return function(Context)
     -- Auto training / farming cycle.
     local Players = game:GetService("Players")
     local TrainingPlayer = Players.LocalPlayer
-    local AutoTrainingEnabled = false
     local Auto2xBoostEnabled = false
     local TrainingDuration = 20
     local FarmingDuration = 10
@@ -1696,7 +1707,8 @@ return function(Context)
                 if not AutoTrainingEnabled or AutoTrainingToken ~= token or Runtime.Stopped then break end
 
                 SetTrainingStatus("Walking to ZoneGlow")
-                StartAutoAim()
+                AutoTrainingOwnsAutoAim = true
+                StartAutoAim(true)
 
                 -- Start the farming timer only once the existing auto-aim routine
                 -- has reached ZoneGlow, completed its arrival wait, and begun scanning.
@@ -1710,6 +1722,7 @@ return function(Context)
                 if not WaitForAutoTrainingDuration(FarmingDuration, token, false) then break end
 
                 StopAutoAim()
+                AutoTrainingOwnsAutoAim = false
                 TriggerCharacterRespawn(token)
                 if AutoTrainingEnabled and AutoTrainingToken == token and not Runtime.Stopped then
                     SetTrainingStatus("Preparing next training cycle")
@@ -1720,6 +1733,7 @@ return function(Context)
             if AutoTrainingToken == token then
                 AutoTrainingEnabled = false
                 StopAutoAim()
+                AutoTrainingOwnsAutoAim = false
                 SetTrainingStatus("Auto training idle")
             end
         end)
@@ -1727,6 +1741,7 @@ return function(Context)
 
     local function StopAutoTraining()
         AutoTrainingEnabled = false
+        AutoTrainingOwnsAutoAim = false
         AutoTrainingToken += 1
         StopAutoAim()
         SetTrainingStatus("Auto training stopped")
