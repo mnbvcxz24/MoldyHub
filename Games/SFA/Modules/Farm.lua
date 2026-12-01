@@ -515,45 +515,35 @@ return function(Context)
     local AutoAimPhase = "Idle"
 
     local function GetZoneGlowPosition()
-        local character = LocalPlayer and LocalPlayer.Character
-        local root = character and character:FindFirstChild("HumanoidRootPart")
-        local nearestPosition, nearestDistance
-
-        -- The hierarchy is Workspace > Part > ZoneGlow.
-        for _, parentPart in ipairs(workspace:GetDescendants()) do
-            if parentPart:IsA("BasePart") and parentPart.Name == "Part" then
-                local zoneGlow = parentPart:FindFirstChild("ZoneGlow", true)
-                if zoneGlow then
-                    local position
-
-                    if zoneGlow:IsA("BasePart") then
-                        position = zoneGlow.Position
-                    elseif zoneGlow:IsA("Model") then
-                        local ok, pivot = pcall(function()
-                            return zoneGlow:GetPivot()
-                        end)
-                        if ok and pivot then
-                            position = pivot.Position
-                        end
-                    elseif zoneGlow:IsA("Attachment") then
-                        position = zoneGlow.WorldPosition
-                    else
-                        local part = zoneGlow:FindFirstChildWhichIsA("BasePart", true)
-                        position = part and part.Position or nil
-                    end
-
-                    if position then
-                        local distance = root and (position - root.Position).Magnitude or 0
-                        if not nearestDistance or distance < nearestDistance then
-                            nearestPosition = position
-                            nearestDistance = distance
-                        end
-                    end
-                end
-            end
+        -- Spawn is a Folder. Its 14th child is the Part containing ZoneGlow.
+        local spawnFolder = workspace:FindFirstChild("Spawn")
+        if not spawnFolder or not spawnFolder:IsA("Folder") then
+            return nil
         end
 
-        return nearestPosition
+        local spawnPart = spawnFolder:GetChildren()[14]
+        if not spawnPart then
+            return nil
+        end
+
+        local zoneGlow = spawnPart:FindFirstChild("ZoneGlow", true)
+        if not zoneGlow then
+            return nil
+        end
+
+        if zoneGlow:IsA("BasePart") then
+            return zoneGlow.Position
+        elseif zoneGlow:IsA("Model") then
+            local ok, pivot = pcall(function()
+                return zoneGlow:GetPivot()
+            end)
+            return ok and pivot and pivot.Position or nil
+        elseif zoneGlow:IsA("Attachment") then
+            return zoneGlow.WorldPosition
+        end
+
+        local part = zoneGlow:FindFirstChildWhichIsA("BasePart", true)
+        return part and part.Position or nil
     end
 
     local function walk(destination, token)
@@ -650,7 +640,7 @@ return function(Context)
                     return true
                 end
             else
-                warn("[SFA AutoAim] Waiting for Workspace.Part.ZoneGlow.")
+                warn("[SFA AutoAim] Waiting for Spawn:GetChildren()[14].Part.ZoneGlow.")
             end
             task.wait(0.5)
         end
