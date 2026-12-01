@@ -278,19 +278,21 @@ return function(Context)
             AccentText = Color3.fromRGB(25, 12, 35)
         },
         ["Dark Gray + Green"] = {
-            Background = Color3.fromRGB(23, 26, 27),
-            Sidebar = Color3.fromRGB(30, 34, 35),
-            Card = Color3.fromRGB(39, 44, 45),
-            Border = Color3.fromRGB(65, 75, 72),
-            Text = Color3.fromRGB(245, 248, 246),
-            DarkGray = Color3.fromRGB(205, 216, 211),
-            Gray = Color3.fromRGB(155, 170, 163),
-            LightGray = Color3.fromRGB(49, 57, 54),
-            SurfaceInput = Color3.fromRGB(33, 39, 37),
-            Selected = Color3.fromRGB(37, 76, 57),
-            SelectedText = Color3.fromRGB(245, 255, 248),
-            Accent = Color3.fromRGB(90, 230, 145),
-            AccentText = Color3.fromRGB(9, 30, 18)
+            -- Near-black surfaces keep the interface darker while preserving
+            -- clear separation between the background, cards, and input areas.
+            Background = Color3.fromRGB(10, 13, 12),
+            Sidebar = Color3.fromRGB(15, 19, 17),
+            Card = Color3.fromRGB(22, 28, 25),
+            Border = Color3.fromRGB(49, 65, 56),
+            Text = Color3.fromRGB(250, 255, 251),
+            DarkGray = Color3.fromRGB(218, 229, 221),
+            Gray = Color3.fromRGB(174, 190, 180),
+            LightGray = Color3.fromRGB(31, 41, 35),
+            SurfaceInput = Color3.fromRGB(17, 23, 20),
+            Selected = Color3.fromRGB(29, 69, 47),
+            SelectedText = Color3.fromRGB(250, 255, 251),
+            Accent = Color3.fromRGB(100, 255, 155),
+            AccentText = Color3.fromRGB(5, 22, 12)
         },
         ["Black + Electric Blue"] = {
             Background = Color3.fromRGB(10, 12, 18),
