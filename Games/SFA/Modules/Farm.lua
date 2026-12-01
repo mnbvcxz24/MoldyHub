@@ -1,22 +1,12 @@
 -- SFA FARM PAGE: stage-aware camera auto aim
 return function(Context)
     local Page = CreatePage(2, "Farm")
-    local AutoAimCard = CreateCard(Page, "Auto Aim", "Target animals on the stage shown by Scope Power.")
-    AutoAimCard.Size = UDim2.new(1, 0, 0, 116)
-
-    local AutoAimStatus = Create("TextLabel", {
-        Name = "AutoAimStatus",
-        Parent = AutoAimCard,
-        Position = UDim2.fromOffset(11, 91),
-        Size = UDim2.new(1, -22, 0, 14),
-        BackgroundTransparency = 1,
-        Text = "Status: Disabled",
-        TextColor3 = Theme.Gray,
-        Font = Enum.Font.Gotham,
-        TextSize = 8,
-        TextXAlignment = Enum.TextXAlignment.Left,
-        TextTruncate = Enum.TextTruncate.AtEnd
-    })
+    local AutoAimCard = CreateCard(Page, "Auto Aim", "")
+    AutoAimCard.Size = UDim2.new(1, 0, 0, 42)
+    local AutoAimTitle = AutoAimCard:FindFirstChildWhichIsA("TextLabel")
+    if AutoAimTitle then
+        AutoAimTitle.Size = UDim2.new(1, -82, 0, 18)
+    end
 
     local AUTO_AIM_BIND_NAME = "MoldyHub_SFA_AutoAim"
     local AUTO_AIM_SCAN_INTERVAL = 0.15
@@ -28,11 +18,8 @@ return function(Context)
     local LastReachWallPart = nil
     local ReachWallRejectLogged = {}
 
-    local function SetAutoAimStatus(message, active)
-        if AutoAimStatus and AutoAimStatus.Parent then
-            AutoAimStatus.Text = "Status: " .. tostring(message)
-            AutoAimStatus.TextColor3 = active and Theme.Accent or Theme.Gray
-        end
+    local function SetAutoAimStatus()
+        -- Status text is intentionally omitted from the compact Auto Aim card.
     end
 
     local function GetReachWallParts()
@@ -264,15 +251,15 @@ return function(Context)
         savedAutoAim = SavedConfig.Farm.AutoAim
     end
 
-    local AutoAimToggle = CreateToggle(AutoAimCard, "Enable Auto Aim", savedAutoAim, function(enabled)
+    local AutoAimToggle = CreateToggle(AutoAimCard, "", savedAutoAim, function(enabled)
         if enabled then
             StartAutoAim()
         else
             StopAutoAim()
         end
     end)
-    AutoAimToggle.Position = UDim2.fromOffset(11, 66)
-    AutoAimToggle.Size = UDim2.new(1, -22, 0, 22)
+    AutoAimToggle.Position = UDim2.new(1, -64, 0, 5)
+    AutoAimToggle.Size = UDim2.fromOffset(54, 28)
 
     Runtime.StopAutoAim = StopAutoAim
     Context.StopAutoAim = StopAutoAim
