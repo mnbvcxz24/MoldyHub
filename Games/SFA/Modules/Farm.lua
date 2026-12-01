@@ -1215,26 +1215,7 @@ return function(Context)
         end)
     end
 
-    function GetFarmConfigSnapshot()
-        local savedTiers = {}
-        if not SelectedTiers.All then
-            for _, tier in ipairs(TierOptions) do
-                if tier ~= "All" and SelectedTiers[NormalizeKey(tier)] then
-                    table.insert(savedTiers, tier)
-                end
-            end
-        end
-        return {
-            AutoAim = AutoAimEnabled,
-            AutoAimScanTime = ScanTime,
-            AutoAimBestRarity = TargetBestRarity,
-            SkipAnimation = SkipAnimation,
-            SelectedTiers = savedTiers,
-            TrainingDuration = TrainingDuration,
-            FarmingDuration = FarmingDuration,
-            Auto2xBoost = Auto2xBoostEnabled
-        }
-    end
+
 
     local savedAutoAim = false
     if type(SavedConfig.Farm) == "table" and type(SavedConfig.Farm.AutoAim) == "boolean" then
@@ -1714,6 +1695,27 @@ return function(Context)
     end)
     AutoTrainingToggle.Position = UDim2.fromOffset(11, 25)
     AutoTrainingToggle.Size = UDim2.new(1, -22, 0, 20)
+
+    function GetFarmConfigSnapshot()
+        local savedTiers = {}
+        if not SelectedTiers.All then
+            for _, tier in ipairs(TierOptions) do
+                if tier ~= "All" and SelectedTiers[NormalizeKey(tier)] then
+                    table.insert(savedTiers, tier)
+                end
+            end
+        end
+        return {
+            AutoAim = AutoAimEnabled,
+            AutoAimScanTime = ScanTime,
+            AutoAimBestRarity = TargetBestRarity,
+            SkipAnimation = SkipAnimation,
+            SelectedTiers = savedTiers,
+            TrainingDuration = TrainingDuration,
+            FarmingDuration = FarmingDuration,
+            Auto2xBoost = Auto2xBoostEnabled
+        }
+    end
 
     Runtime.StopAutoAim = StopAutoAim
     Context.StopAutoAim = StopAutoAim
