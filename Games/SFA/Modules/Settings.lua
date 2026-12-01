@@ -204,7 +204,6 @@ return function(Context)
     
 
     local AntiAFKCard = CreateCard(Page, "️  Anti AFK", "")
-    AntiAFKCard.Size = UDim2.new(1, 0, 0, 72)
     local SavedAntiAFK = true
     if type(SavedConfig.Toggles) == "table" and type(SavedConfig.Toggles.AntiAFK_Main) == "boolean" then
         SavedAntiAFK = SavedConfig.Toggles.AntiAFK_Main
@@ -286,7 +285,6 @@ return function(Context)
 
 
     local AutoExecuteCard = CreateCard(Page, "Auto Execute", "Automatically run SFA again after reconnecting.")
-    AutoExecuteCard.Size = UDim2.new(1, 0, 0, 68)
     local AutoExecuteFolderPath = "MoldyHub/SFA/autoexec"
     local AutoExecutePath = AutoExecuteFolderPath .. "/sfa_execute.lua"
     local KeepMoldyHubPath = ConfigFolderPath .. "/keepsfa.txt"
@@ -308,7 +306,7 @@ return function(Context)
         local ok, value = pcall(readfile, KeepMoldyHubPath)
         KeepMoldyHubEnabled = ok and tostring(value):lower():match("^%s*true%s*$") ~= nil
     end
-    local KeepMoldyHubToggle = CreateToggle(AutoExecuteCard, "", KeepMoldyHubEnabled, function(enabled)
+    local KeepMoldyHubToggle = CreateToggle(AutoExecuteCard, "Keep enabled after reconnect", KeepMoldyHubEnabled, function(enabled)
         KeepMoldyHubEnabled = enabled
         local ok, err = pcall(function()
             EnsureAutoExecuteFolder()
@@ -321,8 +319,8 @@ return function(Context)
         end
     end)
     if KeepMoldyHubToggle then
-        KeepMoldyHubToggle.Position = UDim2.new(1, -150, 0, 8)
-        KeepMoldyHubToggle.Size = UDim2.fromOffset(138, 24)
+        KeepMoldyHubToggle.Position = UDim2.fromOffset(15, 68)
+        KeepMoldyHubToggle.Size = UDim2.new(1, -30, 0, 22)
     end
 
     -- Queue MoldyHub to run again when the client reconnects through a teleport.
@@ -355,4 +353,15 @@ return function(Context)
         end
     end
     
+    -- Full-width settings cards are measured independently and stacked vertically.
+    local SettingsCards = {ThemeCard, ScaleCard, AntiAFKCard, AutoExecuteCard}
+    local SettingsY = 10
+    for _, card in ipairs(SettingsCards) do
+        card.Parent = Page
+        card.Position = UDim2.fromOffset(10, SettingsY)
+        card.Size = UDim2.new(1, -20, 0, card.Size.Y.Offset)
+        FitCardToContent(card, 10)
+        SettingsY = SettingsY + card.Size.Y.Offset + 10
+    end
+
 end
