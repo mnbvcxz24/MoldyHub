@@ -1,7 +1,7 @@
--- SFA FARM PAGE: all-stage floor and ReachWall filtered camera auto aim
+-- SFA FARM PAGE: current-stage, nearby-floor and ReachWall filtered camera auto aim
 return function(Context)
     local Page = CreatePage(2, "Farm")
-    local AutoAimCard = CreateCard(Page, "Auto aim & fire", "Scans valid animals across every stage, then aims at the best target.")
+    local AutoAimCard = CreateCard(Page, "Auto aim & fire", "Scans the current stage and nearby floors, then aims at the highest rarity animal.")
     AutoAimCard.Size = UDim2.new(1, 0, 0, 174)
 
     local AutoTrainingCard = CreateCard(Page, "Auto training", "")
@@ -16,7 +16,7 @@ return function(Context)
     local AUTO_AIM_SCAN_INTERVAL = 0.15
     local DEFAULT_SCAN_TIME = 10
     local MIN_SCAN_TIME = 1
-    local MAX_SCAN_TIME = 120
+    local MAX_SCAN_TIME = 10
     local FLOOR_HORIZONTAL_PADDING = 8
     local MAX_HEIGHT_ABOVE_FLOOR = 100
 
@@ -33,7 +33,7 @@ return function(Context)
     local ScanBestPosition = nil
     local ScanBestTierRank = -1
     local ScanBestScreenDistance = math.huge
-    local TargetBestRarity = false
+    local TargetBestRarity = true
     local LastReachWallPart = nil
     local ReachWallRejectLogged = {}
 
@@ -218,28 +218,71 @@ return function(Context)
         return bounds
     end
 
-    local function GetAllStageFloorBounds()
+    local function GetStageFloorBounds(targetStageName, characterY)
         local stages = workspace:FindFirstChild("Stages")
-        if not stages then return nil end
+        if not stages or not targetStageName then return nil end
 
-        local floors = {}
-        local seenFloors = {}
-        for _, descendant in ipairs(stages:GetDescendants()) do
-            if descendant.Name:match("^Floor_%d+$") and not seenFloors[descendant] then
-                seenFloors[descendant] = true
-                table.insert(floors, descendant)
+        local matchingStage
+        for _, stage in ipairs(stages:GetChildren()) do
+            local stageName = stage:GetAttribute("StageName")
+            if type(stageName) ~= "string" or stageName == "" then
+                stageName = stage.Name
+            end
+            if string.lower(StripRichText(stageName)) == targetStageName then
+                matchingStage = stage
+                break
             end
         end
 
-        local bounds = {}
-        for _, floor in ipairs(floors) do
-            local floorBounds = GetInstanceBounds(floor)
-            if floorBounds then table.insert(bounds, floorBounds) end
+        if not matchingStage then
+            print("[SFA AutoAim] No stage matched:", targetStageName)
+            return nil
         end
 
-        print("[SFA AutoAim] All stages | Floor_N objects:", #floors,
-            "| usable floor bounds:", #bounds)
-        return #bounds > 0 and bounds or nil
+        local floors, seenFloors = {}, {}
+        for _, descendant in ipairs(matchingStage:GetDescendants()) do
+            local number = descendant.Name:match("^Floor_(%d+)$")
+            if number and not seenFloors[descendant] then
+                seenFloors[descendant] = true
+                table.insert(floors, {Number = tonumber(number), Instance = descendant})
+            end
+        end
+        table.sort(floors, function(a, b) return a.Number < b.Number end)
+
+        local usable = {}
+        for _, floor in ipairs(floors) do
+            local bounds = GetInstanceBounds(floor.Instance)
+            if bounds then
+                table.insert(usable, {Number = floor.Number, Bounds = bounds})
+            end
+        end
+        if #usable == 0 then return nil end
+
+        -- Anchor to the floor at/below the player's height, then include
+        -- that floor plus the next three floors above it.
+        local currentIndex, smallestVerticalGap = 1, math.huge
+        for index, floor in ipairs(usable) do
+            local gap
+            if characterY >= floor.Bounds.MaxY - 5 then
+                gap = characterY - floor.Bounds.MaxY
+            else
+                gap = (floor.Bounds.MaxY - characterY) + 100000
+            end
+            if gap < smallestVerticalGap then
+                smallestVerticalGap = gap
+                currentIndex = index
+            end
+        end
+
+        local selectedBounds = {}
+        for index = currentIndex, math.min(currentIndex + 3, #usable) do
+            table.insert(selectedBounds, usable[index].Bounds)
+        end
+
+        print("[SFA AutoAim] Stage:", matchingStage:GetFullName(),
+            "| selected floors:", usable[currentIndex].Number,
+            "to", usable[math.min(currentIndex + 3, #usable)].Number)
+        return selectedBounds
     end
 
     local function IsAnimalAboveAnyFloor(position, floorBounds)
@@ -503,7 +546,7 @@ return function(Context)
 
                     if not CachedFloorBounds or now - LastFloorRefreshAt >= 3 then
                         LastFloorRefreshAt = now
-                        CachedFloorBounds = GetAllStageFloorBounds()
+                        CachedFloorBounds = stageName and root and GetStageFloorBounds(stageName, root.Position.Y) or nil
                     end
 
                     local character = LocalPlayer and LocalPlayer.Character
@@ -591,7 +634,7 @@ return function(Context)
     if type(SavedConfig.Farm) == "table" then
         local savedScanTime = tonumber(SavedConfig.Farm.AutoAimScanTime)
         if savedScanTime then ScanTime = math.clamp(math.floor(savedScanTime), MIN_SCAN_TIME, MAX_SCAN_TIME) end
-        TargetBestRarity = SavedConfig.Farm.AutoAimBestRarity == true
+        TargetBestRarity = true
     end
 
     local ScanLabel = Instance.new("TextLabel")
@@ -642,14 +685,14 @@ return function(Context)
     BestRarityBox.Parent = BestRarityToggle
     BestRarityBox.Size = UDim2.fromOffset(14, 14)
     BestRarityBox.Position = UDim2.fromOffset(0, 5)
-    BestRarityBox.BackgroundColor3 = TargetBestRarity and Theme.Accent or Theme.SurfaceInput
+    BestRarityBox.BackgroundColor3 = Theme.Accent
     BestRarityBox.BorderSizePixel = 0
     AddCorner(BestRarityBox, 3)
     local BestRarityMark = Instance.new("TextLabel")
     BestRarityMark.Parent = BestRarityBox
     BestRarityMark.Size = UDim2.fromScale(1, 1)
     BestRarityMark.BackgroundTransparency = 1
-    BestRarityMark.Text = TargetBestRarity and "✓" or ""
+    BestRarityMark.Text = "✓"
     BestRarityMark.TextColor3 = Theme.SelectedText
     BestRarityMark.Font = Enum.Font.GothamBold
     BestRarityMark.TextSize = 10
@@ -664,7 +707,7 @@ return function(Context)
     BestRarityLabel.TextSize = 9
     BestRarityLabel.TextXAlignment = Enum.TextXAlignment.Left
     BestRarityToggle.MouseButton1Click:Connect(function()
-        TargetBestRarity = not TargetBestRarity
+        TargetBestRarity = true
         BestRarityBox.BackgroundColor3 = TargetBestRarity and Theme.Accent or Theme.SurfaceInput
         BestRarityMark.Text = TargetBestRarity and "✓" or ""
     end)
