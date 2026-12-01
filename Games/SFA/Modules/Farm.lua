@@ -28,6 +28,8 @@ return function(Context)
     local HerdShootFired = false
     local CurrentTarget = nil
     local CurrentAimPosition = nil
+    local CameraLockCamera = nil
+    local CameraLockPreviousType = nil
     local CachedFloorBounds = nil
     local CachedAccessibleStages = nil
     local ScanTime = DEFAULT_SCAN_TIME
@@ -645,8 +647,36 @@ return function(Context)
         return false
     end
 
+    local function RestoreCameraLock()
+        if CameraLockCamera and CameraLockPreviousType then
+            pcall(function()
+                CameraLockCamera.CameraType = CameraLockPreviousType
+            end)
+        end
+        CameraLockCamera = nil
+        CameraLockPreviousType = nil
+    end
+
+    local function ApplyCameraLock(camera, aimPosition)
+        if CameraLockCamera ~= camera then
+            RestoreCameraLock()
+            CameraLockCamera = camera
+            CameraLockPreviousType = camera.CameraType
+        end
+
+        -- Scriptable prevents Roblox's default camera controller from
+        -- overwriting the CFrame immediately after this render-step update.
+        if camera.CameraType ~= Enum.CameraType.Scriptable then
+            camera.CameraType = Enum.CameraType.Scriptable
+        end
+
+        local cameraPosition = camera.CFrame.Position
+        camera.CFrame = CFrame.lookAt(cameraPosition, aimPosition)
+    end
+
     local function StopAutoAim()
         AutoAimEnabled = false
+        RestoreCameraLock()
         AutoAimCycleToken += 1
         AutoAimPhase = "Idle"
         CurrentTarget = nil
@@ -783,14 +813,14 @@ return function(Context)
 
                 if AutoAimPhase == "Scanning" and CurrentTarget
                     and CurrentTarget.Parent and CurrentAimPosition then
-                    local cameraPosition = camera.CFrame.Position
-                    camera.CFrame = CFrame.lookAt(cameraPosition, CurrentAimPosition)
-                elseif AutoAimPhase ~= "Scanning" then
-                    CurrentTarget = nil
-                    CurrentAimPosition = nil
+                    ApplyCameraLock(camera, CurrentAimPosition)
                 else
-                    CurrentTarget = nil
-                    CurrentAimPosition = nil
+                    RestoreCameraLock()
+                    if AutoAimPhase ~= "Scanning" or not CurrentTarget
+                        or not CurrentTarget.Parent or not CurrentAimPosition then
+                        CurrentTarget = nil
+                        CurrentAimPosition = nil
+                    end
                 end
             end
         )
