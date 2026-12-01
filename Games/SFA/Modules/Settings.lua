@@ -353,7 +353,7 @@ return function(Context)
             local ok, files = pcall(function() return listfiles(ConfigFolderPath) end)
             if ok and type(files) == "table" then
                 for _, filePath in ipairs(files) do
-                    local fileName = tostring(filePath):match("[/\\\\]([^/\\\\]+)%.json$")
+                    local fileName = tostring(filePath):match("[/\\]([^/\\]+)%.json$")
                     if fileName and fileName:match("^[%w_%-]+$") then
                         table.insert(ConfigOptions, fileName)
                     end
@@ -473,7 +473,7 @@ return function(Context)
             Size = UDim2.new(1 / 3, -12, 0, 27),
             BackgroundColor3 = color,
             Text = label,
-            TextColor3 = Theme.AccentText,
+            TextColor3 = color == Theme.Accent and Theme.AccentText or Theme.Text,
             Font = Enum.Font.GothamMedium,
             TextSize = 8,
             BorderSizePixel = 0,
@@ -486,7 +486,7 @@ return function(Context)
         return button
     end
 
-    CreateConfigActionButton("Save Config", 0, 11, Theme.Accent, Theme.Selected, function()
+    CreateConfigActionButton("Save Config", 0, 11, Theme.Accent, Theme.DarkGray, function()
         if not ConfigStorageAvailable then
             SetConfigStatus("Executor file API unavailable", false)
             return
@@ -548,7 +548,7 @@ return function(Context)
             SetConfigStatus("Save failed - " .. tostring(err):sub(1, 65), false)
         end
     end)
-    CreateConfigActionButton("Load Selected", 1 / 3, 5, Theme.Selected, Theme.Accent, function()
+    CreateConfigActionButton("Load Selected", 1 / 3, 5, Theme.SurfaceInput, Theme.Selected, function()
         if not SelectedConfigName then
             SetConfigStatus("Select a saved config first", false)
             return
@@ -576,7 +576,7 @@ return function(Context)
             SetConfigStatus("Load failed - " .. tostring(result):sub(1, 65), false)
         end
     end)
-    CreateConfigActionButton("Unload Config", 2 / 3, 0, Theme.Selected, Theme.Accent, function()
+    CreateConfigActionButton("Unload Config", 2 / 3, 0, Theme.SurfaceInput, Theme.Selected, function()
         if type(writefile) ~= "function" then
             SetConfigStatus("Executor writefile API unavailable", false)
             return
