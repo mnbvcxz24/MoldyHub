@@ -515,18 +515,20 @@ return function(Context)
     local AutoAimPhase = "Idle"
 
     local function GetZoneGlowPosition()
-        -- Spawn is a Folder. Its 14th child is the Part containing ZoneGlow.
+        -- Spawn is a Folder. Find ZoneGlow anywhere beneath it; do not rely
+        -- on the order or numeric index of Spawn's children.
         local spawnFolder = workspace:FindFirstChild("Spawn")
         if not spawnFolder or not spawnFolder:IsA("Folder") then
             return nil
         end
 
-        local spawnPart = spawnFolder:GetChildren()[14]
-        if not spawnPart then
-            return nil
+        local zoneGlow
+        for _, descendant in ipairs(spawnFolder:GetDescendants()) do
+            if string.lower(descendant.Name) == "zoneglow" then
+                zoneGlow = descendant
+                break
+            end
         end
-
-        local zoneGlow = spawnPart:FindFirstChild("ZoneGlow", true)
         if not zoneGlow then
             return nil
         end
@@ -640,7 +642,7 @@ return function(Context)
                     return true
                 end
             else
-                warn("[SFA AutoAim] Waiting for Spawn:GetChildren()[14].Part.ZoneGlow.")
+                warn("[SFA AutoAim] Waiting for a descendant named ZoneGlow inside Workspace.Spawn.")
             end
             task.wait(0.5)
         end
