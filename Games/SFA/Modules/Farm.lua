@@ -1227,12 +1227,16 @@ return function(Context)
         if savedScanTime then
             ScanTime = math.clamp(math.floor(savedScanTime), MIN_SCAN_TIME, MAX_SCAN_TIME)
         end
-        TargetBestRarity = true
+        if type(SavedConfig.Farm.AutoAimBestRarity) == "boolean" then
+            TargetBestRarity = SavedConfig.Farm.AutoAimBestRarity
+        end
     end
 
-    local SkipAnimation = type(SavedConfig.Farm) == "table"
-        and type(SavedConfig.Farm.SkipAnimation) == "boolean"
-        and SavedConfig.Farm.SkipAnimation or true
+    local SkipAnimation = true
+    if type(SavedConfig.Farm) == "table"
+        and type(SavedConfig.Farm.SkipAnimation) == "boolean" then
+        SkipAnimation = SavedConfig.Farm.SkipAnimation
+    end
     local SkipAnimationToggle = CreateToggle(AutoAimCard, "Skip animation", SkipAnimation, function(enabled)
         SkipAnimation = enabled
     end)
