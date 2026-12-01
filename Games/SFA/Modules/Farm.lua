@@ -27,6 +27,7 @@ return function(Context)
     local CurrentTarget = nil
     local CurrentAimPosition = nil
     local CachedFloorBounds = nil
+    local CachedAccessibleStages = nil
     local ScanTime = DEFAULT_SCAN_TIME
     local TargetBestRarity = true
     local LastReachWallPart = nil
@@ -145,31 +146,6 @@ return function(Context)
         return value:match("^%s*(.-)%s*$") or ""
     end
 
-    local function ReadTargetStageName()
-        local playerGui = LocalPlayer and LocalPlayer:FindFirstChildOfClass("PlayerGui")
-        local scopePower = playerGui and playerGui:FindFirstChild("ScopePower")
-        local panel = scopePower and scopePower:FindFirstChild("Panel")
-        local reaches = panel and panel:FindFirstChild("Reaches")
-        if not reaches then return nil end
-
-        local objectText
-        pcall(function()
-            objectText = reaches.ObjectText
-        end)
-        if type(objectText) ~= "string" or objectText == "" then
-            pcall(function()
-                objectText = reaches.Text
-            end)
-        end
-        if type(objectText) ~= "string" then return nil end
-
-        local cleanText = StripRichText(objectText)
-        local stageName = cleanText:match("[Rr]eaches:%s*(.-)%s*$")
-        stageName = stageName and StripRichText(stageName) or nil
-        if not stageName or stageName == "" then return nil end
-        return string.lower(stageName)
-    end
-
     local function ExpandWorldBounds(boxCFrame, boxSize, bounds)
         for xSign = -1, 1, 2 do
             for ySign = -1, 1, 2 do
@@ -220,71 +196,67 @@ return function(Context)
         return bounds
     end
 
-    local function GetStageFloorBounds(targetStageName, characterY)
+    local function GetAccessibleStageFloors(wallPart, characterPosition)
         local stages = workspace:FindFirstChild("Stages")
-        if not stages or not targetStageName then return nil end
+        if not stages or not wallPart then return {}, {} end
 
-        local matchingStage
+        local floorBounds = {}
+        local accessibleStages = {}
+        local stageCount = 0
+
         for _, stage in ipairs(stages:GetChildren()) do
             local stageName = stage:GetAttribute("StageName")
             if type(stageName) ~= "string" or stageName == "" then
                 stageName = stage.Name
             end
-            if string.lower(StripRichText(stageName)) == targetStageName then
-                matchingStage = stage
-                break
+
+            local stageKey = NormalizeKey(StripRichText(stageName))
+            local stageFloors = {}
+
+            for _, descendant in ipairs(stage:GetDescendants()) do
+                if descendant.Name:match("^Floor_%d+$") then
+                    local bounds = GetInstanceBounds(descendant)
+                    if bounds then
+                        table.insert(stageFloors, bounds)
+                    end
+                end
+            end
+
+            if #stageFloors > 0 then
+                -- A stage is eligible only when its floor area is on the
+                -- player's side of the ReachWall boundary.
+                local stageMinX, stageMaxX = math.huge, -math.huge
+                local stageMinY, stageMaxY = math.huge, -math.huge
+                local stageMinZ, stageMaxZ = math.huge, -math.huge
+                for _, bounds in ipairs(stageFloors) do
+                    stageMinX = math.min(stageMinX, bounds.MinX)
+                    stageMaxX = math.max(stageMaxX, bounds.MaxX)
+                    stageMinY = math.min(stageMinY, bounds.MinY)
+                    stageMaxY = math.max(stageMaxY, bounds.MaxY)
+                    stageMinZ = math.min(stageMinZ, bounds.MinZ)
+                    stageMaxZ = math.max(stageMaxZ, bounds.MaxZ)
+                end
+
+                local stageCenter = Vector3.new(
+                    (stageMinX + stageMaxX) * 0.5,
+                    (stageMinY + stageMaxY) * 0.5,
+                    (stageMinZ + stageMaxZ) * 0.5
+                )
+                local sameSide = IsValidReachWallSide(wallPart, characterPosition, stageCenter)
+
+                if sameSide then
+                    accessibleStages[stageKey] = true
+                    stageCount = stageCount + 1
+                    for _, bounds in ipairs(stageFloors) do
+                        table.insert(floorBounds, bounds)
+                    end
+                    print("[SFA AutoAim] Accessible Index stage:", stageName)
+                end
             end
         end
 
-        if not matchingStage then
-            print("[SFA AutoAim] No stage matched:", targetStageName)
-            return nil
-        end
-
-        local floors, seenFloors = {}, {}
-        for _, descendant in ipairs(matchingStage:GetDescendants()) do
-            local number = descendant.Name:match("^Floor_(%d+)$")
-            if number and not seenFloors[descendant] then
-                seenFloors[descendant] = true
-                table.insert(floors, {Number = tonumber(number), Instance = descendant})
-            end
-        end
-        table.sort(floors, function(a, b) return a.Number < b.Number end)
-
-        local usable = {}
-        for _, floor in ipairs(floors) do
-            local bounds = GetInstanceBounds(floor.Instance)
-            if bounds then
-                table.insert(usable, {Number = floor.Number, Bounds = bounds})
-            end
-        end
-        if #usable == 0 then return nil end
-
-        -- Anchor to the floor at/below the player's height, then include
-        -- that floor plus the next three floors above it.
-        local currentIndex, smallestVerticalGap = 1, math.huge
-        for index, floor in ipairs(usable) do
-            local gap
-            if characterY >= floor.Bounds.MaxY - 5 then
-                gap = characterY - floor.Bounds.MaxY
-            else
-                gap = (floor.Bounds.MaxY - characterY) + 100000
-            end
-            if gap < smallestVerticalGap then
-                smallestVerticalGap = gap
-                currentIndex = index
-            end
-        end
-
-        local selectedBounds = {}
-        for index = currentIndex, math.min(currentIndex + 3, #usable) do
-            table.insert(selectedBounds, usable[index].Bounds)
-        end
-
-        print("[SFA AutoAim] Stage:", matchingStage:GetFullName(),
-            "| selected floors:", usable[currentIndex].Number,
-            "to", usable[math.min(currentIndex + 3, #usable)].Number)
-        return selectedBounds
+        print("[SFA AutoAim] Accessible stages:", stageCount, "| eligible floors:", #floorBounds)
+        return floorBounds, accessibleStages
     end
 
     local function IsAnimalAboveAnyFloor(position, floorBounds)
@@ -376,20 +348,24 @@ return function(Context)
         return nil
     end
 
-    local function GetIndexedAnimalModels(herdView)
+    local function GetIndexedAnimalModels(herdView, accessibleStages)
         local indexedModels = {}
         local matchedEntries = {}
         local indexedNames = {}
 
-        -- Build the accepted-name set from the Index once per scan.
+        -- The Index is the source of both eligible stage names and animal names.
         for _, indexedEntry in ipairs(CreatureIndexEntries or {}) do
-            local nameKey = NormalizeKey(indexedEntry.Name)
-            local shownKey = NormalizeKey(indexedEntry.Shown)
-            if nameKey ~= "" then
-                indexedNames[nameKey] = indexedEntry.Data
-            end
-            if shownKey ~= "" then
-                indexedNames[shownKey] = indexedEntry.Data
+            local entry = indexedEntry.Data
+            local stageKey = NormalizeKey(entry.stage)
+            if accessibleStages[stageKey] then
+                local nameKey = NormalizeKey(indexedEntry.Name)
+                local shownKey = NormalizeKey(indexedEntry.Shown)
+                if nameKey ~= "" then
+                    indexedNames[nameKey] = entry
+                end
+                if shownKey ~= "" then
+                    indexedNames[shownKey] = entry
+                end
             end
         end
 
@@ -424,15 +400,13 @@ return function(Context)
         return indexedModels, matchedEntries
     end
 
-    local function FindBestTarget(camera, wallPart, characterPosition, floorBounds)
+    local function FindBestTarget(camera, wallPart, characterPosition, floorBounds, accessibleStages)
         local herdView = workspace:FindFirstChild("HerdView")
         if not herdView then
-            EnsureHerdTracking(nil)
             return nil, nil
         end
-        EnsureHerdTracking(herdView)
 
-        local indexedModels, matchedEntries = GetIndexedAnimalModels(herdView)
+        local indexedModels, matchedEntries = GetIndexedAnimalModels(herdView, accessibleStages)
         local viewport = camera.ViewportSize
         local screenCenter = Vector2.new(viewport.X * 0.5, viewport.Y * 0.5)
         local bestModel, bestPosition
@@ -537,6 +511,7 @@ return function(Context)
         CurrentTarget = nil
         CurrentAimPosition = nil
         CachedFloorBounds = nil
+        CachedAccessibleStages = nil
         LastReachWallPart = nil
 
         RunService:BindToRenderStep(
@@ -558,51 +533,42 @@ return function(Context)
                 if now - LastScanAt >= AUTO_AIM_SCAN_INTERVAL then
                     LastScanAt = now
 
-                    local stageName = ReadTargetStageName()
                     local character = LocalPlayer and LocalPlayer.Character
                     local root = character and character:FindFirstChild("HumanoidRootPart")
-
-                    if stageName ~= CachedStageName
-                        or not CachedFloorBounds
-                        or now - LastFloorRefreshAt >= 3 then
-                        CachedStageName = stageName
-                        LastFloorRefreshAt = now
-                        CachedFloorBounds = stageName and root
-                            and GetStageFloorBounds(stageName, root.Position.Y) or nil
-                    end
-
                     local wallParts = GetReachWallParts()
                     local wallPart = root and wallParts
                         and GetNearestReachWallPart(wallParts, root.Position)
 
-                    if not stageName then
-                        CurrentTarget, CurrentAimPosition = nil, nil
-                        SetAutoAimStatus("Waiting for target stage", false)
-                    elseif not root then
+                    if not root then
                         CurrentTarget, CurrentAimPosition = nil, nil
                         SetAutoAimStatus("Waiting for character", false)
-                    elseif not CachedFloorBounds then
-                        CurrentTarget, CurrentAimPosition = nil, nil
-                        SetAutoAimStatus("Stage floors not found: " .. string.upper(stageName), false)
                     elseif not wallPart then
                         CurrentTarget, CurrentAimPosition = nil, nil
                         SetAutoAimStatus("ReachWall not found", false)
                     else
-                        if wallPart ~= LastReachWallPart then
+                        if wallPart ~= LastReachWallPart
+                            or not CachedFloorBounds
+                            or now - LastFloorRefreshAt >= 3 then
                             LastReachWallPart = wallPart
-                            local characterSide, axis = GetWallSide(wallPart, root.Position)
-                            print("[SFA AutoAim] Using ReachWall part:", wallPart:GetFullName(),
-                                "| normal axis:", axis, "| character side:", characterSide)
+                            LastFloorRefreshAt = now
+                            CachedFloorBounds, CachedAccessibleStages =
+                                GetAccessibleStageFloors(wallPart, root.Position)
                         end
 
-                        -- Re-evaluate live models every scan tick and switch immediately
-                        -- when a higher-rarity valid animal appears.
-                        CurrentTarget, CurrentAimPosition =
-                            FindBestTarget(camera, wallPart, root.Position, CachedFloorBounds)
-                        if CurrentTarget then
-                            SetAutoAimStatus("Best target: " .. CurrentTarget.Name, true)
+                        if not CachedFloorBounds or #CachedFloorBounds == 0 then
+                            CurrentTarget, CurrentAimPosition = nil, nil
+                            SetAutoAimStatus("No accessible stage floors", false)
                         else
-                            SetAutoAimStatus("No valid targets found", false)
+                            -- ReachWall determines accessible stages. The Index then
+                            -- supplies eligible animal names and rarity for HerdView.
+                            CurrentTarget, CurrentAimPosition =
+                                FindBestTarget(camera, wallPart, root.Position,
+                                    CachedFloorBounds, CachedAccessibleStages or {})
+                            if CurrentTarget then
+                                SetAutoAimStatus("Best target: " .. CurrentTarget.Name, true)
+                            else
+                                SetAutoAimStatus("No valid targets found", false)
+                            end
                         end
                     end
                 end
