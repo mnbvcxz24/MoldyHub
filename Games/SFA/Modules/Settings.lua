@@ -355,13 +355,42 @@ return function(Context)
     
     -- Full-width settings cards are measured independently and stacked vertically.
     local SettingsCards = {ThemeCard, ScaleCard, AntiAFKCard, AutoExecuteCard}
-    local SettingsY = 10
+    local RelayoutQueued = false
+    local function RelayoutSettingsCards()
+        if RelayoutQueued then return end
+        RelayoutQueued = true
+        task.defer(function()
+            RelayoutQueued = false
+            local SettingsY = 10
+            for _, card in ipairs(SettingsCards) do
+                if card and card.Parent then
+                    card.Parent = Page
+                    card.Position = UDim2.fromOffset(10, SettingsY)
+                    card.Size = UDim2.new(1, -20, 0, card.Size.Y.Offset)
+                    FitCardToContent(card, 10)
+                    SettingsY = SettingsY + card.Size.Y.Offset + 10
+                end
+            end
+        end)
+    end
     for _, card in ipairs(SettingsCards) do
         card.Parent = Page
-        card.Position = UDim2.fromOffset(10, SettingsY)
-        card.Size = UDim2.new(1, -20, 0, card.Size.Y.Offset)
-        FitCardToContent(card, 10)
-        SettingsY = SettingsY + card.Size.Y.Offset + 10
+        for _, child in ipairs(card:GetChildren()) do
+            if child:IsA("GuiObject") then
+                child:GetPropertyChangedSignal("Position"):Connect(RelayoutSettingsCards)
+                child:GetPropertyChangedSignal("Size"):Connect(RelayoutSettingsCards)
+                child:GetPropertyChangedSignal("Visible"):Connect(RelayoutSettingsCards)
+            end
+        end
+        card.ChildAdded:Connect(function(child)
+            if child:IsA("GuiObject") then
+                child:GetPropertyChangedSignal("Position"):Connect(RelayoutSettingsCards)
+                child:GetPropertyChangedSignal("Size"):Connect(RelayoutSettingsCards)
+                child:GetPropertyChangedSignal("Visible"):Connect(RelayoutSettingsCards)
+                RelayoutSettingsCards()
+            end
+        end)
     end
+    RelayoutSettingsCards()
 
 end
