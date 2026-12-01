@@ -533,46 +533,74 @@ return function(Context)
         return part and part.Position or nil
     end
 
-    local function WalkToZoneGlow(token)
+    local function walk(destination, token)
         while AutoAimEnabled and AutoAimCycleToken == token and not Runtime.Stopped do
             local character = LocalPlayer and LocalPlayer.Character
             local humanoid = character and character:FindFirstChildOfClass("Humanoid")
             local root = character and character:FindFirstChild("HumanoidRootPart")
-            local destination = GetZoneGlowPosition()
 
-            if humanoid and root and destination then
-                local reached = false
-                local connection = humanoid.MoveToFinished:Connect(function(success)
-                    reached = success
-                end)
+            if not humanoid or not root or humanoid.Health <= 0 then
+                task.wait(0.25)
+                character = LocalPlayer and LocalPlayer.Character
+                humanoid = character and character:FindFirstChildOfClass("Humanoid")
+                root = character and character:FindFirstChild("HumanoidRootPart")
+            end
 
-                humanoid:MoveTo(destination)
+            if humanoid and root and root.Parent and humanoid.Health > 0 then
                 local startedAt = os.clock()
+                local distance = (Vector3.new(root.Position.X, 0, root.Position.Z)
+                    - Vector3.new(destination.X, 0, destination.Z)).Magnitude
+                local timeout = math.max(20, distance / math.max(humanoid.WalkSpeed, 1) * 3 + 10)
+
                 while AutoAimEnabled and AutoAimCycleToken == token
-                    and not Runtime.Stopped and not reached
-                    and os.clock() - startedAt < 45 do
-                    if not humanoid.Parent or not root.Parent then break end
-                    if (root.Position - destination).Magnitude <= 6 then
-                        reached = true
-                        break
+                    and not Runtime.Stopped and humanoid.Parent and root.Parent
+                    and humanoid.Health > 0 and os.clock() - startedAt < timeout do
+                    local offset = Vector3.new(destination.X - root.Position.X, 0, destination.Z - root.Position.Z)
+                    if offset.Magnitude <= 5 then
+                        humanoid:Move(Vector3.zero, false)
+                        return true
                     end
-                    task.wait(0.1)
+
+                    -- Drive the Humanoid continuously instead of relying on a single MoveTo request.
+                    humanoid:Move(offset.Unit, false)
+                    RunService.Heartbeat:Wait()
                 end
 
-                if connection.Connected then connection:Disconnect() end
+                if humanoid.Parent then
+                    humanoid:Move(Vector3.zero, false)
+                end
+
                 if not AutoAimEnabled or AutoAimCycleToken ~= token or Runtime.Stopped then
                     return false
                 end
 
-                if reached or (root.Parent and (root.Position - destination).Magnitude <= 6) then
-                    return true
+                if root.Parent then
+                    local remaining = Vector3.new(destination.X - root.Position.X, 0, destination.Z - root.Position.Z).Magnitude
+                    if remaining <= 5 then
+                        return true
+                    end
                 end
                 warn("[SFA AutoAim] Could not reach ZoneGlow; retrying.")
             else
-                warn("[SFA AutoAim] Waiting for Spawn[16].ZoneGlow or character.")
+                warn("[SFA AutoAim] Waiting for a living character.")
             end
 
-            task.wait(1)
+            task.wait(0.5)
+        end
+        return false
+    end
+
+    local function WalkToZoneGlow(token)
+        while AutoAimEnabled and AutoAimCycleToken == token and not Runtime.Stopped do
+            local destination = GetZoneGlowPosition()
+            if destination then
+                if walk(destination, token) then
+                    return true
+                end
+            else
+                warn("[SFA AutoAim] Waiting for Spawn[16].ZoneGlow.")
+            end
+            task.wait(0.5)
         end
         return false
     end
