@@ -80,11 +80,8 @@ return function(Context)
         if currentMoney and neededAmount then
             SetUpgradeStatus(failedUpgrade .. " paused: need $" .. tostring(neededText:match("%$([%d%.]+%s*[KMBT]?)"))
                 .. " more | Money: " .. currentMoneyText)
-            print("[SFA Upgrade] " .. failedUpgrade .. " paused. Current money:",
-                currentMoneyText, "| reported amount needed:", neededAmount)
         else
             SetUpgradeStatus(failedUpgrade .. " paused: insufficient money")
-            print("[SFA Upgrade] " .. failedUpgrade .. " paused. Current money could not be read.")
         end
     end
 
@@ -92,7 +89,7 @@ return function(Context)
     local EggResultRemote = RemotesFolder and RemotesFolder:FindFirstChild("EggResult")
     local EggResultConnection
     if EggResultRemote and EggResultRemote:IsA("RemoteEvent") then
-        EggResultConnection = EggResultRemote.OnClientEvent:Connect(OnEggResult)
+        EggResultConnection = TrackPersistentConnection(EggResultRemote.OnClientEvent:Connect(OnEggResult))
     else
         warn("[SFA Upgrade] EggResult RemoteEvent not found.")
     end
@@ -135,7 +132,6 @@ return function(Context)
                         end)
                         if fired then
                             SetUpgradeStatus("Upgrading " .. upgradeType .. "...")
-                            print("[SFA Upgrade] " .. upgradeType .. " upgrade request sent.")
                         else
                             warn("[SFA Upgrade] " .. upgradeType .. " request failed:", fireError)
                             SetUpgradeStatus(upgradeType .. " request failed")
@@ -311,7 +307,6 @@ return function(Context)
             return string.lower(a) < string.lower(b)
         end)
 
-        print("[SFA AutoAim] Creature Index entries:", entryCount, "| unique tiers:", #tierOptions - 1)
         return byName, tierOptions, indexEntries
     end
 
@@ -492,12 +487,10 @@ return function(Context)
                     for _, bounds in ipairs(stageFloors) do
                         table.insert(floorBounds, bounds)
                     end
-                    print("[SFA AutoAim] Accessible Index stage:", stageName)
                 end
             end
         end
 
-        print("[SFA AutoAim] Accessible stages:", stageCount, "| eligible floors:", #floorBounds)
         return floorBounds, accessibleStages
     end
 
@@ -687,8 +680,6 @@ return function(Context)
                         elseif isAboveFloor and not isValidSide then
                             if not ReachWallRejectLogged[animal] then
                                 ReachWallRejectLogged[animal] = true
-                                print("[SFA AutoAim] Rejected opposite-side animal:", animal.Name,
-                                    "| axis:", wallAxis, "| character side:", characterSide, "| animal side:", animalSide)
                             end
                         end
                     end
@@ -1049,7 +1040,6 @@ return function(Context)
                                 return
                             end
 
-                            print("[SFA AutoAim] HerdShoot fired for HerdId:", herdId)
 
                             local shotFx = remotes and remotes:FindFirstChild("ShotFx")
                             local eggAction = remotes and remotes:FindFirstChild("EggAction")
@@ -1071,7 +1061,6 @@ return function(Context)
                                     shotFx:FireServer(hitPosition)
                                 end)
                                 if shotOk then
-                                    print("[SFA AutoAim] ShotFx fired at target position.")
                                 else
                                     warn("[SFA AutoAim] ShotFx failed:", shotError)
                                 end
@@ -1089,13 +1078,11 @@ return function(Context)
                                     local nextCaughtId = GetNextCaughtId()
                                     if nextCaughtId then
                                         eggAction:FireServer("HoldPet", nextCaughtId)
-                                        print("[SFA AutoAim] HoldPet sent with Caught ID:", nextCaughtId)
                                     else
                                         warn("[SFA AutoAim] No numeric Caught attribute found under LocalPlayer.")
                                     end
                                 end)
                                 if holdOk then
-                                    print("[SFA AutoAim] HoldPet sent.")
                                 else
                                     warn("[SFA AutoAim] HoldPet failed:", holdError)
                                 end
@@ -1207,7 +1194,6 @@ return function(Context)
                         end
                     end
                 end
-                print("[SFA AutoAim] Fresh HerdView rescan starting. Models:", herdModelCount)
 
                 CurrentTarget, CurrentAimPosition = nil, nil
                 LastScanAt = 0
@@ -1692,4 +1678,22 @@ return function(Context)
 
     Runtime.StopAutoAim = StopAutoAim
     Context.StopAutoAim = StopAutoAim
+
+    -- The Core module invokes this before replacing the previous runtime.
+    -- Invalidate every worker token and disconnect module-owned listeners.
+    Runtime.Shutdown = function()
+        AutoTrainingEnabled = false
+        AutoTrainingToken += 1
+
+        AutoUpgradeTraining = false
+        AutoUpgradeFarm = false
+        CurrentUpgradeType = nil
+
+        StopAutoAim()
+
+        if EggResultConnection and EggResultConnection.Connected then
+            EggResultConnection:Disconnect()
+        end
+        EggResultConnection = nil
+    end
 end
