@@ -117,7 +117,7 @@ return function(Context)
     local CircleDragging = false
     local CircleDragInput
     local CircleDragStart
-    local CircleStartAbsolutePosition
+    local CircleStartPosition
     local CircleMoved = false
     local CircleDragThreshold = 6
     
@@ -127,7 +127,7 @@ return function(Context)
             CircleDragging = true
             CircleDragInput = input
             CircleDragStart = input.Position
-            CircleStartAbsolutePosition = FloatingToggle.AbsolutePosition
+            CircleStartPosition = FloatingToggle.Position
             CircleMoved = false
         end
     end)
@@ -141,11 +141,10 @@ return function(Context)
                     CircleMoved = true
                 end
                 if CircleMoved then
-                    -- Convert screen movement into the floating toggle's unscaled UI space.
-                    local dragScale = math.max(FloatingToggleUIScale and FloatingToggleUIScale.Scale or 1, 0.01)
-                    local delta = screenDelta / dragScale
-                    local targetX = CircleStartAbsolutePosition.X + delta.X
-                    local targetY = CircleStartAbsolutePosition.Y + delta.Y
+                    -- Match SAPARI: pointer delta is already in the ScreenGui's
+                    -- position space; do not divide it by the toggle's UIScale.
+                    local targetX = CircleStartPosition.X.Offset + screenDelta.X
+                    local targetY = CircleStartPosition.Y.Offset + screenDelta.Y
                     local clampedX, clampedY = ClampFloatingTogglePosition(targetX, targetY)
                     FloatingToggle.Position = UDim2.fromOffset(clampedX, clampedY)
                 end
