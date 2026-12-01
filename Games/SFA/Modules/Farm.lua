@@ -793,6 +793,8 @@ return function(Context)
                             AutoAimPhase = "ReturningToZone"
                             print("[SFA AutoAim] HerdShoot fired for HerdId:", herdId)
 
+                            task.wait(2)
+
                             if eggAction and eggAction:IsA("RemoteEvent") then
                                 local holdOk, holdError = pcall(function()
                                     eggAction:FireServer("HoldPet", 0)
