@@ -20,16 +20,12 @@ return function(Context)
 
     local AUTO_AIM_BIND_NAME = "MoldyHub_SFA_AutoAim"
     local AUTO_AIM_SCAN_INTERVAL = 0.15
-    local FLOOR_HORIZONTAL_PADDING = 8
-    local MAX_HEIGHT_ABOVE_FLOOR = 100
-
     local AutoAimEnabled = false
     local AutoAimRenderBound = false
     local LastScanAt = 0
     local CurrentTarget = nil
     local CurrentAimPosition = nil
-    local CachedStageName = nil
-    local CachedFloorBounds = nil
+    local LastReachWallPart = nil
 
     local function SetAutoAimStatus(message, active)
         if AutoAimStatus and AutoAimStatus.Parent then
@@ -38,176 +34,55 @@ return function(Context)
         end
     end
 
-    local function StripRichText(value)
-        value = tostring(value or "")
-        value = value:gsub("<[^>]->", "")
-        value = value:gsub("&nbsp;", " ")
-        value = value:gsub("&amp;", "&")
-        value = value:gsub("&lt;", "<")
-        value = value:gsub("&gt;", ">")
-        return value:match("^%s*(.-)%s*$") or ""
-    end
-
-    local function ReadTargetStageName()
-        local playerGui = LocalPlayer and LocalPlayer:FindFirstChildOfClass("PlayerGui")
-        local scopePower = playerGui and playerGui:FindFirstChild("ScopePower")
-        local panel = scopePower and scopePower:FindFirstChild("Panel")
-        local reaches = panel and panel:FindFirstChild("Reaches")
-        if not reaches then return nil end
-
-        local objectText
-        pcall(function()
-            objectText = reaches.ObjectText
-        end)
-        if type(objectText) ~= "string" or objectText == "" then
-            pcall(function()
-                objectText = reaches.Text
-            end)
-        end
-        if type(objectText) ~= "string" then
-            print("[SFA AutoAim] Reaches text unavailable. Instance:", reaches:GetFullName())
+    local function GetReachWallParts()
+        local reachWall = workspace:FindFirstChild("ReachWall")
+        if not reachWall then
+            print("[SFA AutoAim] workspace.ReachWall NOT FOUND")
             return nil
         end
-
-        local cleanText = StripRichText(objectText)
-        local stageName = cleanText:match("[Rr]eaches:%s*(.-)%s*$")
-        stageName = stageName and StripRichText(stageName) or nil
-        print("[SFA AutoAim] Reaches raw:", objectText, "| cleaned:", cleanText, "| extracted:", stageName or "nil")
-        if not stageName or stageName == "" then return nil end
-        return string.lower(stageName)
+        local parts = {}
+        if reachWall:IsA("BasePart") then
+            table.insert(parts, reachWall)
+        else
+            for _, descendant in ipairs(reachWall:GetDescendants()) do
+                if descendant:IsA("BasePart") then table.insert(parts, descendant) end
+            end
+        end
+        print("[SFA AutoAim] ReachWall:", reachWall:GetFullName(), "| BaseParts:", #parts)
+        return #parts > 0 and parts or nil
     end
 
-    local function GetInstanceBounds(instance)
-        if not instance then return nil end
-
-        if instance:IsA("BasePart") then
-            local half = instance.Size * 0.5
-            local position = instance.Position
-            return {
-                MinX = position.X - half.X,
-                MaxX = position.X + half.X,
-                MinY = position.Y - half.Y,
-                MaxY = position.Y + half.Y,
-                MinZ = position.Z - half.Z,
-                MaxZ = position.Z + half.Z
-            }
+    local function GetWallSide(part, worldPosition)
+        local localPosition = part.CFrame:PointToObjectSpace(worldPosition)
+        local size = part.Size
+        if size.X <= size.Y and size.X <= size.Z then
+            return localPosition.X, "X"
+        elseif size.Y <= size.X and size.Y <= size.Z then
+            return localPosition.Y, "Y"
         end
-
-        if instance:IsA("Model") then
-            local ok, boxCFrame, boxSize = pcall(function()
-                return instance:GetBoundingBox()
-            end)
-            if ok and boxCFrame and boxSize then
-                local half = boxSize * 0.5
-                local position = boxCFrame.Position
-                return {
-                    MinX = position.X - half.X,
-                    MaxX = position.X + half.X,
-                    MinY = position.Y - half.Y,
-                    MaxY = position.Y + half.Y,
-                    MinZ = position.Z - half.Z,
-                    MaxZ = position.Z + half.Z
-                }
-            end
-        end
-
-        -- Some stages store each Floor_N as a Folder rather than a Part/Model.
-        local minX, minY, minZ = math.huge, math.huge, math.huge
-        local maxX, maxY, maxZ = -math.huge, -math.huge, -math.huge
-        for _, part in ipairs(instance:GetDescendants()) do
-            if part:IsA("BasePart") then
-                local half = part.Size * 0.5
-                local position = part.Position
-                minX = math.min(minX, position.X - half.X)
-                maxX = math.max(maxX, position.X + half.X)
-                minY = math.min(minY, position.Y - half.Y)
-                maxY = math.max(maxY, position.Y + half.Y)
-                minZ = math.min(minZ, position.Z - half.Z)
-                maxZ = math.max(maxZ, position.Z + half.Z)
-            end
-        end
-
-        if minX == math.huge then return nil end
-        return {
-            MinX = minX, MaxX = maxX,
-            MinY = minY, MaxY = maxY,
-            MinZ = minZ, MaxZ = maxZ
-        }
+        return localPosition.Z, "Z"
     end
 
-    local function GetStageFloorBounds(targetStageName)
-        local stages = workspace:FindFirstChild("Stages")
-        if not stages then
-            print("[SFA AutoAim] workspace.Stages NOT FOUND")
-            return nil
-        end
-        if not targetStageName then
-            print("[SFA AutoAim] No target stage name supplied")
-            return nil
-        end
-
-        local matchingStage
-        print("[SFA AutoAim] Comparing target stage:", targetStageName)
-        for _, stage in ipairs(stages:GetChildren()) do
-            local stageName = stage:GetAttribute("StageName")
-            print("[SFA AutoAim] Stage candidate:", stage:GetFullName(), "| StageName attribute:", stageName)
-            if type(stageName) == "string"
-                and string.lower(StripRichText(stageName)) == targetStageName then
-                matchingStage = stage
-                break
+    local function GetNearestReachWallPart(parts, characterPosition)
+        local nearestPart, nearestDistance
+        for _, part in ipairs(parts) do
+            if part.Parent then
+                local distance = (part.Position - characterPosition).Magnitude
+                if not nearestDistance or distance < nearestDistance then
+                    nearestPart, nearestDistance = part, distance
+                end
             end
         end
-        if not matchingStage then
-            print("[SFA AutoAim] No stage matched StageName:", targetStageName)
-            return nil
-        end
-
-        print("[SFA AutoAim] Matched stage:", matchingStage:GetFullName())
-        local floors = {}
-        for _, child in ipairs(matchingStage:GetChildren()) do
-            local floorNumber = child.Name:match("^Floor_(%d+)$")
-            if floorNumber then
-                table.insert(floors, {
-                    Number = tonumber(floorNumber),
-                    Instance = child
-                })
-            end
-        end
-        table.sort(floors, function(a, b)
-            return a.Number < b.Number
-        end)
-        print("[SFA AutoAim] Direct Floor_N children found:", #floors)
-
-        local bounds = {}
-        for _, floor in ipairs(floors) do
-            local floorBounds = GetInstanceBounds(floor.Instance)
-            if floorBounds then
-                table.insert(bounds, floorBounds)
-            end
-        end
-        print("[SFA AutoAim] Floors with usable bounds:", #bounds)
-        if #bounds == 0 then
-            print("[SFA AutoAim] No usable floor bounds. Check Floor_N parts/models and their descendants.")
-        end
-        return #bounds > 0 and bounds or nil
+        return nearestPart
     end
 
-    local function IsAnimalAboveAnyFloor(position, floorBounds)
-        for _, bounds in ipairs(floorBounds) do
-            local padding = FLOOR_HORIZONTAL_PADDING
-            local withinX = position.X >= bounds.MinX - padding
-                and position.X <= bounds.MaxX + padding
-            local withinZ = position.Z >= bounds.MinZ - padding
-                and position.Z <= bounds.MaxZ + padding
-            local aboveFloor = position.Y >= bounds.MaxY - 2
-                and position.Y <= bounds.MaxY + MAX_HEIGHT_ABOVE_FLOOR
-            if withinX and withinZ and aboveFloor then
-                return true
-            end
-        end
-        return false
+    local function IsValidReachWallSide(wallPart, characterPosition, animalPosition)
+        local characterSide, axis = GetWallSide(wallPart, characterPosition)
+        local animalSide = GetWallSide(wallPart, animalPosition)
+        local sameSide = (characterSide >= 0 and animalSide >= 0)
+            or (characterSide < 0 and animalSide < 0)
+        return sameSide, characterSide, animalSide, axis
     end
-
     local function GetAnimalModels(herdView)
         local animals = {}
         for _, descendant in ipairs(herdView:GetDescendants()) do
@@ -231,7 +106,7 @@ return function(Context)
         return animals
     end
 
-    local function FindBestTarget(camera, floorBounds)
+    local function FindBestTarget(camera, wallPart, characterPosition)
         local herdView = workspace:FindFirstChild("HerdView")
         if not herdView then return nil, nil end
 
@@ -248,7 +123,8 @@ return function(Context)
                 end)
                 if ok and pivot then
                     local animalPosition = pivot.Position
-                    if IsAnimalAboveAnyFloor(animalPosition, floorBounds) then
+                    local isValidSide, characterSide, animalSide, wallAxis = IsValidReachWallSide(wallPart, characterPosition, animalPosition)
+                    if isValidSide then
                         local aimPosition = animalPosition
                         local boxOk, boxCFrame = pcall(function()
                             local box = animal:GetBoundingBox()
@@ -272,6 +148,10 @@ return function(Context)
                                 bestWorldDistance = worldDistance
                             end
                         end
+                    end
+                    else
+                        print("[SFA AutoAim] Rejected animal beyond ReachWall:", animal.Name,
+                            "| axis:", wallAxis, "| character side:", characterSide, "| animal side:", animalSide)
                     end
                 end
             end
@@ -305,8 +185,7 @@ return function(Context)
         LastScanAt = 0
         CurrentTarget = nil
         CurrentAimPosition = nil
-        CachedStageName = nil
-        CachedFloorBounds = nil
+        LastReachWallPart = nil
 
         RunService:BindToRenderStep(
             AUTO_AIM_BIND_NAME,
@@ -326,25 +205,34 @@ return function(Context)
                 local now = os.clock()
                 if now - LastScanAt >= AUTO_AIM_SCAN_INTERVAL then
                     LastScanAt = now
-                    local stageName = ReadTargetStageName()
-                    if stageName ~= CachedStageName then
-                        CachedStageName = stageName
-                        print("[SFA AutoAim] Target stage changed to:", stageName or "nil")
-                        CachedFloorBounds = stageName and GetStageFloorBounds(stageName) or nil
-                    end
-
-                    if not stageName then
+                    local character = LocalPlayer and LocalPlayer.Character
+                    local root = character and character:FindFirstChild("HumanoidRootPart")
+                    if not root then
                         CurrentTarget, CurrentAimPosition = nil, nil
-                        SetAutoAimStatus("Waiting for target stage", false)
-                    elseif not CachedFloorBounds then
-                        CurrentTarget, CurrentAimPosition = nil, nil
-                        SetAutoAimStatus("Stage/floors not found: " .. string.upper(stageName), false)
+                        SetAutoAimStatus("Waiting for character", false)
                     else
-                        CurrentTarget, CurrentAimPosition = FindBestTarget(camera, CachedFloorBounds)
-                        if CurrentTarget then
-                            SetAutoAimStatus("Target: " .. CurrentTarget.Name, true)
+                        local wallParts = GetReachWallParts()
+                        if not wallParts then
+                            CurrentTarget, CurrentAimPosition = nil, nil
+                            SetAutoAimStatus("ReachWall not found", false)
                         else
-                            SetAutoAimStatus("Searching " .. string.upper(stageName), false)
+                            local wallPart = GetNearestReachWallPart(wallParts, root.Position)
+                            if not wallPart then
+                                CurrentTarget, CurrentAimPosition = nil, nil
+                                SetAutoAimStatus("ReachWall has no usable parts", false)
+                            else
+                                if wallPart ~= LastReachWallPart then
+                                    LastReachWallPart = wallPart
+                                    local characterSide, axis = GetWallSide(wallPart, root.Position)
+                                    print("[SFA AutoAim] Using ReachWall part:", wallPart:GetFullName(), "| normal axis:", axis, "| character side:", characterSide)
+                                end
+                                CurrentTarget, CurrentAimPosition = FindBestTarget(camera, wallPart, root.Position)
+                                if CurrentTarget then
+                                    SetAutoAimStatus("Target: " .. CurrentTarget.Name, true)
+                                else
+                                    SetAutoAimStatus("Searching valid animals", false)
+                                end
+                            end
                         end
                     end
                 end
