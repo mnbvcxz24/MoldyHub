@@ -8,7 +8,7 @@ return function(Context)
     local ThemeOptions = {
         "Midnight Blue + Cyan",
         "Black + Purple",
-        "Dark Gray + Green",
+        "Monochrome",
         "Black + Electric Blue",
         "OLED Black + Amber",
         "Obsidian + Crimson",
@@ -160,8 +160,9 @@ return function(Context)
         end
     end
 
-    if type(SavedConfig.Theme) == "string" and ThemePresets[SavedConfig.Theme] then
-        ApplyTheme(SavedConfig.Theme)
+    if type(SavedConfig.Theme) == "string" then
+        local savedTheme = SavedConfig.Theme == "Dark Gray + Green" and "Monochrome" or SavedConfig.Theme
+        if ThemePresets[savedTheme] then ApplyTheme(savedTheme) end
     end
 
     local initialScale = type(SavedConfig.UIScale) == "number" and SavedConfig.UIScale or 1
