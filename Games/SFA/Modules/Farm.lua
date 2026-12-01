@@ -515,31 +515,28 @@ return function(Context)
     local AutoAimPhase = "Idle"
 
     local function GetZoneGlowPosition()
-        -- The child index under Spawn can change, so search its descendants
-        -- for ZoneGlow instead of assuming a fixed index or parent name.
+        -- ZoneGlow is a SurfaceGui attached to a Part under Spawn.
+        -- Search dynamically: the Part's child index is not fixed.
         local spawnFolder = workspace:FindFirstChild("Spawn")
         if not spawnFolder then
             return nil
         end
 
         for _, descendant in ipairs(spawnFolder:GetDescendants()) do
-            if descendant.Name == "ZoneGlow" then
-                if descendant:IsA("BasePart") then
-                    return descendant.Position
-                elseif descendant:IsA("Model") then
-                    local ok, pivot = pcall(function()
-                        return descendant:GetPivot()
-                    end)
-                    if ok and pivot then
-                        return pivot.Position
+            local objectName = string.lower(descendant.Name)
+            if descendant:IsA("SurfaceGui")
+                and (objectName == "zoneglow" or objectName == "zoneclow") then
+                local adornee = descendant.Adornee
+                if adornee and adornee:IsA("BasePart") then
+                    return adornee.Position
+                end
+
+                local parent = descendant.Parent
+                while parent and parent ~= spawnFolder do
+                    if parent:IsA("BasePart") then
+                        return parent.Position
                     end
-                elseif descendant:IsA("Attachment") then
-                    return descendant.WorldPosition
-                else
-                    local part = descendant:FindFirstChildWhichIsA("BasePart", true)
-                    if part then
-                        return part.Position
-                    end
+                    parent = parent.Parent
                 end
             end
         end
@@ -641,7 +638,7 @@ return function(Context)
                     return true
                 end
             else
-                warn("[SFA AutoAim] Waiting for a ZoneGlow descendant under Workspace.Spawn.")
+                warn("[SFA AutoAim] Waiting for ZoneGlow SurfaceGui under Workspace.Spawn.")
             end
             task.wait(0.5)
         end
