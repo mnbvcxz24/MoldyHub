@@ -650,6 +650,7 @@ return function(Context)
                     local replicatedStorage = game:GetService("ReplicatedStorage")
                     local remotes = replicatedStorage:FindFirstChild("Remotes")
                     local herdShoot = remotes and remotes:FindFirstChild("HerdShoot")
+                    local shotFx = remotes and remotes:FindFirstChild("ShotFx")
                     local eggAction = remotes and remotes:FindFirstChild("EggAction")
 
                     if herdId and herdShoot and herdShoot:IsA("RemoteEvent") then
@@ -661,6 +662,23 @@ return function(Context)
                             HerdShootFired = true
                             AutoAimPhase = "ReturningToZone"
                             print("[SFA AutoAim] HerdShoot fired for HerdId:", herdId)
+
+                            if shotFx and shotFx:IsA("RemoteEvent") then
+                                local shotOk, shotError = pcall(function()
+                                    shotFx:FireServer(Vector3.new(
+                                        -0.94048422574996948,
+                                        -6.4814853668212891,
+                                        518.33233642578125
+                                    ))
+                                end)
+                                if shotOk then
+                                    print("[SFA AutoAim] ShotFx fired.")
+                                else
+                                    warn("[SFA AutoAim] ShotFx failed:", shotError)
+                                end
+                            else
+                                warn("[SFA AutoAim] ShotFx RemoteEvent not found.")
+                            end
 
                             task.wait(2)
 
