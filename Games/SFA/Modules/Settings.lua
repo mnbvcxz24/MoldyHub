@@ -185,14 +185,14 @@ return function(Context)
     end
     
 
-    local AntiAFKCard = CreateCard(Page, "️  Anti AFK", "")
+    local AntiAFKCard = CreateCard(Page, "️  Anti AFK", "Prevent the game from marking you as idle.")
     local SavedAntiAFK = true
     if type(SavedConfig.Toggles) == "table" and type(SavedConfig.Toggles.AntiAFK_Main) == "boolean" then
         SavedAntiAFK = SavedConfig.Toggles.AntiAFK_Main
     end
     local AntiAFKStatus = Create("TextLabel", {
         Parent = AntiAFKCard,
-        Position = UDim2.fromOffset(11, 39),
+        Position = UDim2.fromOffset(11, 58),
         Size = UDim2.new(1, -22, 0, 18),
         BackgroundTransparency = 1,
         Text = "Status: Disabled",
@@ -288,7 +288,7 @@ return function(Context)
         local ok, value = pcall(readfile, KeepMoldyHubPath)
         KeepMoldyHubEnabled = ok and tostring(value):lower():match("^%s*true%s*$") ~= nil
     end
-    local KeepMoldyHubToggle = CreateToggle(AutoExecuteCard, "Keep enabled after reconnect", KeepMoldyHubEnabled, function(enabled)
+    local KeepMoldyHubToggle = CreateToggle(AutoExecuteCard, "", KeepMoldyHubEnabled, function(enabled)
         KeepMoldyHubEnabled = enabled
         local ok, err = pcall(function()
             EnsureAutoExecuteFolder()
@@ -301,8 +301,13 @@ return function(Context)
         end
     end)
     if KeepMoldyHubToggle then
-        KeepMoldyHubToggle.Position = UDim2.fromOffset(11, 68)
-        KeepMoldyHubToggle.Size = UDim2.new(1, -22, 0, 22)
+        -- Match the other setting cards: switch beside the title, description below.
+        KeepMoldyHubToggle.Position = UDim2.new(1, -58, 0, 7)
+        KeepMoldyHubToggle.Size = UDim2.fromOffset(48, 24)
+        local AutoExecuteTitle = AutoExecuteCard:FindFirstChildWhichIsA("TextLabel")
+        if AutoExecuteTitle then
+            AutoExecuteTitle.Size = UDim2.new(1, -78, 0, 22)
+        end
     end
 
     -- Queue MoldyHub to run again when the client reconnects through a teleport.
@@ -337,7 +342,7 @@ return function(Context)
     
     -- Status bar visibility is saved with the active SFA config.
     local StatusBarCard = CreateCard(Page, "Status Bar", "Show or hide the compact top status bar.")
-    local StatusBarToggle = CreateToggle(StatusBarCard, "Status bar", true, function(enabled)
+    local StatusBarToggle = CreateToggle(StatusBarCard, "", true, function(enabled)
         if StatusBarGui and StatusBarGui.Parent then
             StatusBarGui.Enabled = enabled
         end
