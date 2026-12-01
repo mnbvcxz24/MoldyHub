@@ -77,9 +77,33 @@ return function(Context)
             end
         end
 
+        local tierRank = {
+            common = 1,
+            uncommon = 2,
+            rare = 3,
+            epic = 4,
+            legendary = 5,
+            mythic = 6,
+            secret = 7
+        }
+
         table.sort(tierOptions, function(a, b)
             if a == "All" then return true end
             if b == "All" then return false end
+
+            local rankA = tierRank[NormalizeKey(a)]
+            local rankB = tierRank[NormalizeKey(b)]
+
+            -- Known tiers follow the common-to-highest progression.
+            -- Unrecognized tiers are placed after known tiers.
+            if rankA and rankB then
+                return rankA < rankB
+            elseif rankA then
+                return true
+            elseif rankB then
+                return false
+            end
+
             return string.lower(a) < string.lower(b)
         end)
 
