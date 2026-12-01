@@ -834,14 +834,22 @@ return function(Context)
 
                             if shotFx and shotFx:IsA("RemoteEvent") then
                                 local shotOk, shotError = pcall(function()
-                                    shotFx:FireServer(Vector3.new(
-                                        -0.94048422574996948,
-                                        -6.4814853668212891,
-                                        518.33233642578125
-                                    ))
+                                    -- Use the live target's hit position instead of a fixed world coordinate.
+                                    local hitPosition
+                                    if targetForShot and targetForShot.Parent then
+                                        local boxCFrame = targetForShot:GetBoundingBox()
+                                        hitPosition = boxCFrame.Position
+                                    end
+                                    if not hitPosition and targetForShot and targetForShot.Parent then
+                                        hitPosition = targetForShot:GetPivot().Position
+                                    end
+                                    if not hitPosition then
+                                        error("Target hit position is unavailable.")
+                                    end
+                                    shotFx:FireServer(hitPosition)
                                 end)
                                 if shotOk then
-                                    print("[SFA AutoAim] ShotFx fired.")
+                                    print("[SFA AutoAim] ShotFx fired at target position.")
                                 else
                                     warn("[SFA AutoAim] ShotFx failed:", shotError)
                                 end
