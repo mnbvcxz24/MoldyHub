@@ -815,7 +815,7 @@ return function(Context)
 
                             if eggAction and eggAction:IsA("RemoteEvent") then
                                 local holdOk, holdError = pcall(function()
-                                    eggAction:FireServer("HoldPet", 0)
+                                    eggAction:FireServer("HoldPet", 33)
                                 end)
                                 if holdOk then
                                     print("[SFA AutoAim] HoldPet sent.")
