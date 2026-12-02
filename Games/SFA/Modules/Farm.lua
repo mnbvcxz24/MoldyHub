@@ -252,10 +252,8 @@ return function(Context)
     end
 
     local SelectedTiers = {All = true}
-    local TierRank = {
-        common = 1, uncommon = 2, rare = 3, epic = 4,
-        legendary = 5, mythic = 6, secret = 7, ancient = 8
-    }
+    -- Filled from the loaded rarity options so newly listed rarities are rankable.
+    local TierRank = {}
 
     local function NormalizeKey(value)
         return string.lower(tostring(value or "")):gsub("%s+", "")
@@ -314,23 +312,19 @@ return function(Context)
             end
         end
 
-        local tierRank = {
-            common = 1,
-            uncommon = 2,
-            rare = 3,
-            epic = 4,
-            legendary = 5,
-            mythic = 6,
-            secret = 7,
-            ancient = 8
-        }
+        -- This table is only used to keep the familiar rarity order stable.
+        -- Any new rarity found in the Index is sorted after known rarities.
 
         table.sort(tierOptions, function(a, b)
             if a == "All" then return true end
             if b == "All" then return false end
 
-            local rankA = tierRank[NormalizeKey(a)]
-            local rankB = tierRank[NormalizeKey(b)]
+            local knownTierRank = {
+                common = 1, uncommon = 2, rare = 3, epic = 4,
+                legendary = 5, mythic = 6, secret = 7, ancient = 8
+            }
+            local rankA = knownTierRank[NormalizeKey(a)]
+            local rankB = knownTierRank[NormalizeKey(b)]
 
             -- Known tiers follow the common-to-highest progression.
             -- Unrecognized tiers are placed after known tiers.
@@ -344,6 +338,15 @@ return function(Context)
 
             return string.lower(a) < string.lower(b)
         end)
+
+        -- The sorted list is the source of truth for target priority.
+        -- New Index rarities are placed after known tiers and therefore rank higher.
+        table.clear(TierRank)
+        for rank, tier in ipairs(tierOptions) do
+            if tier ~= "All" then
+                TierRank[NormalizeKey(tier)] = rank
+            end
+        end
 
         return byName, tierOptions, indexEntries
     end
