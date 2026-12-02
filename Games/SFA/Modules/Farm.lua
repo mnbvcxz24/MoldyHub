@@ -922,6 +922,108 @@ return function(Context)
         return bestModel, bestPosition, bestTierRank, bestScreenDistance, bestModel and matchedEntries[bestModel] or nil
     end
 
+    -- Client-side rarity ESP for valid animals during the active hunting phase.
+    local ESP_REFRESH_INTERVAL = 0.3
+    local LastESPRefreshAt = 0
+    local RarityESP = {}
+
+    local RarityColors = {
+        common = Color3.fromRGB(190, 190, 190),
+        uncommon = Color3.fromRGB(95, 210, 120),
+        rare = Color3.fromRGB(80, 155, 255),
+        epic = Color3.fromRGB(185, 100, 255),
+        legendary = Color3.fromRGB(255, 190, 65),
+        mythic = Color3.fromRGB(255, 85, 100),
+        secret = Color3.fromRGB(255, 245, 120)
+    }
+
+    local function ClearRarityESP()
+        for animal, billboard in pairs(RarityESP) do
+            if billboard then billboard:Destroy() end
+            RarityESP[animal] = nil
+        end
+    end
+
+    local function GetESPAdornee(animal)
+        return animal.PrimaryPart
+            or animal:FindFirstChild("HumanoidRootPart", true)
+            or animal:FindFirstChildWhichIsA("BasePart", true)
+    end
+
+    local function UpdateRarityESP()
+        local now = os.clock()
+        if now - LastESPRefreshAt < ESP_REFRESH_INTERVAL then return end
+        LastESPRefreshAt = now
+
+        local herdView = workspace:FindFirstChild("HerdView")
+        local root = LocalPlayer and LocalPlayer.Character
+            and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+        local wallParts = root and GetReachWallParts()
+        local wallPart = root and wallParts and GetNearestReachWallPart(wallParts, root.Position)
+        if not herdView or not root or not wallPart or not CachedFloorBounds
+            or #CachedFloorBounds == 0 then
+            ClearRarityESP()
+            return
+        end
+
+        local indexedModels, matchedEntries = GetIndexedAnimalModels(
+            herdView, CachedAccessibleStages or {}
+        )
+        local validNow = {}
+        for _, animal in ipairs(indexedModels) do
+            local entry = matchedEntries[animal]
+            local pivotOk, pivot = pcall(function() return animal:GetPivot() end)
+            if animal.Parent and pivotOk and pivot
+                and IsAnimalAboveAnyFloor(pivot.Position, CachedFloorBounds) then
+                local validSide = IsValidReachWallSide(wallPart, root.Position, pivot.Position)
+                if validSide then
+                    local adornee = GetESPAdornee(animal)
+                    if adornee then
+                        validNow[animal] = true
+                        local billboard = RarityESP[animal]
+                        if not billboard or billboard.Parent ~= animal then
+                            if billboard then billboard:Destroy() end
+                            billboard = Instance.new("BillboardGui")
+                            billboard.Name = "MoldyHubRarityESP"
+                            billboard.Adornee = adornee
+                            billboard.AlwaysOnTop = true
+                            billboard.LightInfluence = 0
+                            billboard.Size = UDim2.fromOffset(110, 22)
+                            billboard.StudsOffset = Vector3.new(0, 3, 0)
+                            billboard.Parent = animal
+                            local label = Instance.new("TextLabel")
+                            label.Name = "Rarity"
+                            label.Size = UDim2.fromScale(1, 1)
+                            label.BackgroundTransparency = 1
+                            label.Font = Enum.Font.GothamBold
+                            label.TextSize = 12
+                            label.TextStrokeTransparency = 0.25
+                            label.Text = tostring(entry.tier or "Unknown")
+                            label.TextColor3 = RarityColors[NormalizeKey(entry.tier)] or Color3.new(1, 1, 1)
+                            label.Parent = billboard
+                            RarityESP[animal] = billboard
+                        else
+                            billboard.Adornee = adornee
+                            local label = billboard:FindFirstChild("Rarity")
+                            if label then
+                                label.Text = tostring(entry.tier or "Unknown")
+                                label.TextColor3 = RarityColors[NormalizeKey(entry.tier)] or Color3.new(1, 1, 1)
+                            end
+                        end
+                    end
+                end
+            end
+        end
+
+        for animal, billboard in pairs(RarityESP) do
+            if not validNow[animal] or not animal.Parent
+                or not animal:IsDescendantOf(herdView) then
+                billboard:Destroy()
+                RarityESP[animal] = nil
+            end
+        end
+    end
+
     local AutoAimCycleToken = 0
     local AutoAimPhase = "Idle"
     local AutoAimScanStartedAt = nil
@@ -1089,6 +1191,7 @@ return function(Context)
     end
 
     local function StopAutoAim()
+        ClearRarityESP()
         SetCaughtTracking(false)
         AutoAimEnabled = false
         AutoAimCycleToken += 1
@@ -1151,6 +1254,11 @@ return function(Context)
                 end
 
                 local now = os.clock()
+                if AutoAimPhase == "Scanning" or AutoAimPhase == "PostFire" then
+                    UpdateRarityESP()
+                else
+                    ClearRarityESP()
+                end
                 if AutoAimPhase == "Scanning" and now - LastScanAt >= AUTO_AIM_SCAN_INTERVAL then
                     LastScanAt = now
 
