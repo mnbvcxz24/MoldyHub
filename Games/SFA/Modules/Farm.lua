@@ -1868,18 +1868,21 @@ return function(Context)
                 AutoTrainingOwnsAutoAim = false
                 local respawned = TriggerCharacterRespawn(token)
 
-                -- Run Farm Plot actions ten seconds after the respawn completes,
-                -- independently of the training timer.
+                -- Run Farm Plot actions in a background task so the next training
+                -- cycle continues without waiting for the ten-second delay or sell delay.
                 if respawned and AutoTrainingEnabled and AutoTrainingToken == token and not Runtime.Stopped then
-                    SetTrainingStatus("Waiting 10 sec after respawn")
-                    local respawnWaitStarted = os.clock()
-                    while AutoTrainingEnabled and AutoTrainingToken == token
-                        and not Runtime.Stopped and os.clock() - respawnWaitStarted < 10 do
-                        task.wait(0.1)
-                    end
+                    task.spawn(function()
+                        local respawnWaitStarted = os.clock()
+                        while AutoTrainingEnabled and AutoTrainingToken == token
+                            and not Runtime.Stopped and os.clock() - respawnWaitStarted < 10 do
+                            task.wait(0.1)
+                        end
 
-                    if AutoTrainingEnabled and AutoTrainingToken == token
-                        and not Runtime.Stopped and AutoEquipBestEnabled then
+                        if not AutoTrainingEnabled or AutoTrainingToken ~= token
+                            or Runtime.Stopped or not AutoEquipBestEnabled then
+                            return
+                        end
+
                         local remotes = game:GetService("ReplicatedStorage"):FindFirstChild("Remotes")
                         local eggAction = remotes and remotes:FindFirstChild("EggAction")
                         local equipFired = false
@@ -1916,7 +1919,7 @@ return function(Context)
                                 end
                             end
                         end
-                    end
+                    end)
                 end
 
                 if AutoTrainingEnabled and AutoTrainingToken == token and not Runtime.Stopped then
