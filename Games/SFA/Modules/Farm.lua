@@ -245,6 +245,11 @@ return function(Context)
     local AutoAimDebugWarnAt = {}
     local LastAimedCameraCFrame = nil
     local FrozenShotCameraCFrame = nil
+    local ScopeCamera = nil
+    local ScopeCameraPosition = nil
+    local ScopeCameraPreviousType = nil
+    local ScopeCameraPreviousSubject = nil
+    local ScopeCameraLocked = false
 
     local function AutoAimDebugWarn(reason, ...)
         local now = os.clock()
@@ -1257,11 +1262,52 @@ return function(Context)
         return highestCaughtId and (highestCaughtId + 1) or nil
     end
 
+    local function LockScopeCamera(camera)
+        if ScopeCameraLocked and ScopeCamera == camera then
+            return
+        end
+
+        -- Capture the game's completed scope view, not the character camera from
+        -- before the ZoneGlow transition. Keep its exact position and zoom.
+        if ScopeCameraLocked and ScopeCamera and ScopeCameraPreviousType then
+            pcall(function()
+                ScopeCamera.CameraType = ScopeCameraPreviousType
+                ScopeCamera.CameraSubject = ScopeCameraPreviousSubject
+            end)
+        end
+
+        ScopeCamera = camera
+        ScopeCameraPosition = camera.CFrame.Position
+        ScopeCameraPreviousType = camera.CameraType
+        ScopeCameraPreviousSubject = camera.CameraSubject
+        ScopeCameraLocked = true
+        camera.CameraType = Enum.CameraType.Scriptable
+    end
+
+    local function RestoreScopeCamera()
+        if ScopeCameraLocked and ScopeCamera then
+            pcall(function()
+                ScopeCamera.CameraType = ScopeCameraPreviousType or Enum.CameraType.Custom
+                ScopeCamera.CameraSubject = ScopeCameraPreviousSubject
+            end)
+        end
+        ScopeCamera = nil
+        ScopeCameraPosition = nil
+        ScopeCameraPreviousType = nil
+        ScopeCameraPreviousSubject = nil
+        ScopeCameraLocked = false
+    end
+
     local function ApplyCameraAim(camera, aimPosition)
-        -- Keep Roblox's camera type untouched, but remember the last aimed view
-        -- so it can remain visible after the shot while the player returns to ZoneGlow.
-        local cameraPosition = camera.CFrame.Position
-        local aimedCFrame = CFrame.lookAt(cameraPosition, aimPosition)
+        -- Aim from the game's scope-camera origin. Never derive the camera
+        -- position from the character or the current target.
+        if not ScopeCameraLocked or ScopeCamera ~= camera then
+            return
+        end
+        if camera.CameraType ~= Enum.CameraType.Scriptable then
+            camera.CameraType = Enum.CameraType.Scriptable
+        end
+        local aimedCFrame = CFrame.lookAt(ScopeCameraPosition, aimPosition)
         camera.CFrame = aimedCFrame
         LastAimedCameraCFrame = aimedCFrame
     end
@@ -1277,6 +1323,7 @@ return function(Context)
         CurrentAimPosition = nil
         LastAimedCameraCFrame = nil
         FrozenShotCameraCFrame = nil
+        RestoreScopeCamera()
         if AutoAimRenderBound then
             pcall(function()
                 RunService:UnbindFromRenderStep(AUTO_AIM_BIND_NAME)
@@ -1314,6 +1361,7 @@ return function(Context)
         CurrentAimPosition = nil
         LastAimedCameraCFrame = nil
         FrozenShotCameraCFrame = nil
+        RestoreScopeCamera()
         CachedFloorBounds = nil
         CachedAccessibleStages = nil
         LastReachWallPart = nil
@@ -1599,6 +1647,13 @@ return function(Context)
                 task.wait(0.1)
                 if not AutoAimEnabled or AutoAimCycleToken ~= thisCycleToken or Runtime.Stopped then
                     break
+                end
+
+                -- The game switches to its zoomed scope camera during the initial
+                -- ZoneGlow wait. Lock only after that transition has completed.
+                local scopeCamera = workspace.CurrentCamera
+                if scopeCamera then
+                    LockScopeCamera(scopeCamera)
                 end
 
                 -- Begin a fresh scan from the current live HerdView contents.
