@@ -1940,6 +1940,20 @@ return function(Context)
             StopAutoTraining()
         end
     end)
+    local AutoTrainingLabel = Instance.new("TextLabel")
+    AutoTrainingLabel.Name = "AutoTrainingLabel"
+    AutoTrainingLabel.Parent = AutoTrainingCard
+    AutoTrainingLabel.Position = UDim2.new(0, 70, 0, 10)
+    AutoTrainingLabel.Size = UDim2.new(1, -145, 0, 16)
+    AutoTrainingLabel.BackgroundTransparency = 1
+    AutoTrainingLabel.Text = "Enable auto training"
+    AutoTrainingLabel.TextColor3 = Theme.Gray or Theme.Text
+    AutoTrainingLabel.Font = Enum.Font.Gotham
+    AutoTrainingLabel.TextSize = 9
+    AutoTrainingLabel.TextXAlignment = Enum.TextXAlignment.Right
+    AutoTrainingLabel.TextYAlignment = Enum.TextYAlignment.Center
+    AutoTrainingLabel.TextTruncate = Enum.TextTruncate.AtEnd
+
     AutoTrainingToggle.Position = UDim2.new(1, -68, 0, 4)
     AutoTrainingToggle.Size = UDim2.fromOffset(54, 28)
 
