@@ -212,6 +212,11 @@ return function(Context)
     local CachedAccessibleStages = nil
     local ScanTime = DEFAULT_SCAN_TIME
     local TargetBestRarity = true
+    -- Declare SkipAnimation before StartAutoAim so the firing worker closes over
+    -- this local setting instead of accidentally reading a nil global.
+    local SkipAnimation = type(SavedConfig.Farm) == "table"
+        and type(SavedConfig.Farm.SkipAnimation) == "boolean"
+        and SavedConfig.Farm.SkipAnimation or true
     local LastReachWallPart = nil
     local ReachWallRejectLogged = {}
     local AutoAimDebugWarnAt = {}
@@ -1281,11 +1286,6 @@ return function(Context)
         end
     end
 
-    local SkipAnimation = true
-    if type(SavedConfig.Farm) == "table"
-        and type(SavedConfig.Farm.SkipAnimation) == "boolean" then
-        SkipAnimation = SavedConfig.Farm.SkipAnimation
-    end
     local SkipAnimationToggle = CreateToggle(AutoAimCard, "Skip animation", SkipAnimation, function(enabled)
         SkipAnimation = enabled
     end)
