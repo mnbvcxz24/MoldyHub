@@ -7,6 +7,24 @@ return function(Context)
     local AutoTrainingCard = CreateCard(Page, "Training", "")
     AutoTrainingCard.Size = UDim2.new(1, 0, 0, 42)
 
+    local FarmPlotCard = CreateCard(Page, "Farm Plot", "")
+    FarmPlotCard.Size = UDim2.new(1, 0, 0, 82)
+
+    local AutoEquipBestEnabled = false
+    local AutoSellEnabled = false
+
+    local AutoEquipBestToggle = CreateToggle(FarmPlotCard, "Auto equip best", false, function(enabled)
+        AutoEquipBestEnabled = enabled
+    end)
+    AutoEquipBestToggle.Position = UDim2.fromOffset(11, 27)
+    AutoEquipBestToggle.Size = UDim2.new(1, -22, 0, 20)
+
+    local AutoSellToggle = CreateToggle(FarmPlotCard, "Auto sell", false, function(enabled)
+        AutoSellEnabled = enabled
+    end)
+    AutoSellToggle.Position = UDim2.fromOffset(11, 49)
+    AutoSellToggle.Size = UDim2.new(1, -22, 0, 20)
+
     local UpgradeCard = CreateCard(Page, "Upgrade", "")
     UpgradeCard.Size = UDim2.new(1, 0, 0, 92)
 
@@ -1808,6 +1826,48 @@ return function(Context)
                 if not WalkToTrainingZone(token) then break end
 
                 SetTrainingStatus("Training for " .. TrainingDuration .. " sec")
+
+                -- Farm Plot actions run only during the training phase.
+                -- SellAll is scheduled two seconds after EquipBest succeeds.
+                if AutoEquipBestEnabled then
+                    local remotes = game:GetService("ReplicatedStorage"):FindFirstChild("Remotes")
+                    local eggAction = remotes and remotes:FindFirstChild("EggAction")
+                    local equipFired = false
+                    if eggAction and eggAction:IsA("RemoteEvent") then
+                        local ok, err = pcall(function()
+                            eggAction:FireServer("EquipBest", nil)
+                        end)
+                        equipFired = ok
+                        if not ok then
+                            warn("[SFA FarmPlot] EquipBest failed:", err)
+                        end
+                    else
+                        warn("[SFA FarmPlot] EggAction RemoteEvent not found.")
+                    end
+
+                    if equipFired and AutoSellEnabled then
+                        local sellWaitStarted = os.clock()
+                        while AutoTrainingEnabled and AutoTrainingToken == token
+                            and not Runtime.Stopped and os.clock() - sellWaitStarted < 2 do
+                            task.wait(0.1)
+                        end
+                        if AutoTrainingEnabled and AutoTrainingToken == token and not Runtime.Stopped then
+                            local sellRemotes = game:GetService("ReplicatedStorage"):FindFirstChild("Remotes")
+                            local sellAction = sellRemotes and sellRemotes:FindFirstChild("EggAction")
+                            if sellAction and sellAction:IsA("RemoteEvent") then
+                                local ok, err = pcall(function()
+                                    sellAction:FireServer("SellAll", nil)
+                                end)
+                                if not ok then
+                                    warn("[SFA FarmPlot] SellAll failed:", err)
+                                end
+                            else
+                                warn("[SFA FarmPlot] EggAction RemoteEvent not found for SellAll.")
+                            end
+                        end
+                    end
+                end
+
                 if not WaitForAutoTrainingDuration(TrainingDuration, token, true) then break end
                 FireAfkRemote("AfkLeave")
 
