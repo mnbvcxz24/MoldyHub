@@ -214,9 +214,11 @@ return function(Context)
     local TargetBestRarity = true
     -- Declare SkipAnimation before StartAutoAim so the firing worker closes over
     -- this local setting instead of accidentally reading a nil global.
-    local SkipAnimation = type(SavedConfig.Farm) == "table"
-        and type(SavedConfig.Farm.SkipAnimation) == "boolean"
-        and SavedConfig.Farm.SkipAnimation or true
+    local SkipAnimation = true
+    if type(SavedConfig.Farm) == "table"
+        and type(SavedConfig.Farm.SkipAnimation) == "boolean" then
+        SkipAnimation = SavedConfig.Farm.SkipAnimation
+    end
     local LastReachWallPart = nil
     local ReachWallRejectLogged = {}
     local AutoAimDebugWarnAt = {}
