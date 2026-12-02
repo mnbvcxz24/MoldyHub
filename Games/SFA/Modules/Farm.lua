@@ -326,6 +326,134 @@ return function(Context)
 
     local CreatureByName, TierOptions, CreatureIndexEntries = LoadCreatureIndex()
 
+    -- Catch history is visible only while Auto Aim is actively hunting.
+    local CaughtCard = CreateCard(Page, "Caught animals", "")
+    CaughtCard.Size = UDim2.new(1, 0, 0, 132)
+    CaughtCard.Visible = false
+
+    local CaughtList = Instance.new("ScrollingFrame")
+    CaughtList.Name = "CaughtList"
+    CaughtList.Parent = CaughtCard
+    CaughtList.Position = UDim2.fromOffset(10, 28)
+    CaughtList.Size = UDim2.new(1, -20, 1, -36)
+    CaughtList.BackgroundTransparency = 1
+    CaughtList.BorderSizePixel = 0
+    CaughtList.ScrollBarThickness = 3
+    CaughtList.ScrollBarImageColor3 = Theme.Gray
+    CaughtList.CanvasSize = UDim2.new(0, 0, 0, 0)
+    CaughtList.AutomaticCanvasSize = Enum.AutomaticSize.Y
+    CaughtList.ScrollingDirection = Enum.ScrollingDirection.Y
+
+    local CaughtLayout = Instance.new("UIListLayout")
+    CaughtLayout.Parent = CaughtList
+    CaughtLayout.Padding = UDim.new(0, 4)
+    CaughtLayout.SortOrder = Enum.SortOrder.LayoutOrder
+
+    local CaughtPetsFolder = nil
+    local CaughtAddedConnection = nil
+    local CaughtSeen = {}
+    local CaughtTracking = false
+
+    local function SetCaughtTracking(enabled)
+        CaughtTracking = enabled
+        CaughtCard.Visible = enabled
+        if CaughtAddedConnection then
+            CaughtAddedConnection:Disconnect()
+            CaughtAddedConnection = nil
+        end
+        if not enabled then
+            table.clear(CaughtSeen)
+            for _, child in ipairs(CaughtList:GetChildren()) do
+                if child ~= CaughtLayout then child:Destroy() end
+            end
+            CaughtPetsFolder = nil
+            return
+        end
+
+        local player = game:GetService("Players").LocalPlayer
+        local playerGui = player and player:FindFirstChildOfClass("PlayerGui")
+        local hotbar = playerGui and playerGui:FindFirstChild("Hotbar")
+        local bag = hotbar and hotbar:FindFirstChild("Bag")
+        local pets = bag and bag:FindFirstChild("Pets")
+        CaughtPetsFolder = pets
+        if not pets then
+            warn("[SFA Caught] PlayerGui.Hotbar.Bag.Pets not found")
+            return
+        end
+
+        -- Existing inventory entries are the baseline; only new entries count as catches.
+        for _, child in ipairs(pets:GetChildren()) do
+            CaughtSeen[child] = true
+        end
+
+        local function AddCaughtEntry(entry)
+            if not CaughtTracking or not entry or CaughtSeen[entry] then return end
+            CaughtSeen[entry] = true
+            task.spawn(function()
+                for _ = 1, 20 do
+                    if not CaughtTracking or not entry.Parent then return end
+                    local button = entry:FindFirstChild("Button", true)
+                    if button then
+                        local labels = {}
+                        for _, descendant in ipairs(button:GetDescendants()) do
+                            if descendant:IsA("TextLabel") and StripRichText(descendant.Text) ~= "" then
+                                table.insert(labels, StripRichText(descendant.Text))
+                            end
+                        end
+                        if #labels >= 3 then
+                            local indexEntry
+                            local matchedLabelIndex
+                            for i, labelText in ipairs(labels) do
+                                local indexed = CreatureByName[NormalizeKey(labelText)]
+                                if indexed then
+                                    indexEntry = indexed
+                                    matchedLabelIndex = i
+                                    break
+                                end
+                            end
+
+                            local animalName = matchedLabelIndex and labels[matchedLabelIndex] or entry.Name
+                            local valueText = labels[1]
+                            local mutationText = labels[#labels]
+                            if matchedLabelIndex == 1 then valueText = labels[2] end
+                            if matchedLabelIndex == #labels then mutationText = labels[#labels - 1] end
+                            local rarity = indexEntry and indexEntry.tier or "Unknown"
+
+                            local row = Instance.new("Frame")
+                            row.Name = "Caught_" .. tostring(#CaughtList:GetChildren())
+                            row.Parent = CaughtList
+                            row.Size = UDim2.new(1, -5, 0, 48)
+                            row.BackgroundColor3 = Theme.SurfaceInput
+                            row.BorderSizePixel = 0
+                            local corner = Instance.new("UICorner")
+                            corner.CornerRadius = UDim.new(0, 5)
+                            corner.Parent = row
+
+                            local details = Instance.new("TextLabel")
+                            details.Parent = row
+                            details.Position = UDim2.fromOffset(8, 4)
+                            details.Size = UDim2.new(1, -16, 1, -8)
+                            details.BackgroundTransparency = 1
+                            details.Font = Enum.Font.Gotham
+                            details.TextSize = 9
+                            details.TextColor3 = Theme.Text
+                            details.TextXAlignment = Enum.TextXAlignment.Left
+                            details.TextYAlignment = Enum.TextYAlignment.Center
+                            details.TextWrapped = true
+                            details.Text = animalName .. "  •  " .. rarity
+                                .. "\\n" .. valueText .. "  •  Mutation: " .. mutationText
+                            return
+                        end
+                    end
+                    task.wait(0.1)
+                end
+                warn("[SFA Caught] Could not read the new inventory entry:", entry:GetFullName())
+            end)
+        end
+
+        CaughtAddedConnection = pets.ChildAdded:Connect(AddCaughtEntry)
+    end
+
     local TargetStatus = Instance.new("TextLabel")
     TargetStatus.Name = "TargetStatus"
     TargetStatus.Parent = AutoAimCard
@@ -894,6 +1022,7 @@ return function(Context)
     end
 
     local function StopAutoAim()
+        SetCaughtTracking(false)
         AutoAimEnabled = false
         AutoAimCycleToken += 1
         AutoAimPhase = "Idle"
@@ -923,6 +1052,7 @@ return function(Context)
         end
 
         AutoAimEnabled = true
+        SetCaughtTracking(true)
         AutoAimCycleToken += 1
         local thisCycleToken = AutoAimCycleToken
         local hasCompletedInitialZoneWait = false
