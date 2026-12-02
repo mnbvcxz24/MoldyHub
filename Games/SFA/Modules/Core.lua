@@ -147,6 +147,8 @@ return function(Context)
         pcall(function()
             local oldUI = game.CoreGui:FindFirstChild("MoldyHub_SFA_UI") or game.CoreGui:FindFirstChild("SFASkripUI")
             if oldUI then oldUI:Destroy() end
+            local oldCaughtGui = game.CoreGui:FindFirstChild("MoldyHub_SFA_CaughtGui")
+            if oldCaughtGui then oldCaughtGui:Destroy() end
             local oldStatusBar = game.CoreGui:FindFirstChild("MoldyHubStatusBarGui")
             if oldStatusBar then oldStatusBar:Destroy() end
         end)
