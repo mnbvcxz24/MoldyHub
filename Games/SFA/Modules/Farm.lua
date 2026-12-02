@@ -206,8 +206,6 @@ return function(Context)
     local HerdShootFired = false
     local CurrentTarget = nil
     local CurrentAimPosition = nil
-    local CameraLockCamera = nil
-    local CameraLockPreviousType = nil
     local CachedFloorBounds = nil
     local CachedAccessibleStages = nil
     local ScanTime = DEFAULT_SCAN_TIME
@@ -889,36 +887,14 @@ return function(Context)
         return highestCaughtId and (highestCaughtId + 1) or nil
     end
 
-    local function RestoreCameraLock()
-        if CameraLockCamera and CameraLockPreviousType then
-            pcall(function()
-                CameraLockCamera.CameraType = CameraLockPreviousType
-            end)
-        end
-        CameraLockCamera = nil
-        CameraLockPreviousType = nil
-    end
-
-    local function ApplyCameraLock(camera, aimPosition)
-        if CameraLockCamera ~= camera then
-            RestoreCameraLock()
-            CameraLockCamera = camera
-            CameraLockPreviousType = camera.CameraType
-        end
-
-        -- Scriptable prevents Roblox's default camera controller from
-        -- overwriting the CFrame immediately after this render-step update.
-        if camera.CameraType ~= Enum.CameraType.Scriptable then
-            camera.CameraType = Enum.CameraType.Scriptable
-        end
-
+    local function ApplyCameraAim(camera, aimPosition)
+        -- Original direct camera CFrame aiming; leave CameraType under Roblox control.
         local cameraPosition = camera.CFrame.Position
         camera.CFrame = CFrame.lookAt(cameraPosition, aimPosition)
     end
 
     local function StopAutoAim()
         AutoAimEnabled = false
-        RestoreCameraLock()
         AutoAimCycleToken += 1
         AutoAimPhase = "Idle"
         CurrentTarget = nil
@@ -949,6 +925,7 @@ return function(Context)
         AutoAimEnabled = true
         AutoAimCycleToken += 1
         local thisCycleToken = AutoAimCycleToken
+        local hasCompletedInitialZoneWait = false
         AutoAimPhase = "MovingToZone"
         LastScanAt = 0
         LastFloorRefreshAt = 0
@@ -1181,15 +1158,10 @@ return function(Context)
                     end
 
                     if CurrentAimPosition then
-                        ApplyCameraLock(camera, CurrentAimPosition)
-                        if CameraLockCamera == camera and camera.CameraType == Enum.CameraType.Scriptable then
-                            SetAutoAimStatus("Aiming: " .. CurrentTarget.Name, true)
-                        end
-                    else
-                        RestoreCameraLock()
+                        ApplyCameraAim(camera, CurrentAimPosition)
+                        SetAutoAimStatus("Aiming: " .. CurrentTarget.Name, true)
                     end
                 else
-                    RestoreCameraLock()
                     if AutoAimPhase ~= "Scanning" and AutoAimPhase ~= "PostFire" then
                         CurrentTarget = nil
                         CurrentTargetEntry = nil
@@ -1220,19 +1192,17 @@ return function(Context)
 
                 AutoAimPhase = "WaitingAtZone"
                 CurrentTarget, CurrentAimPosition = nil, nil
-                -- Release the previous camera lock while the ZoneGlow arrival animation plays.
-                RestoreCameraLock()
-                CameraLockCamera = nil
-                CameraLockPreviousType = nil
-                SetAutoAimStatus("Waiting 7 seconds at ZoneGlow", false)
-                task.wait(7)
-                if not AutoAimEnabled or AutoAimCycleToken ~= thisCycleToken or Runtime.Stopped then
-                    break
+                if not hasCompletedInitialZoneWait then
+                    SetAutoAimStatus("Waiting 7 seconds at ZoneGlow", false)
+                    task.wait(7)
+                    if not AutoAimEnabled or AutoAimCycleToken ~= thisCycleToken or Runtime.Stopped then
+                        break
+                    end
+                    hasCompletedInitialZoneWait = true
+                else
+                    SetAutoAimStatus("Back at ZoneGlow", false)
                 end
 
-                -- RestoreCameraLock already returns the camera to its previous mode.
-                -- Do not force CameraSubject / CameraType to Custom on every cycle:
-                -- that caused the camera to visibly snap/reset before each fresh scan.
                 task.wait(0.1)
                 if not AutoAimEnabled or AutoAimCycleToken ~= thisCycleToken or Runtime.Stopped then
                     break
