@@ -861,7 +861,7 @@ return function(Context)
     -- PAGE SYSTEM
     Pages = {}
     SidebarButtons = {}
-    CurrentPage = 1
+    CurrentPage = 2
     -- DEBUG CONSOLE
     DebugConsoleList = nil
     DebugConsoleLayout = nil
@@ -916,7 +916,7 @@ return function(Context)
             BackgroundColor3 = Theme.Background,
             BorderSizePixel = 0,
             ClipsDescendants = true,
-            Visible = false
+            Visible = pageNumber == CurrentPage
         })
         AddCorner(PageClip, 10)
         local function AddCornerMask(name, position, anchorPoint)
@@ -1518,7 +1518,7 @@ return function(Context)
             Size = UDim2.new(0.62, 0, 0, 2),
             BackgroundColor3 = Theme.Accent,
             BorderSizePixel = 0,
-            Visible = index == 1
+            Visible = index == CurrentPage
         })
         AddCorner(ActiveLine, 1)
         SidebarButtons[index] = Button
