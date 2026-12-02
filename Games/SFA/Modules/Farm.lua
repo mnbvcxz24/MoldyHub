@@ -202,6 +202,7 @@ return function(Context)
     local LastScanAt = 0
     local LastFloorRefreshAt = 0
     local AutoAimScanStartedAt = nil
+    local CurrentTargetEntry = nil
     local HerdShootFired = false
     local CurrentTarget = nil
     local CurrentAimPosition = nil
@@ -718,7 +719,7 @@ return function(Context)
                 "opposite ReachWall side:", rejectedByWall)
         end
 
-        return bestModel, bestPosition, bestTierRank, bestScreenDistance
+        return bestModel, bestPosition, bestTierRank, bestScreenDistance, bestModel and matchedEntries[bestModel] or nil
     end
 
     local AutoAimCycleToken = 0
@@ -914,6 +915,7 @@ return function(Context)
         AutoAimCycleToken += 1
         AutoAimPhase = "Idle"
         CurrentTarget = nil
+        CurrentTargetEntry = nil
         CurrentAimPosition = nil
         if AutoAimRenderBound then
             pcall(function()
@@ -946,6 +948,7 @@ return function(Context)
         AutoAimScanStartedAt = nil
         HerdShootFired = false
         CurrentTarget = nil
+        CurrentTargetEntry = nil
         CurrentAimPosition = nil
         CachedFloorBounds = nil
         CachedAccessibleStages = nil
@@ -999,24 +1002,21 @@ return function(Context)
                             CurrentTarget, CurrentAimPosition = nil, nil
                             SetAutoAimStatus("No accessible stage floors", false)
                         else
-                            local foundTarget, foundAimPosition =
+                            local foundTarget, foundAimPosition, _, _, foundTargetEntry =
                                 FindBestTarget(camera, wallPart, root.Position,
                                     CachedFloorBounds, CachedAccessibleStages or {})
                             if foundTarget and foundAimPosition then
-                                CurrentTarget, CurrentAimPosition = foundTarget, foundAimPosition
+                                CurrentTarget, CurrentTargetEntry, CurrentAimPosition = foundTarget, foundTargetEntry, foundAimPosition
                                 SetAutoAimStatus("Best target: " .. CurrentTarget.Name, true)
                             elseif CurrentTarget and CurrentTarget.Parent
                                 and CurrentTarget:IsDescendantOf(workspace:FindFirstChild("HerdView") or workspace)
-                                and IsTierSelected(
-                                    CreatureByName[NormalizeKey(CurrentTarget.Name)]
-                                    or CreatureByName[NormalizeKey(GetHerdId(CurrentTarget))]
-                                ) then
+                                and IsTierSelected(CurrentTargetEntry) then
                                 -- Keep the current valid target between scan refreshes.
                                 -- This prevents the camera from releasing and reacquiring
                                 -- Scriptable mode every 0.15 seconds.
                                 SetAutoAimStatus("Keeping target: " .. CurrentTarget.Name, true)
                             else
-                                CurrentTarget, CurrentAimPosition = nil, nil
+                                CurrentTarget, CurrentTargetEntry, CurrentAimPosition = nil, nil, nil
                                 SetAutoAimStatus("No valid targets found", false)
                             end
                         end
@@ -1188,9 +1188,11 @@ return function(Context)
                     RestoreCameraLock()
                     if AutoAimPhase ~= "Scanning" and AutoAimPhase ~= "PostFire" then
                         CurrentTarget = nil
+                        CurrentTargetEntry = nil
                         CurrentAimPosition = nil
                     elseif CurrentTarget and not CurrentTarget.Parent then
                         CurrentTarget = nil
+                        CurrentTargetEntry = nil
                         CurrentAimPosition = nil
                     end
                 end
@@ -1245,7 +1247,7 @@ return function(Context)
                     end
                 end
 
-                CurrentTarget, CurrentAimPosition = nil, nil
+                CurrentTarget, CurrentTargetEntry, CurrentAimPosition = nil, nil, nil
                 LastScanAt = 0
                 LastFloorRefreshAt = 0
                 AutoAimScanStartedAt = os.clock()
