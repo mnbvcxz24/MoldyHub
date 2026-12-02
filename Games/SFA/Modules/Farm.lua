@@ -396,8 +396,14 @@ return function(Context)
                     if button then
                         local labels = {}
                         for _, descendant in ipairs(button:GetDescendants()) do
-                            if descendant:IsA("TextLabel") and StripRichText(descendant.Text) ~= "" then
-                                table.insert(labels, StripRichText(descendant.Text))
+                            if descendant:IsA("TextLabel") then
+                                local labelText = tostring(descendant.Text or "")
+                                    :gsub("<[^>]->", "")
+                                    :gsub("&nbsp;", " ")
+                                    :gsub("^%s*(.-)%s*$", "%1")
+                                if labelText ~= "" then
+                                    table.insert(labels, labelText)
+                                end
                             end
                         end
                         if #labels >= 3 then
