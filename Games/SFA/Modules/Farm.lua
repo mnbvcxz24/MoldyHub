@@ -1612,7 +1612,7 @@ return function(Context)
     local TrainingPlayer = Players.LocalPlayer
     local Auto2xBoostEnabled = false
     local TrainingDuration = 20
-    local FarmingDuration = 10
+    local FarmingDuration = 60
     if type(SavedConfig.Farm) == "table" then
         local savedTraining = tonumber(SavedConfig.Farm.TrainingDuration)
         local savedFarming = tonumber(SavedConfig.Farm.FarmingDuration)
@@ -1760,7 +1760,7 @@ return function(Context)
             if elapsed >= duration then return true end
             if boostDuringWait and Auto2xBoostEnabled and os.clock() >= nextBoostAt then
                 FireAfkRemote("AfkBoost")
-                nextBoostAt = os.clock() + 3
+                nextBoostAt = os.clock() + 2.5
             end
             task.wait(0.1)
         end
@@ -1854,15 +1854,15 @@ return function(Context)
         SetTrainingStatus("Auto training stopped")
     end
 
-    local AutoTrainingToggle = CreateToggle(AutoTrainingCard, "Enable auto training", false, function(enabled)
+    local AutoTrainingToggle = CreateToggle(AutoTrainingCard, "", false, function(enabled)
         if enabled then
             StartAutoTraining()
         else
             StopAutoTraining()
         end
     end)
-    AutoTrainingToggle.Position = UDim2.fromOffset(11, 25)
-    AutoTrainingToggle.Size = UDim2.new(1, -22, 0, 20)
+    AutoTrainingToggle.Position = UDim2.new(1, -68, 0, 4)
+    AutoTrainingToggle.Size = UDim2.fromOffset(54, 28)
 
     function GetFarmConfigSnapshot()
         local savedTiers = {}
