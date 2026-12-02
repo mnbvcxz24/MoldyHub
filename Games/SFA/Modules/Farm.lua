@@ -356,10 +356,17 @@ return function(Context)
     CaughtCard.Size = UDim2.fromOffset(240, 132)
     CaughtCard.ZIndex = 300
     CaughtCard.Visible = false
+    -- Keep the card's title and all child UI above its background layer.
+    for _, descendant in ipairs(CaughtCard:GetDescendants()) do
+        if descendant:IsA("GuiObject") then
+            descendant.ZIndex = 301
+        end
+    end
 
     local CaughtList = Instance.new("ScrollingFrame")
     CaughtList.Name = "CaughtList"
     CaughtList.Parent = CaughtCard
+    CaughtList.ZIndex = 301
     CaughtList.Position = UDim2.fromOffset(10, 28)
     CaughtList.Size = UDim2.new(1, -20, 1, -36)
     CaughtList.BackgroundTransparency = 1
@@ -454,6 +461,7 @@ return function(Context)
                             local row = Instance.new("Frame")
                             row.Name = "Caught_" .. tostring(#CaughtList:GetChildren())
                             row.Parent = CaughtList
+                            row.ZIndex = 302
                             row.Size = UDim2.new(1, -5, 0, 48)
                             row.BackgroundColor3 = Theme.SurfaceInput
                             row.BorderSizePixel = 0
@@ -463,6 +471,7 @@ return function(Context)
 
                             local details = Instance.new("TextLabel")
                             details.Parent = row
+                            details.ZIndex = 303
                             details.Position = UDim2.fromOffset(8, 4)
                             details.Size = UDim2.new(1, -16, 1, -8)
                             details.BackgroundTransparency = 1
