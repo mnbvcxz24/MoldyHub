@@ -387,6 +387,14 @@ return function(Context)
     local CaughtSeen = {}
     local CaughtTracking = false
 
+    local function ReadCaughtText(entry, labelName)
+        local label = entry:FindFirstChild(labelName, true)
+        if label and (label:IsA("TextLabel") or label:IsA("TextButton")) then
+            return StripRichText and StripRichText(label.Text) or tostring(label.Text or "")
+        end
+        return ""
+    end
+
     local function SetCaughtTracking(enabled)
         CaughtTracking = enabled
         CaughtCard.Visible = enabled
@@ -403,115 +411,114 @@ return function(Context)
             return
         end
 
-        -- The inventory UI may load after Auto Aim starts. Keep looking for it
-        -- instead of giving up after a single immediate lookup.
+        -- New pets appear as direct-entry Frames in the Pets menu list.
         task.spawn(function()
             local player = game:GetService("Players").LocalPlayer
             local playerGui = player and player:FindFirstChildOfClass("PlayerGui")
-            local pets
+            local petsList
             while CaughtTracking and not Runtime.Stopped do
-                local hotbar = playerGui and playerGui:FindFirstChild("Hotbar")
-                local bag = hotbar and hotbar:FindFirstChild("Bag")
-                pets = bag and bag:FindFirstChild("Pets")
-                if pets then break end
+                local sideMenus = playerGui and playerGui:FindFirstChild("SideMenus")
+                local petsMenu = sideMenus and sideMenus:FindFirstChild("Pets")
+                local panel = petsMenu and petsMenu:FindFirstChild("Panel")
+                local container = panel and panel:FindFirstChild("Container")
+                petsList = container and container:FindFirstChild("Content")
+                petsList = petsList and petsList:FindFirstChild("List")
+                if petsList then break end
                 task.wait(0.25)
                 playerGui = player and player:FindFirstChildOfClass("PlayerGui")
             end
             if not CaughtTracking or Runtime.Stopped then return end
 
-            CaughtPetsFolder = pets
-            warn("[SFA Caught] Tracking inventory folder:", pets:GetFullName())
+            CaughtPetsFolder = petsList
+            warn("[SFA Caught] Tracking pet list:", petsList:GetFullName())
+
+            local function GetText(entry, name)
+                local object = entry:FindFirstChild(name, true)
+                if object and (object:IsA("TextLabel") or object:IsA("TextButton")) then
+                    return tostring(object.Text or "")
+                        :gsub("<[^>]->", "")
+                        :gsub("&nbsp;", " ")
+                        :gsub("&amp;", "&")
+                        :gsub("^%s*(.-)%s*$", "%1")
+                end
+                return ""
+            end
 
             local function AddCaughtEntry(entry)
-                if not CaughtTracking or not entry or CaughtSeen[entry] then return end
+                if not CaughtTracking or not entry or not entry:IsA("Frame")
+                    or entry.Parent ~= petsList or CaughtSeen[entry] then
+                    return
+                end
                 CaughtSeen[entry] = true
+
                 task.spawn(function()
-                    -- Give the inventory item time to finish building its labels.
+                    -- Wait briefly for the new pet card and its Info frame to finish populating.
+                    local animalName, mutationText, sizeText, cpsText = "", "", "", ""
                     for _ = 1, 50 do
                         if not CaughtTracking or not entry.Parent then return end
-                        local button = entry:FindFirstChild("Button", true)
-                        if button then
-                            local labels = {}
-                            for _, descendant in ipairs(button:GetDescendants()) do
-                                if descendant:IsA("TextLabel") or descendant:IsA("TextButton") then
-                                    local labelText = tostring(descendant.Text or "")
-                                        :gsub("<[^>]->", "")
-                                        :gsub("&nbsp;", " ")
-                                        :gsub("&amp;", "&")
-                                        :gsub("^%s*(.-)%s*$", "%1")
-                                    if labelText ~= "" then
-                                        table.insert(labels, labelText)
-                                    end
-                                end
-                            end
+                        animalName = GetText(entry, "Name")
+                        mutationText = GetText(entry, "Mutation")
+                        sizeText = GetText(entry, "Size")
 
-                            local indexEntry
-                            local matchedLabelIndex
-                            for i, labelText in ipairs(labels) do
-                                local indexed = CreatureByName[NormalizeKey(labelText)]
-                                if indexed then
-                                    indexEntry = indexed
-                                    matchedLabelIndex = i
-                                    break
-                                end
-                            end
+                        local info = entry:FindFirstChild("Info", true)
+                        local cpsLabel = info and info:FindFirstChildWhichIsA("TextLabel", true)
+                        cpsText = cpsLabel and tostring(cpsLabel.Text or "") or ""
 
-                            -- The animal name is the reliable identifier; don't
-                            -- discard an entry just because its UI has fewer labels.
-                            if matchedLabelIndex then
-                                local animalName = labels[matchedLabelIndex]
-                                local valueText = labels[1] or "Value unknown"
-                                local mutationText = labels[#labels] or "None"
-                                if matchedLabelIndex == 1 then valueText = labels[2] or "Value unknown" end
-                                if matchedLabelIndex == #labels then mutationText = labels[#labels - 1] or "None" end
-                                local rarity = indexEntry and indexEntry.tier or "Unknown"
-
-                                local row = Instance.new("Frame")
-                                row.Name = "Caught_" .. tostring(#CaughtList:GetChildren())
-                                row.Parent = CaughtList
-                                row.ZIndex = 302
-                                row.Size = UDim2.new(1, -5, 0, 48)
-                                row.BackgroundColor3 = Theme.SurfaceInput
-                                row.BorderSizePixel = 0
-                                local corner = Instance.new("UICorner")
-                                corner.CornerRadius = UDim.new(0, 5)
-                                corner.Parent = row
-
-                                local details = Instance.new("TextLabel")
-                                details.Parent = row
-                                details.ZIndex = 303
-                                details.Position = UDim2.fromOffset(8, 4)
-                                details.Size = UDim2.new(1, -16, 1, -8)
-                                details.BackgroundTransparency = 1
-                                details.Font = Enum.Font.Gotham
-                                details.TextSize = 9
-                                details.TextColor3 = Theme.Text
-                                details.TextXAlignment = Enum.TextXAlignment.Left
-                                details.TextYAlignment = Enum.TextYAlignment.Center
-                                details.TextWrapped = true
-                                details.Text = animalName .. "  •  " .. rarity
-                                    .. "\\n" .. valueText .. "  •  Mutation: " .. mutationText
-                                warn("[SFA Caught] Added:", animalName, "Tier:", rarity)
-                                return
-                            end
+                        if animalName ~= "" and mutationText ~= "" and sizeText ~= "" and cpsText ~= "" then
+                            break
                         end
                         task.wait(0.1)
                     end
-                    warn("[SFA Caught] Could not identify animal name in inventory entry:", entry:GetFullName())
+
+                    if not CaughtTracking or not entry.Parent then return end
+                    if animalName == "" then
+                        warn("[SFA Caught] Pet entry is missing its Name TextLabel:", entry:GetFullName())
+                        return
+                    end
+
+                    local row = Instance.new("Frame")
+                    row.Name = "Caught_" .. tostring(#CaughtList:GetChildren())
+                    row.Parent = CaughtList
+                    row.ZIndex = 302
+                    row.Size = UDim2.new(1, -5, 0, 58)
+                    row.BackgroundColor3 = Theme.SurfaceInput
+                    row.BorderSizePixel = 0
+
+                    local corner = Instance.new("UICorner")
+                    corner.CornerRadius = UDim.new(0, 5)
+                    corner.Parent = row
+
+                    local details = Instance.new("TextLabel")
+                    details.Parent = row
+                    details.ZIndex = 303
+                    details.Position = UDim2.fromOffset(8, 4)
+                    details.Size = UDim2.new(1, -16, 1, -8)
+                    details.BackgroundTransparency = 1
+                    details.Font = Enum.Font.Gotham
+                    details.TextSize = 9
+                    details.TextColor3 = Theme.Text
+                    details.TextXAlignment = Enum.TextXAlignment.Left
+                    details.TextYAlignment = Enum.TextYAlignment.Center
+                    details.TextWrapped = true
+                    details.Text = animalName
+                        .. "\\nMutation: " .. (mutationText ~= "" and mutationText or "None")
+                        .. "  •  Size: " .. (sizeText ~= "" and sizeText or "Unknown")
+                        .. "\\nCPS: " .. (cpsText ~= "" and cpsText or "Unknown")
+
+                    warn("[SFA Caught] Added:", animalName, "Mutation:", mutationText, "Size:", sizeText, "CPS:", cpsText)
                 end)
             end
 
-            -- Connect first, then take the baseline, so a catch arriving during
-            -- setup cannot slip between the baseline and ChildAdded connection.
-            CaughtAddedConnection = pets.ChildAdded:Connect(AddCaughtEntry)
-            for _, child in ipairs(pets:GetChildren()) do
+            -- Connect first so a new catch cannot arrive between setup and listening.
+            CaughtAddedConnection = petsList.ChildAdded:Connect(AddCaughtEntry)
+
+            -- Existing entries are the baseline; only entries added after tracking starts count as catches.
+            for _, child in ipairs(petsList:GetChildren()) do
                 CaughtSeen[child] = true
             end
 
-            -- Some inventory UIs reuse/reparent entries instead of creating a
-            -- fresh child. Poll the folder while hunting to catch those updates too.
-            while CaughtTracking and not Runtime.Stopped and CaughtPetsFolder == pets do
-                for _, child in ipairs(pets:GetChildren()) do
+            while CaughtTracking and not Runtime.Stopped and CaughtPetsFolder == petsList do
+                for _, child in ipairs(petsList:GetChildren()) do
                     if not CaughtSeen[child] then
                         AddCaughtEntry(child)
                     end
