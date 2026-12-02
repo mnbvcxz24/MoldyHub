@@ -374,7 +374,7 @@ return function(Context)
     end
     CaughtCard.AnchorPoint = Vector2.new(1, 0.5)
     CaughtCard.Position = UDim2.new(1, -18, 0.5, 0)
-    CaughtCard.Size = UDim2.fromOffset(240, 160)
+    CaughtCard.Size = UDim2.fromOffset(240, 145)
     -- This overlay lives outside Main, so mirror the user's Interface Scale.
     local CaughtWindowUIScale = Instance.new("UIScale")
     CaughtWindowUIScale.Parent = CaughtCard
@@ -535,7 +535,7 @@ return function(Context)
                     row.Name = "Caught_" .. tostring(#CaughtList:GetChildren())
                     row.Parent = CaughtList
                     row.ZIndex = 302
-                    row.Size = UDim2.new(1, -5, 0, 72)
+                    row.Size = UDim2.new(1, -5, 0, 58)
                     row.BackgroundColor3 = Theme.SurfaceInput
                     CaughtSequence += 1
                     row:SetAttribute("CPSValue", ParseCaughtCPS(cpsText) or -math.huge)
@@ -553,7 +553,7 @@ return function(Context)
                     details.Size = UDim2.new(1, -16, 1, -8)
                     details.BackgroundTransparency = 1
                     details.Font = Enum.Font.Gotham
-                    details.TextSize = 9
+                    details.TextSize = 11
                     details.TextColor3 = Theme.Text
                     details.TextXAlignment = Enum.TextXAlignment.Left
                     details.TextYAlignment = Enum.TextYAlignment.Center
