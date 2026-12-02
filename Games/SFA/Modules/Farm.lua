@@ -254,7 +254,7 @@ return function(Context)
     local SelectedTiers = {All = true}
     local TierRank = {
         common = 1, uncommon = 2, rare = 3, epic = 4,
-        legendary = 5, mythic = 6, secret = 7
+        legendary = 5, mythic = 6, secret = 7, ancient = 8
     }
 
     local function NormalizeKey(value)
@@ -321,7 +321,8 @@ return function(Context)
             epic = 4,
             legendary = 5,
             mythic = 6,
-            secret = 7
+            secret = 7,
+            ancient = 8
         }
 
         table.sort(tierOptions, function(a, b)
@@ -349,8 +350,25 @@ return function(Context)
 
     local CreatureByName, TierOptions, CreatureIndexEntries = LoadCreatureIndex()
 
-    -- Catch history is a separate on-screen window, shown only while Auto Aim is hunting.
-    local CaughtCard = CreateCard(ScreenGui, "Caught animals", "")
+    -- Keep caught history in its own always-enabled overlay. The main menu ScreenGui
+    -- is hidden/managed independently, so it must not suppress this hunting window.
+    local CaughtGui = Instance.new("ScreenGui")
+    CaughtGui.Name = "MoldyHub_SFA_CaughtGui"
+    CaughtGui.Parent = game:GetService("CoreGui")
+    CaughtGui.ResetOnSpawn = false
+    CaughtGui.IgnoreGuiInset = true
+    CaughtGui.DisplayOrder = 102
+    CaughtGui.ZIndexBehavior = Enum.ZIndexBehavior.Global
+    CaughtGui.Enabled = true
+
+    local CaughtCard = CreateCard(CaughtGui, "Caught animals", "")
+    -- This is a fixed-size overlay, not a page card; exclude it from Core's auto-fit pass.
+    for index = #CreatedCards, 1, -1 do
+        if CreatedCards[index] == CaughtCard then
+            table.remove(CreatedCards, index)
+            break
+        end
+    end
     CaughtCard.AnchorPoint = Vector2.new(1, 0.5)
     CaughtCard.Position = UDim2.new(1, -18, 0.5, 0)
     CaughtCard.Size = UDim2.fromOffset(240, 132)
@@ -933,7 +951,8 @@ return function(Context)
         epic = Color3.fromRGB(185, 100, 255),
         legendary = Color3.fromRGB(255, 190, 65),
         mythic = Color3.fromRGB(255, 85, 100),
-        secret = Color3.fromRGB(255, 245, 120)
+        secret = Color3.fromRGB(255, 245, 120),
+        ancient = Color3.fromRGB(255, 120, 220)
     }
 
     local function ClearRarityESP()
