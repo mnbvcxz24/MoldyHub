@@ -1827,47 +1827,6 @@ return function(Context)
 
                 SetTrainingStatus("Training for " .. TrainingDuration .. " sec")
 
-                -- Farm Plot actions run only during the training phase.
-                -- SellAll is scheduled two seconds after EquipBest succeeds.
-                if AutoEquipBestEnabled then
-                    local remotes = game:GetService("ReplicatedStorage"):FindFirstChild("Remotes")
-                    local eggAction = remotes and remotes:FindFirstChild("EggAction")
-                    local equipFired = false
-                    if eggAction and eggAction:IsA("RemoteEvent") then
-                        local ok, err = pcall(function()
-                            eggAction:FireServer("EquipBest", nil)
-                        end)
-                        equipFired = ok
-                        if not ok then
-                            warn("[SFA FarmPlot] EquipBest failed:", err)
-                        end
-                    else
-                        warn("[SFA FarmPlot] EggAction RemoteEvent not found.")
-                    end
-
-                    if equipFired and AutoSellEnabled then
-                        local sellWaitStarted = os.clock()
-                        while AutoTrainingEnabled and AutoTrainingToken == token
-                            and not Runtime.Stopped and os.clock() - sellWaitStarted < 2 do
-                            task.wait(0.1)
-                        end
-                        if AutoTrainingEnabled and AutoTrainingToken == token and not Runtime.Stopped then
-                            local sellRemotes = game:GetService("ReplicatedStorage"):FindFirstChild("Remotes")
-                            local sellAction = sellRemotes and sellRemotes:FindFirstChild("EggAction")
-                            if sellAction and sellAction:IsA("RemoteEvent") then
-                                local ok, err = pcall(function()
-                                    sellAction:FireServer("SellAll", nil)
-                                end)
-                                if not ok then
-                                    warn("[SFA FarmPlot] SellAll failed:", err)
-                                end
-                            else
-                                warn("[SFA FarmPlot] EggAction RemoteEvent not found for SellAll.")
-                            end
-                        end
-                    end
-                end
-
                 if not WaitForAutoTrainingDuration(TrainingDuration, token, true) then break end
                 FireAfkRemote("AfkLeave")
 
@@ -1890,7 +1849,59 @@ return function(Context)
 
                 StopAutoAim()
                 AutoTrainingOwnsAutoAim = false
-                TriggerCharacterRespawn(token)
+                local respawned = TriggerCharacterRespawn(token)
+
+                -- Run Farm Plot actions ten seconds after the respawn completes,
+                -- independently of the training timer.
+                if respawned and AutoTrainingEnabled and AutoTrainingToken == token and not Runtime.Stopped then
+                    SetTrainingStatus("Waiting 10 sec after respawn")
+                    local respawnWaitStarted = os.clock()
+                    while AutoTrainingEnabled and AutoTrainingToken == token
+                        and not Runtime.Stopped and os.clock() - respawnWaitStarted < 10 do
+                        task.wait(0.1)
+                    end
+
+                    if AutoTrainingEnabled and AutoTrainingToken == token
+                        and not Runtime.Stopped and AutoEquipBestEnabled then
+                        local remotes = game:GetService("ReplicatedStorage"):FindFirstChild("Remotes")
+                        local eggAction = remotes and remotes:FindFirstChild("EggAction")
+                        local equipFired = false
+                        if eggAction and eggAction:IsA("RemoteEvent") then
+                            local ok, err = pcall(function()
+                                eggAction:FireServer("EquipBest", nil)
+                            end)
+                            equipFired = ok
+                            if not ok then
+                                warn("[SFA FarmPlot] EquipBest failed:", err)
+                            end
+                        else
+                            warn("[SFA FarmPlot] EggAction RemoteEvent not found.")
+                        end
+
+                        if equipFired and AutoSellEnabled then
+                            local sellWaitStarted = os.clock()
+                            while AutoTrainingEnabled and AutoTrainingToken == token
+                                and not Runtime.Stopped and os.clock() - sellWaitStarted < 2 do
+                                task.wait(0.1)
+                            end
+                            if AutoTrainingEnabled and AutoTrainingToken == token and not Runtime.Stopped then
+                                local sellRemotes = game:GetService("ReplicatedStorage"):FindFirstChild("Remotes")
+                                local sellAction = sellRemotes and sellRemotes:FindFirstChild("EggAction")
+                                if sellAction and sellAction:IsA("RemoteEvent") then
+                                    local ok, err = pcall(function()
+                                        sellAction:FireServer("SellAll", nil)
+                                    end)
+                                    if not ok then
+                                        warn("[SFA FarmPlot] SellAll failed:", err)
+                                    end
+                                else
+                                    warn("[SFA FarmPlot] EggAction RemoteEvent not found for SellAll.")
+                                end
+                            end
+                        end
+                    end
+                end
+
                 if AutoTrainingEnabled and AutoTrainingToken == token and not Runtime.Stopped then
                     SetTrainingStatus("Preparing next training cycle")
                     task.wait(1)
