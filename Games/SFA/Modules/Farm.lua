@@ -493,9 +493,9 @@ return function(Context)
                     details.TextYAlignment = Enum.TextYAlignment.Center
                     details.TextWrapped = true
                     details.Text = animalName
-                        .. "\\nMutation: " .. (mutationText ~= "" and mutationText or "None")
+                        .. "\nMutation: " .. (mutationText ~= "" and mutationText or "None")
                         .. "  •  Size: " .. (sizeText ~= "" and sizeText or "Unknown")
-                        .. "\\nCPS: " .. (cpsText ~= "" and cpsText or "Unknown")
+                        .. "\nCPS: " .. (cpsText ~= "" and cpsText or "Unknown")
 
                     warn("[SFA Caught] Added:", animalName, "Mutation:", mutationText, "Size:", sizeText, "CPS:", cpsText)
                 end)
