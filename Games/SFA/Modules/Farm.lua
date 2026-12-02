@@ -1659,7 +1659,7 @@ return function(Context)
     local TrainingStatus = Instance.new("TextLabel")
     TrainingStatus.Name = "TrainingStatus"
     TrainingStatus.Parent = AutoTrainingCard
-    TrainingStatus.Position = UDim2.fromOffset(11, 47)
+    TrainingStatus.Position = UDim2.fromOffset(11, 34)
     TrainingStatus.Size = UDim2.new(1, -22, 0, 16)
     TrainingStatus.BackgroundTransparency = 1
     TrainingStatus.Text = "Auto training idle"
@@ -1674,7 +1674,7 @@ return function(Context)
     local Auto2xBoostToggle = CreateToggle(AutoTrainingCard, "Auto 2x boost", savedAuto2xBoost, function(enabled)
         Auto2xBoostEnabled = enabled
     end)
-    Auto2xBoostToggle.Position = UDim2.fromOffset(11, 65)
+    Auto2xBoostToggle.Position = UDim2.fromOffset(11, 52)
     Auto2xBoostToggle.Size = UDim2.new(1, -22, 0, 20)
 
     local function AddDurationInput(labelText, columnIndex, initialValue, onChanged)
@@ -1682,7 +1682,7 @@ return function(Context)
 
         local label = Instance.new("TextLabel")
         label.Parent = AutoTrainingCard
-        label.Position = UDim2.new(columnIndex == 1 and 0 or 0.5, columnX, 0, 90)
+        label.Position = UDim2.new(columnIndex == 1 and 0 or 0.5, columnX, 0, 77)
         label.Size = UDim2.new(0.5, -16, 0, 16)
         label.BackgroundTransparency = 1
         label.Text = labelText
@@ -1693,7 +1693,7 @@ return function(Context)
 
         local input = Instance.new("TextBox")
         input.Parent = AutoTrainingCard
-        input.Position = UDim2.new(columnIndex == 1 and 0 or 0.5, columnX, 0, 107)
+        input.Position = UDim2.new(columnIndex == 1 and 0 or 0.5, columnX, 0, 94)
         input.Size = UDim2.new(0.5, -16, 0, 24)
         input.BackgroundColor3 = Theme.SurfaceInput
         input.BorderSizePixel = 0
@@ -1720,7 +1720,7 @@ return function(Context)
     AddDurationInput("Farming (sec)", 2, FarmingDuration, function(value)
         FarmingDuration = value
     end)
-    AutoTrainingCard.Size = UDim2.new(1, 0, 0, 142)
+    AutoTrainingCard.Size = UDim2.new(1, 0, 0, 129)
 
     local function SetTrainingStatus(message)
         TrainingStatus.Text = message
