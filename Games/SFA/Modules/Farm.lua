@@ -387,14 +387,6 @@ return function(Context)
     local CaughtSeen = {}
     local CaughtTracking = false
 
-    local function ReadCaughtText(entry, labelName)
-        local label = entry:FindFirstChild(labelName, true)
-        if label and (label:IsA("TextLabel") or label:IsA("TextButton")) then
-            return StripRichText and StripRichText(label.Text) or tostring(label.Text or "")
-        end
-        return ""
-    end
-
     local function SetCaughtTracking(enabled)
         CaughtTracking = enabled
         CaughtCard.Visible = enabled
