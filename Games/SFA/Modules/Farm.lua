@@ -374,7 +374,16 @@ return function(Context)
     end
     CaughtCard.AnchorPoint = Vector2.new(1, 0.5)
     CaughtCard.Position = UDim2.new(1, -18, 0.5, 0)
-    CaughtCard.Size = UDim2.fromOffset(240, 132)
+    CaughtCard.Size = UDim2.fromOffset(240, 160)
+    -- This overlay lives outside Main, so mirror the user's Interface Scale.
+    local CaughtWindowUIScale = Instance.new("UIScale")
+    CaughtWindowUIScale.Parent = CaughtCard
+    CaughtWindowUIScale.Scale = UIScale and UIScale.Scale or InterfaceScale or 1
+    if UIScale then
+        TrackPersistentConnection(UIScale:GetPropertyChangedSignal("Scale"):Connect(function()
+            CaughtWindowUIScale.Scale = UIScale.Scale
+        end))
+    end
     CaughtCard.ZIndex = 300
     CaughtCard.Visible = false
     -- Keep the card's title and all child UI above its background layer.
@@ -407,6 +416,39 @@ return function(Context)
     local CaughtAddedConnection = nil
     local CaughtSeen = {}
     local CaughtTracking = false
+    local CaughtSequence = 0
+
+    local function ParseCaughtCPS(value)
+        local cleaned = tostring(value or ""):upper()
+            :gsub(",", "")
+            :gsub("%s+", "")
+            :gsub("CPS", "")
+            :gsub("/S", "")
+            :gsub("%$", "")
+        local number, suffix = cleaned:match("([%d%.]+)([KMBT]?)")
+        number = tonumber(number)
+        if not number then return nil end
+        local multiplier = ({K = 1e3, M = 1e6, B = 1e9, T = 1e12})[suffix] or 1
+        return number * multiplier
+    end
+
+    local function SortCaughtRows()
+        local rows = {}
+        for _, child in ipairs(CaughtList:GetChildren()) do
+            if child:IsA("Frame") and child ~= CaughtLayout then
+                table.insert(rows, child)
+            end
+        end
+        table.sort(rows, function(a, b)
+            local aCPS = a:GetAttribute("CPSValue") or -math.huge
+            local bCPS = b:GetAttribute("CPSValue") or -math.huge
+            if aCPS ~= bCPS then return aCPS > bCPS end
+            return (a:GetAttribute("CaughtSequence") or 0) < (b:GetAttribute("CaughtSequence") or 0)
+        end)
+        for order, row in ipairs(rows) do
+            row.LayoutOrder = order
+        end
+    end
 
     local function SetCaughtTracking(enabled)
         CaughtTracking = enabled
@@ -493,8 +535,11 @@ return function(Context)
                     row.Name = "Caught_" .. tostring(#CaughtList:GetChildren())
                     row.Parent = CaughtList
                     row.ZIndex = 302
-                    row.Size = UDim2.new(1, -5, 0, 58)
+                    row.Size = UDim2.new(1, -5, 0, 72)
                     row.BackgroundColor3 = Theme.SurfaceInput
+                    CaughtSequence += 1
+                    row:SetAttribute("CPSValue", ParseCaughtCPS(cpsText) or -math.huge)
+                    row:SetAttribute("CaughtSequence", CaughtSequence)
                     row.BorderSizePixel = 0
 
                     local corner = Instance.new("UICorner")
@@ -513,12 +558,17 @@ return function(Context)
                     details.TextXAlignment = Enum.TextXAlignment.Left
                     details.TextYAlignment = Enum.TextYAlignment.Center
                     details.TextWrapped = true
+                    local creatureEntry = CreatureByName[NormalizeKey(animalName)]
+                    local rarityText = creatureEntry and tostring(creatureEntry.tier or "") or ""
+                    if rarityText == "" then rarityText = "Unknown" end
                     details.Text = animalName
+                        .. "  •  " .. rarityText
                         .. "\nMutation: " .. (mutationText ~= "" and mutationText or "None")
                         .. "  •  Size: " .. (sizeText ~= "" and sizeText or "Unknown")
                         .. "\nCPS: " .. (cpsText ~= "" and cpsText or "Unknown")
 
-                    warn("[SFA Caught] Added:", animalName, "Mutation:", mutationText, "Size:", sizeText, "CPS:", cpsText)
+                    SortCaughtRows()
+                    warn("[SFA Caught] Added:", animalName, "Rarity:", rarityText, "Mutation:", mutationText, "Size:", sizeText, "CPS:", cpsText)
                 end)
             end
 
