@@ -9,6 +9,11 @@ return function(Context)
 
     local FarmPlotCard = CreateCard(Page, "Farm Plot", "")
     FarmPlotCard.Size = UDim2.new(1, 0, 0, 82)
+    -- Keep Farm Plot in the left column instead of the automatic balanced column.
+    local farmColumns = PageColumnMap and PageColumnMap[Page]
+    if farmColumns then
+        FarmPlotCard.Parent = farmColumns.Left
+    end
 
     local AutoEquipBestEnabled = false
     local AutoSellEnabled = false
@@ -344,9 +349,12 @@ return function(Context)
 
     local CreatureByName, TierOptions, CreatureIndexEntries = LoadCreatureIndex()
 
-    -- Catch history is visible only while Auto Aim is actively hunting.
-    local CaughtCard = CreateCard(Page, "Caught animals", "")
-    CaughtCard.Size = UDim2.new(1, 0, 0, 132)
+    -- Catch history is a separate on-screen window, shown only while Auto Aim is hunting.
+    local CaughtCard = CreateCard(ScreenGui, "Caught animals", "")
+    CaughtCard.AnchorPoint = Vector2.new(1, 0.5)
+    CaughtCard.Position = UDim2.new(1, -18, 0.5, 0)
+    CaughtCard.Size = UDim2.fromOffset(240, 132)
+    CaughtCard.ZIndex = 300
     CaughtCard.Visible = false
 
     local CaughtList = Instance.new("ScrollingFrame")
