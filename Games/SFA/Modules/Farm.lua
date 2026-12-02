@@ -243,6 +243,8 @@ return function(Context)
     local LastReachWallPart = nil
     local ReachWallRejectLogged = {}
     local AutoAimDebugWarnAt = {}
+    local LastAimedCameraCFrame = nil
+    local FrozenShotCameraCFrame = nil
 
     local function AutoAimDebugWarn(reason, ...)
         local now = os.clock()
@@ -1256,9 +1258,12 @@ return function(Context)
     end
 
     local function ApplyCameraAim(camera, aimPosition)
-        -- Original direct camera CFrame aiming; leave CameraType under Roblox control.
+        -- Keep Roblox's camera type untouched, but remember the last aimed view
+        -- so it can remain visible after the shot while the player returns to ZoneGlow.
         local cameraPosition = camera.CFrame.Position
-        camera.CFrame = CFrame.lookAt(cameraPosition, aimPosition)
+        local aimedCFrame = CFrame.lookAt(cameraPosition, aimPosition)
+        camera.CFrame = aimedCFrame
+        LastAimedCameraCFrame = aimedCFrame
     end
 
     local function StopAutoAim()
@@ -1270,6 +1275,8 @@ return function(Context)
         CurrentTarget = nil
         CurrentTargetEntry = nil
         CurrentAimPosition = nil
+        LastAimedCameraCFrame = nil
+        FrozenShotCameraCFrame = nil
         if AutoAimRenderBound then
             pcall(function()
                 RunService:UnbindFromRenderStep(AUTO_AIM_BIND_NAME)
@@ -1305,6 +1312,8 @@ return function(Context)
         CurrentTarget = nil
         CurrentTargetEntry = nil
         CurrentAimPosition = nil
+        LastAimedCameraCFrame = nil
+        FrozenShotCameraCFrame = nil
         CachedFloorBounds = nil
         CachedAccessibleStages = nil
         LastReachWallPart = nil
@@ -1405,6 +1414,7 @@ return function(Context)
 
                     if herdId and herdShoot and herdShoot:IsA("RemoteEvent") then
                         HerdShootFired = true
+                        FrozenShotCameraCFrame = LastAimedCameraCFrame or camera.CFrame
                         AutoAimPhase = "PostFire"
 
                         task.spawn(function()
@@ -1516,7 +1526,7 @@ return function(Context)
 
                 -- Keep the last valid target through brief scan gaps and update its
                 -- live position every frame so the camera follows moving animals.
-                if (AutoAimPhase == "Scanning" or AutoAimPhase == "PostFire")
+                if AutoAimPhase == "Scanning"
                     and CurrentTarget and CurrentTarget.Parent then
                     local positionOk, livePosition = pcall(function()
                         local boxCFrame = CurrentTarget:GetBoundingBox()
@@ -1546,6 +1556,13 @@ return function(Context)
                         CurrentTarget = nil
                         CurrentTargetEntry = nil
                         CurrentAimPosition = nil
+                    end
+
+                    -- Freeze the exact view from the moment the shot was sent.
+                    -- Keep it through PostFire/return movement so hit effects remain visible.
+                    local heldCameraCFrame = FrozenShotCameraCFrame or LastAimedCameraCFrame
+                    if heldCameraCFrame then
+                        camera.CFrame = heldCameraCFrame
                     end
                 end
             end
@@ -1605,6 +1622,7 @@ return function(Context)
                 CachedFloorBounds = nil
                 CachedAccessibleStages = nil
                 LastReachWallPart = nil
+                FrozenShotCameraCFrame = nil
                 AutoAimPhase = "Scanning"
                 SetAutoAimStatus("Rescanning HerdView", false)
 
