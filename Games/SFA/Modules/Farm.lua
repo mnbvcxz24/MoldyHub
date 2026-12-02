@@ -980,13 +980,11 @@ return function(Context)
                         and GetNearestReachWallPart(wallParts, root.Position)
 
                     if not root then
-                        AutoAimDebugWarn("Scan blocked: HumanoidRootPart is missing.")
-                        CurrentTarget, CurrentAimPosition = nil, nil
-                        SetAutoAimStatus("Waiting for character", false)
+                        AutoAimDebugWarn("Scan blocked: HumanoidRootPart is missing; retaining the current live target if available.")
+                        SetAutoAimStatus(CurrentTarget and "Keeping target: " .. CurrentTarget.Name or "Waiting for character", CurrentTarget ~= nil)
                     elseif not wallPart then
-                        AutoAimDebugWarn("Scan blocked: no ReachWall part was found.")
-                        CurrentTarget, CurrentAimPosition = nil, nil
-                        SetAutoAimStatus("ReachWall not found", false)
+                        AutoAimDebugWarn("Scan blocked: no ReachWall part was found; retaining the current live target if available.")
+                        SetAutoAimStatus(CurrentTarget and "Keeping target: " .. CurrentTarget.Name or "ReachWall not found", CurrentTarget ~= nil)
                     else
                         if wallPart ~= LastReachWallPart
                             or not CachedFloorBounds
@@ -998,9 +996,8 @@ return function(Context)
                         end
 
                         if not CachedFloorBounds or #CachedFloorBounds == 0 then
-                            AutoAimDebugWarn("Scan blocked: no accessible stage floors on the player's ReachWall side.")
-                            CurrentTarget, CurrentAimPosition = nil, nil
-                            SetAutoAimStatus("No accessible stage floors", false)
+                            AutoAimDebugWarn("Scan blocked: no accessible stage floors on the player's ReachWall side; retaining the current live target if available.")
+                            SetAutoAimStatus(CurrentTarget and "Keeping target: " .. CurrentTarget.Name or "No accessible stage floors", CurrentTarget ~= nil)
                         else
                             local foundTarget, foundAimPosition, _, _, foundTargetEntry =
                                 FindBestTarget(camera, wallPart, root.Position,
