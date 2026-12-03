@@ -208,7 +208,8 @@ return function(Context)
             or request or http_request
     end
 
-    local KnownRarityColors = {[6] = 0xA98CFF, [7] = 0x1D1D24, [8] = 0xFFE95A, [9] = 0xFF7AE8}
+    local KnownRarityColors = {[6] = 0xA98CFF, [7] = 0x8B5CF6, [8] = 0xFFE95A, [9] = 0xFF7AE8}
+    local RarityNameColors = {Cosmic = 0x8B5CF6}
     local function ToDiscordColor(value, fallback)
         if typeof(value) == "Color3" then
             return math.floor(value.R * 255) * 65536 + math.floor(value.G * 255) * 256 + math.floor(value.B * 255)
@@ -243,7 +244,7 @@ return function(Context)
         local biomeName = type(biome) == "table" and (biome.title or biome.name or biome.Name) or "Unknown"
         local rawColor = type(rarity) == "table" and (rarity.color or rarity.Color or rarity.hex or rarity.Hex) or nil
         return {Name = displayName, Rarity = tostring(rarityName), Biome = tostring(biomeName),
-            RarityName = tostring(rarityName), Color = ToDiscordColor(rawColor, KnownRarityColors[rarityId] or 0xA98CFF)}
+            RarityName = tostring(rarityName), Color = RarityNameColors[tostring(rarityName)] or ToDiscordColor(rawColor, KnownRarityColors[rarityId] or 0xA98CFF)}
     end
 
     local function SendEggBatch(entries)
@@ -282,7 +283,7 @@ return function(Context)
             end
         end
         if #embeds == 0 then return end
-        local payload = {username = "MoldyHub", content = #mentions > 0 and table.concat(mentions, " ") or nil,
+        local payload = {username = "Steal with Spider Arms - Egg Notifier", content = #mentions > 0 and table.concat(mentions, " ") or nil,
             allowed_mentions = {parse = {}, roles = roleIds}, embeds = embeds}
         local body = game:GetService("HttpService"):JSONEncode(payload)
         task.spawn(function()
