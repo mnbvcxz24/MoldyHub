@@ -67,7 +67,11 @@ return function(Context)
             if type(decoded.Webhook) ~= "table" then
                 return nil, "Webhook settings must be an object"
             end
-            local cleanWebhook = {RoleId = "", RarityRoleIds = {}}
+            local cleanWebhook = {WebhookUrl = "", RoleId = "", RarityRoleIds = {}}
+            if decoded.Webhook.WebhookUrl ~= nil then
+                if type(decoded.Webhook.WebhookUrl) ~= "string" then return nil, "Webhook URL must be text" end
+                cleanWebhook.WebhookUrl = decoded.Webhook.WebhookUrl:sub(1, 500)
+            end
             if decoded.Webhook.RoleId ~= nil then
                 if type(decoded.Webhook.RoleId) ~= "string" then
                     return nil, "Webhook Role ID must be text"
