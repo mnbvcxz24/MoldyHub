@@ -4,7 +4,7 @@ local BASE_URL = "https://raw.githubusercontent.com/mnbvcxz24/MoldyHub/main/Game
 local SharedEnv = type(getgenv) == "function" and getgenv() or _G
 local SWSA_VERSION = "v1.0.0"
 SharedEnv.__MoldyHubSWSAVersion = SWSA_VERSION
-local MODULES = {"Core", "UI", "Main", "Misc", "Settings", "Runtime"}
+local MODULES = {"Core", "UI", "Main", "Misc", "Webhook", "Settings", "Runtime"}
 
 pcall(function()
     local old = CORE_GUI:FindFirstChild("MoldyHub_SWSA_UI")
