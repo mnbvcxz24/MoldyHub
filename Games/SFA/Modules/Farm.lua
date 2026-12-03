@@ -2061,20 +2061,43 @@ return function(Context)
             return false
         end
 
+        -- Subscribe before setting Health so a fast CharacterAdded event cannot be missed.
+        local newCharacter = nil
+        local characterAddedConnection = TrainingPlayer.CharacterAdded:Connect(function(character)
+            if character ~= oldCharacter then
+                newCharacter = character
+            end
+        end)
+
         SetTrainingStatus("Respawning from ZoneGlow...")
         local ok, err = pcall(function()
-            humanoid:ChangeState(Enum.HumanoidStateType.Dead)
+            humanoid.Health = 0
         end)
         if not ok then
+            characterAddedConnection:Disconnect()
             warn("[SFA AutoTraining] Respawn request failed:", err)
             return false
         end
 
-        local newCharacter = TrainingPlayer.CharacterAdded:Wait()
-        if not AutoTrainingEnabled or AutoTrainingToken ~= token or Runtime.Stopped then return false end
-        if newCharacter == oldCharacter then
-            newCharacter = TrainingPlayer.CharacterAdded:Wait()
+        -- Wait for Roblox's normal death/respawn pipeline instead of forcing the
+        -- Humanoid into the Dead state, which could leave the old body behind.
+        local respawnDeadline = os.clock() + 15
+        while not newCharacter and os.clock() < respawnDeadline
+            and AutoTrainingEnabled and AutoTrainingToken == token and not Runtime.Stopped do
+            task.wait(0.1)
         end
+        characterAddedConnection:Disconnect()
+
+        if not AutoTrainingEnabled or AutoTrainingToken ~= token or Runtime.Stopped then
+            return false
+        end
+        if not newCharacter then
+            warn("[SFA AutoTraining] Respawn timed out waiting for CharacterAdded.")
+            SetTrainingStatus("Respawn timed out")
+            return false
+        end
+
+        -- Give the new character a moment to finish loading before the next cycle.
         task.wait(1)
         return true
     end
