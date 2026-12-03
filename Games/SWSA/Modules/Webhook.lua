@@ -331,13 +331,13 @@ return function(Context)
         -- Keep the batch heading outside the embeds; each egg gets its own named embed.
         local embeds = {}
         for index, egg in ipairs(eggs) do
-            local description = "**Rarity:** " .. egg.Rarity .. "\\n**Biome:** " .. egg.Biome
+            local description = "**Rarity:** " .. egg.Rarity .. "\n**Biome:** " .. egg.Biome
             local embed = {title = egg.Name, description = description, color = egg.Color}
             if index == #eggs then embed.footer = {text = "Steal with Spider Arms • Egg Notifier"} end
             table.insert(embeds, embed)
         end
         local heading = "**Egg Spawned • " .. tostring(#eggs) .. "**"
-        if #mentions > 0 then heading = heading .. "\\n" .. table.concat(mentions, " ") end
+        if #mentions > 0 then heading = heading .. "\n" .. table.concat(mentions, " ") end
         local payload = {username = "Steal with Spider Arms - Egg Notifier", content = heading,
             allowed_mentions = {parse = {}, roles = roleIds}, embeds = embeds}
         local body = game:GetService("HttpService"):JSONEncode(payload)
