@@ -63,6 +63,29 @@ return function(Context)
             end
         end
         decoded.Toggles = cleanToggles
+        if decoded.Webhook ~= nil then
+            if type(decoded.Webhook) ~= "table" then
+                return nil, "Webhook settings must be an object"
+            end
+            local cleanWebhook = {RoleId = "", RarityRoleIds = {}}
+            if decoded.Webhook.RoleId ~= nil then
+                if type(decoded.Webhook.RoleId) ~= "string" then
+                    return nil, "Webhook Role ID must be text"
+                end
+                cleanWebhook.RoleId = decoded.Webhook.RoleId:sub(1, 32)
+            end
+            if decoded.Webhook.RarityRoleIds ~= nil then
+                if type(decoded.Webhook.RarityRoleIds) ~= "table" then
+                    return nil, "Rarity Role IDs must be an object"
+                end
+                for rarity, roleId in pairs(decoded.Webhook.RarityRoleIds) do
+                    if type(rarity) == "string" and type(roleId) == "string" then
+                        cleanWebhook.RarityRoleIds[rarity] = roleId:sub(1, 32)
+                    end
+                end
+            end
+            decoded.Webhook = cleanWebhook
+        end
         return decoded
     end
 
@@ -180,6 +203,7 @@ return function(Context)
         SidebarNames = {
             "Main",
             "Misc",
+            "Webhook",
             "Settings"
         }
     }
