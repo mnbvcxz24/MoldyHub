@@ -217,8 +217,8 @@ return function(Context)
     local DEFAULT_SCAN_TIME = 10
     local MIN_SCAN_TIME = 1
     local MAX_SCAN_TIME = 10
-    local FLOOR_HORIZONTAL_PADDING = 8
-    local MAX_HEIGHT_ABOVE_FLOOR = 100
+    local STAGE_HORIZONTAL_PADDING = 8
+    local STAGE_VERTICAL_PADDING = 8
 
     local AutoAimEnabled = false
     local AutoAimRenderBound = false
@@ -229,7 +229,7 @@ return function(Context)
     local HerdShootFired = false
     local CurrentTarget = nil
     local CurrentAimPosition = nil
-    local CachedFloorBounds = nil
+    local CachedStageBounds = nil
     local CachedAccessibleStages = nil
     local ScanTime = DEFAULT_SCAN_TIME
     local TargetBestRarity = true
@@ -719,13 +719,12 @@ return function(Context)
         return sameSide, characterSide, animalSide, axis
     end
 
-    local function GetAccessibleStageFloors(wallPart, characterPosition)
+    local function GetAccessibleStages(wallPart, characterPosition)
         local stages = workspace:FindFirstChild("Stages")
         if not stages or not wallPart then return {}, {} end
 
-        local floorBounds = {}
+        local stageBounds = {}
         local accessibleStages = {}
-        local stageCount = 0
 
         for _, stage in ipairs(stages:GetChildren()) do
             local stageName = stage:GetAttribute("StageName")
@@ -734,63 +733,36 @@ return function(Context)
             end
 
             local stageKey = NormalizeKey(StripRichText(stageName))
-            local stageFloors = {}
-
-            for _, descendant in ipairs(stage:GetDescendants()) do
-                if descendant.Name:match("^Floor_%d+$") then
-                    local bounds = GetInstanceBounds(descendant)
-                    if bounds then
-                        table.insert(stageFloors, bounds)
-                    end
-                end
-            end
-
-            if #stageFloors > 0 then
-                -- A stage is eligible only when its floor area is on the
-                -- player's side of the ReachWall boundary.
-                local stageMinX, stageMaxX = math.huge, -math.huge
-                local stageMinY, stageMaxY = math.huge, -math.huge
-                local stageMinZ, stageMaxZ = math.huge, -math.huge
-                for _, bounds in ipairs(stageFloors) do
-                    stageMinX = math.min(stageMinX, bounds.MinX)
-                    stageMaxX = math.max(stageMaxX, bounds.MaxX)
-                    stageMinY = math.min(stageMinY, bounds.MinY)
-                    stageMaxY = math.max(stageMaxY, bounds.MaxY)
-                    stageMinZ = math.min(stageMinZ, bounds.MinZ)
-                    stageMaxZ = math.max(stageMaxZ, bounds.MaxZ)
-                end
-
+            local bounds = GetInstanceBounds(stage)
+            if stageKey ~= "" and bounds then
                 local stageCenter = Vector3.new(
-                    (stageMinX + stageMaxX) * 0.5,
-                    (stageMinY + stageMaxY) * 0.5,
-                    (stageMinZ + stageMaxZ) * 0.5
+                    (bounds.MinX + bounds.MaxX) * 0.5,
+                    (bounds.MinY + bounds.MaxY) * 0.5,
+                    (bounds.MinZ + bounds.MaxZ) * 0.5
                 )
                 local sameSide = IsValidReachWallSide(wallPart, characterPosition, stageCenter)
 
                 if sameSide then
                     accessibleStages[stageKey] = true
-                    stageCount = stageCount + 1
-                    for _, bounds in ipairs(stageFloors) do
-                        table.insert(floorBounds, bounds)
-                    end
+                    table.insert(stageBounds, bounds)
                 end
             end
         end
 
-        return floorBounds, accessibleStages
+        return stageBounds, accessibleStages
     end
 
-    local function IsAnimalAboveAnyFloor(position, floorBounds)
-        for _, bounds in ipairs(floorBounds) do
-            local padding = FLOOR_HORIZONTAL_PADDING
+    local function IsAnimalInsideAnyStage(position, stageBounds)
+        for _, bounds in ipairs(stageBounds) do
+            local padding = STAGE_HORIZONTAL_PADDING
             local withinX = position.X >= bounds.MinX - padding
                 and position.X <= bounds.MaxX + padding
             local withinZ = position.Z >= bounds.MinZ - padding
                 and position.Z <= bounds.MaxZ + padding
-            local aboveFloor = position.Y >= bounds.MaxY - 2
-                and position.Y <= bounds.MaxY + MAX_HEIGHT_ABOVE_FLOOR
+            local withinY = position.Y >= bounds.MinY - STAGE_VERTICAL_PADDING
+                and position.Y <= bounds.MaxY + STAGE_VERTICAL_PADDING
 
-            if withinX and withinZ and aboveFloor then
+            if withinX and withinZ and withinY then
                 return true
             end
         end
@@ -899,7 +871,7 @@ return function(Context)
         return SelectedTiers[NormalizeKey(creatureEntry.tier)] == true
     end
 
-    local function FindBestTarget(camera, wallPart, characterPosition, floorBounds, accessibleStages)
+    local function FindBestTarget(camera, wallPart, characterPosition, stageBounds, accessibleStages)
         local herdView = workspace:FindFirstChild("HerdView")
         if not herdView then
             AutoAimDebugWarn("Cannot scan: workspace.HerdView is missing.")
@@ -929,11 +901,11 @@ return function(Context)
 
                     if ok and pivot then
                         local animalPosition = pivot.Position
-                        local isAboveFloor = IsAnimalAboveAnyFloor(animalPosition, floorBounds)
+                        local isInsideStage = IsAnimalInsideAnyStage(animalPosition, stageBounds)
                         local isValidSide, characterSide, animalSide, wallAxis =
                             IsValidReachWallSide(wallPart, characterPosition, animalPosition)
 
-                        if isAboveFloor and isValidSide then
+                        if isInsideStage and isValidSide then
                             local aimPosition = animalPosition
                             local boxOk, boxCFrame = pcall(function()
                                 local box = animal:GetBoundingBox()
@@ -968,7 +940,7 @@ return function(Context)
                                 end
                             end
                         else
-                            if not isAboveFloor then rejectedByFloor += 1 end
+                            if not isInsideStage then rejectedByFloor += 1 end
                             if not isValidSide then rejectedByWall += 1 end
                         end
                     end
@@ -992,7 +964,7 @@ return function(Context)
                     return selected
                 end)(), ", "))
         elseif not bestModel and (rejectedByFloor > 0 or rejectedByWall > 0) then
-            AutoAimDebugWarn("No target passed position filters. Below/outside floor:", rejectedByFloor,
+            AutoAimDebugWarn("No target passed position filters. Outside accessible stage bounds:", rejectedByFloor,
                 "opposite ReachWall side:", rejectedByWall)
         end
 
@@ -1038,8 +1010,8 @@ return function(Context)
             and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
         local wallParts = root and GetReachWallParts()
         local wallPart = root and wallParts and GetNearestReachWallPart(wallParts, root.Position)
-        if not herdView or not root or not wallPart or not CachedFloorBounds
-            or #CachedFloorBounds == 0 then
+        if not herdView or not root or not wallPart or not CachedStageBounds
+            or #CachedStageBounds == 0 then
             ClearRarityESP()
             return
         end
@@ -1052,7 +1024,7 @@ return function(Context)
             local entry = matchedEntries[animal]
             local pivotOk, pivot = pcall(function() return animal:GetPivot() end)
             if animal.Parent and pivotOk and pivot
-                and IsAnimalAboveAnyFloor(pivot.Position, CachedFloorBounds) then
+                and IsAnimalInsideAnyStage(pivot.Position, CachedStageBounds) then
                 local validSide = IsValidReachWallSide(wallPart, root.Position, pivot.Position)
                 if validSide then
                     local adornee = GetESPAdornee(animal)
@@ -1362,7 +1334,7 @@ return function(Context)
         LastAimedCameraCFrame = nil
         FrozenShotCameraCFrame = nil
         RestoreScopeCamera()
-        CachedFloorBounds = nil
+        CachedStageBounds = nil
         CachedAccessibleStages = nil
         LastReachWallPart = nil
 
@@ -1404,21 +1376,21 @@ return function(Context)
                         SetAutoAimStatus(CurrentTarget and "Keeping target: " .. CurrentTarget.Name or "ReachWall not found", CurrentTarget ~= nil)
                     else
                         if wallPart ~= LastReachWallPart
-                            or not CachedFloorBounds
+                            or not CachedStageBounds
                             or now - LastFloorRefreshAt >= 3 then
                             LastReachWallPart = wallPart
                             LastFloorRefreshAt = now
-                            CachedFloorBounds, CachedAccessibleStages =
-                                GetAccessibleStageFloors(wallPart, root.Position)
+                            CachedStageBounds, CachedAccessibleStages =
+                                GetAccessibleStages(wallPart, root.Position)
                         end
 
-                        if not CachedFloorBounds or #CachedFloorBounds == 0 then
+                        if not CachedStageBounds or #CachedStageBounds == 0 then
                             AutoAimDebugWarn("Scan blocked: no accessible stage floors on the player's ReachWall side; retaining the current live target if available.")
                             SetAutoAimStatus(CurrentTarget and "Keeping target: " .. CurrentTarget.Name or "No accessible stage floors", CurrentTarget ~= nil)
                         else
                             local foundTarget, foundAimPosition, _, _, foundTargetEntry =
                                 FindBestTarget(camera, wallPart, root.Position,
-                                    CachedFloorBounds, CachedAccessibleStages or {})
+                                    CachedStageBounds, CachedAccessibleStages or {})
                             if foundTarget and foundAimPosition then
                                 CurrentTarget, CurrentTargetEntry, CurrentAimPosition = foundTarget, foundTargetEntry, foundAimPosition
                                 SetAutoAimStatus("Best target: " .. CurrentTarget.Name, true)
@@ -1674,7 +1646,7 @@ return function(Context)
                 LastFloorRefreshAt = 0
                 AutoAimScanStartedAt = os.clock()
                 HerdShootFired = false
-                CachedFloorBounds = nil
+                CachedStageBounds = nil
                 CachedAccessibleStages = nil
                 LastReachWallPart = nil
                 FrozenShotCameraCFrame = nil
