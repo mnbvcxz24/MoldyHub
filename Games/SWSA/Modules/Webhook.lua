@@ -2,12 +2,14 @@
 -- This page stores Discord role IDs for the webhook notifier.
 return function(Context)
     local Page = CreatePage(3, "Webhook")
-    local Card = CreateCard(Page, "Webhook", "Configure optional role mentions for each rarity.")
+    local Card = CreateCard(Page, "Webhook", "Send one Discord notification for each egg-spawn batch.")
 
     WebhookSettings = type(SavedConfig.Webhook) == "table" and SavedConfig.Webhook or {
+        WebhookUrl = "",
         RoleId = "",
         RarityRoleIds = {},
     }
+    WebhookSettings.WebhookUrl = type(WebhookSettings.WebhookUrl) == "string" and WebhookSettings.WebhookUrl or ""
     WebhookSettings.RoleId = type(WebhookSettings.RoleId) == "string" and WebhookSettings.RoleId or ""
     WebhookSettings.RarityRoleIds = type(WebhookSettings.RarityRoleIds) == "table"
         and WebhookSettings.RarityRoleIds or {}
@@ -39,9 +41,24 @@ return function(Context)
         return input
     end
 
-    local roleLabel = Create("TextLabel", {
+    local urlLabel = Create("TextLabel", {
         Parent = Card,
         Position = UDim2.fromOffset(11, 65),
+        Size = UDim2.new(1, -22, 0, 14),
+        BackgroundTransparency = 1,
+        Text = "DISCORD WEBHOOK URL",
+        TextColor3 = Theme.Gray,
+        Font = Enum.Font.GothamMedium,
+        TextSize = 8,
+        TextXAlignment = Enum.TextXAlignment.Left
+    })
+    local urlInput = CreateRoleInput(Card, UDim2.fromOffset(11, 82), UDim2.new(1, -22, 0, 27),
+        "https://discord.com/api/webhooks/...", WebhookSettings.WebhookUrl, function(value)
+            WebhookSettings.WebhookUrl = value
+        end)
+    local roleLabel = Create("TextLabel", {
+        Parent = Card,
+        Position = UDim2.fromOffset(11, 119),
         Size = UDim2.new(1, -22, 0, 14),
         BackgroundTransparency = 1,
         Text = "ROLE ID (OPTIONAL)",
@@ -52,7 +69,7 @@ return function(Context)
     })
     local roleInput = CreateRoleInput(
         Card,
-        UDim2.fromOffset(11, 82),
+        UDim2.fromOffset(11, 136),
         UDim2.new(1, -22, 0, 27),
         "Enter Role ID (optional)",
         WebhookSettings.RoleId,
@@ -63,7 +80,7 @@ return function(Context)
 
     Create("TextLabel", {
         Parent = Card,
-        Position = UDim2.fromOffset(11, 119),
+        Position = UDim2.fromOffset(11, 173),
         Size = UDim2.new(1, -22, 0, 16),
         BackgroundTransparency = 1,
         Text = "RARITY ROLE IDS",
@@ -76,7 +93,7 @@ return function(Context)
     local rarityGrid = Create("Frame", {
         Name = "RarityRoleGrid",
         Parent = Card,
-        Position = UDim2.fromOffset(11, 140),
+        Position = UDim2.fromOffset(11, 194),
         Size = UDim2.new(1, -22, 0, 0),
         BackgroundTransparency = 1
     })
@@ -89,12 +106,14 @@ return function(Context)
 
     local function FindRaritySource()
         local replicatedStorage = game:GetService("ReplicatedStorage")
-        local source = replicatedStorage:FindFirstChild("Rarities", true)
+        local petGame = replicatedStorage:FindFirstChild("PetGame")
+        local source = petGame and petGame:FindFirstChild("Data")
         if source and source:IsA("ModuleScript") then
             local ok, data = pcall(require, source)
             if ok and type(data) == "table" then
                 local names = {}
-                for key, value in pairs(data) do
+                local rarityTable = type(data.Rarities) == "table" and data.Rarities or data
+                for key, value in pairs(rarityTable) do
                     local name = type(value) == "table" and (value.Name or value.name or value.Title or value.title)
                         or (type(key) == "string" and key or nil)
                     if type(name) == "string" and name ~= "" then
@@ -181,6 +200,107 @@ return function(Context)
         rarityGrid.Size = UDim2.new(1, -22, 0, math.ceil(#rarityNames / 2) * 55 - 7)
     end
 
+    -- One EggSpawned callback is one batch and produces one Discord message.
+    local function GetRequestFunction()
+        local synApi = RuntimeEnv.syn
+        return RuntimeEnv.request or RuntimeEnv.http_request
+            or (type(synApi) == "table" and synApi.request)
+            or request or http_request
+    end
+
+    local KnownRarityColors = {[6] = 0xA98CFF, [7] = 0x1D1D24, [8] = 0xFFE95A, [9] = 0xFF7AE8}
+    local function ToDiscordColor(value, fallback)
+        if typeof(value) == "Color3" then
+            return math.floor(value.R * 255) * 65536 + math.floor(value.G * 255) * 256 + math.floor(value.B * 255)
+        end
+        if type(value) == "number" then return math.floor(value) end
+        if type(value) == "string" then
+            local hex = value:gsub("#", "")
+            if #hex == 6 then return tonumber(hex, 16) or fallback end
+        end
+        return fallback
+    end
+
+    local function ResolveEgg(entry, data)
+        if type(entry) ~= "string" then return nil end
+        local eggKey, rarityText = entry:match("^(.*):(%d+)$")
+        if not eggKey then return nil end
+        local rarityId = tonumber(rarityText)
+        local ok, info = pcall(data.info, entry)
+        if not ok or type(info) ~= "table" then return nil end
+        local rarity = type(data.Rarities) == "table" and data.Rarities[info.rarity or rarityId] or nil
+        local biome = type(data.Biomes) == "table" and data.Biomes[info.biome] or nil
+        local displayName = eggKey
+        if type(data.eggName) == "function" then
+            local nameOk, name = pcall(data.eggName, entry)
+            if nameOk and type(name) == "string" and name ~= "" then displayName = name end
+        end
+        if not displayName:lower():match("egg$") then displayName = displayName .. " Egg" end
+        local rarityName = type(rarity) == "table" and (rarity.name or rarity.Name or rarity.title or rarity.Title) or ("Rarity " .. tostring(rarityId))
+        local biomeName = type(biome) == "table" and (biome.title or biome.name or biome.Name) or "Unknown"
+        local rawColor = type(rarity) == "table" and (rarity.color or rarity.Color or rarity.hex or rarity.Hex) or nil
+        return {Name = displayName, Rarity = tostring(rarityName), Biome = tostring(biomeName),
+            RarityName = tostring(rarityName), Color = ToDiscordColor(rawColor, KnownRarityColors[rarityId] or 0xA98CFF)}
+    end
+
+    local function SendEggBatch(entries)
+        local url = tostring(WebhookSettings.WebhookUrl or ""):gsub("^%s+", ""):gsub("%s+$", "")
+        if url == "" then return end
+        if not url:match("^https://discord%.com/api/webhooks/") and not url:match("^https://discordapp%.com/api/webhooks/") then
+            warn("[MoldyHub SWSA] Enter a valid Discord webhook URL.")
+            return
+        end
+        local requestFunction = GetRequestFunction()
+        if type(requestFunction) ~= "function" then warn("[MoldyHub SWSA] Executor HTTP request API is unavailable."); return end
+        local replicatedStorage = game:GetService("ReplicatedStorage")
+        local petGame = replicatedStorage:FindFirstChild("PetGame")
+        local dataModule = petGame and petGame:FindFirstChild("Data")
+        if not dataModule or not dataModule:IsA("ModuleScript") then warn("[MoldyHub SWSA] PetGame.Data was not found."); return end
+        local dataOk, data = pcall(require, dataModule)
+        if not dataOk or type(data) ~= "table" then warn("[MoldyHub SWSA] Could not load PetGame.Data: " .. tostring(data)); return end
+
+        local embeds, mentions, roleIds, seenRoles = {}, {}, {}, {}
+        local function AddRole(roleId)
+            roleId = tostring(roleId or "")
+            if roleId:match("^%d+$") and not seenRoles[roleId] then
+                seenRoles[roleId] = true
+                table.insert(mentions, "<@&" .. roleId .. ">")
+                table.insert(roleIds, roleId)
+            end
+        end
+        AddRole(WebhookSettings.RoleId)
+        for _, entry in ipairs(type(entries) == "table" and entries or {}) do
+            local egg = ResolveEgg(entry, data)
+            if egg then
+                AddRole((WebhookSettings.RarityRoleIds or {})[egg.RarityName])
+                table.insert(embeds, {title = "Egg Spawned",
+                    description = "**" .. egg.Name .. "**\n**" .. egg.Rarity .. "**\nBiome · " .. egg.Biome,
+                    color = egg.Color, footer = {text = "MoldyHub • Spawn Notifier"}})
+            end
+        end
+        if #embeds == 0 then return end
+        local payload = {username = "MoldyHub", content = #mentions > 0 and table.concat(mentions, " ") or nil,
+            allowed_mentions = {parse = {}, roles = roleIds}, embeds = embeds}
+        local body = game:GetService("HttpService"):JSONEncode(payload)
+        task.spawn(function()
+            local ok, response = pcall(requestFunction, {Url = url, Method = "POST",
+                Headers = {["Content-Type"] = "application/json"}, Body = body})
+            if not ok then warn("[MoldyHub SWSA] Webhook request failed: " .. tostring(response)); return end
+            local statusCode = type(response) == "table" and (response.StatusCode or response.Status) or nil
+            if statusCode and (statusCode < 200 or statusCode >= 300) then
+                warn("[MoldyHub SWSA] Discord returned HTTP " .. tostring(statusCode) .. ": " .. tostring(response.Body or ""))
+            end
+        end)
+    end
+
+    local eggSpawnEvent = game:GetService("ReplicatedStorage"):FindFirstChild("EggSpawned")
+    if eggSpawnEvent and eggSpawnEvent:IsA("RemoteEvent") then
+        TrackPersistentConnection(eggSpawnEvent.OnClientEvent:Connect(function(entries)
+            if not Runtime.Stopped then SendEggBatch(entries) end
+        end))
+    else
+        warn("[MoldyHub SWSA] ReplicatedStorage.EggSpawned RemoteEvent was not found.")
+    end
     if type(FinalizeCardHeights) == "function" then
         FinalizeCardHeights()
     end
