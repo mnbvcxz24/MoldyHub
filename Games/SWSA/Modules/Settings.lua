@@ -504,6 +504,7 @@ return function(Context)
             UIScale = UIScale.Scale,
             Toggles = {},
             Webhook = {
+                Enabled = WebhookSettings and WebhookSettings.Enabled ~= false or true,
                 WebhookUrl = WebhookSettings and WebhookSettings.WebhookUrl or "",
                 RoleId = WebhookSettings and WebhookSettings.RoleId or "",
                 RarityRoleIds = WebhookSettings and WebhookSettings.RarityRoleIds or {},
