@@ -112,7 +112,7 @@ return function(Context)
             local ok, data = pcall(require, source)
             if ok and type(data) == "table" then
                 local names = {}
-                local rarityTable = type(data.Rarities) == "table" and data.Rarities or data
+                local rarityTable = type(data.Rarities) == "table" and data.Rarities or {}
                 for key, value in pairs(rarityTable) do
                     local name = type(value) == "table" and (value.Name or value.name or value.Title or value.title)
                         or (type(key) == "string" and key or nil)
@@ -189,7 +189,7 @@ return function(Context)
             Parent = rarityGrid,
             Size = UDim2.new(1, 0, 0, 30),
             BackgroundTransparency = 1,
-            Text = "No rarity list found in ReplicatedStorage.",
+            Text = "No rarity list found in PetGame.Data.",
             TextColor3 = Theme.Gray,
             Font = Enum.Font.Gotham,
             TextSize = 8,
@@ -233,6 +233,9 @@ return function(Context)
         local displayName = eggKey
         if type(data.eggName) == "function" then
             local nameOk, name = pcall(data.eggName, entry)
+            if not nameOk or type(name) ~= "string" or name == "" then
+                nameOk, name = pcall(data.eggName, eggKey)
+            end
             if nameOk and type(name) == "string" and name ~= "" then displayName = name end
         end
         if not displayName:lower():match("egg$") then displayName = displayName .. " Egg" end
@@ -287,7 +290,7 @@ return function(Context)
                 Headers = {["Content-Type"] = "application/json"}, Body = body})
             if not ok then warn("[MoldyHub SWSA] Webhook request failed: " .. tostring(response)); return end
             local statusCode = type(response) == "table" and (response.StatusCode or response.Status) or nil
-            if statusCode and (statusCode < 200 or statusCode >= 300) then
+            if type(statusCode) == "number" and (statusCode < 200 or statusCode >= 300) then
                 warn("[MoldyHub SWSA] Discord returned HTTP " .. tostring(statusCode) .. ": " .. tostring(response.Body or ""))
             end
         end)
