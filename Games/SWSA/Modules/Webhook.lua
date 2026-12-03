@@ -211,10 +211,10 @@ return function(Context)
     -- Every rarity gets a visible accent, even if the game's metadata color is too dark.
     local KnownRarityColors = {[6] = 0xA98CFF, [7] = 0x8B5CF6, [8] = 0xFFE95A, [9] = 0xFF7AE8}
     local RarityNameColors = {
-        Common = 0xA6A6A6, Uncommon = 0x4CCB75, Rare = 0x45A4FF,
-        Epic = 0xA66BFF, Legendary = 0xFFC247, Mythic = 0xFF665E,
-        Cosmic = 0x8B5CF6, Secret = 0xFF62C0, Divine = 0x42D9D0,
-        Exotic = 0xF28C45, Celestial = 0x63B8FF, Godly = 0xF5D76E,
+        common = 0xA6A6A6, uncommon = 0x4CCB75, rare = 0x45A4FF,
+        epic = 0xA66BFF, legendary = 0xFFC247, mythic = 0xFF665E,
+        cosmic = 0x8B5CF6, secret = 0xFF62C0, divine = 0x42D9D0,
+        exotic = 0xF28C45, celestial = 0x63B8FF, godly = 0xF5D76E,
     }
     local function ToDiscordColor(value, fallback)
         local color
@@ -262,7 +262,7 @@ return function(Context)
         local rawColor = type(rarity) == "table" and (rarity.color or rarity.Color or rarity.hex or rarity.Hex) or nil
         local rarityKey = tostring(rarityName)
         local fallbackColor = KnownRarityColors[rarityId] or GeneratedRarityColor(rarityKey)
-        local color = RarityNameColors[rarityKey] or ToDiscordColor(rawColor, fallbackColor)
+        local color = RarityNameColors[string.lower(rarityKey)] or ToDiscordColor(rawColor, fallbackColor)
         return {Name = displayName, Rarity = rarityKey, Biome = tostring(biomeName),
             RarityName = rarityKey, Color = color}
     end
@@ -307,8 +307,8 @@ return function(Context)
         for index, egg in ipairs(eggs) do
             local title = index == 1 and ("Egg Spawned • " .. tostring(#eggs)) or egg.Name
             local description = index == 1
-                and ("**" .. egg.Name .. "**\\n**" .. egg.Rarity .. "**\\nBiome · " .. egg.Biome)
-                or ("**" .. egg.Rarity .. "**\\nBiome · " .. egg.Biome)
+                and ("**" .. egg.Name .. "**\n**" .. egg.Rarity .. "**\nBiome · " .. egg.Biome)
+                or ("**" .. egg.Rarity .. "**\nBiome · " .. egg.Biome)
             local embed = {title = title, description = description, color = egg.Color}
             if index == #eggs then embed.footer = {text = "Steal with Spider Arms • Egg Notifier"} end
             table.insert(embeds, embed)
