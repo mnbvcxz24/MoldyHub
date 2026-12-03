@@ -333,12 +333,12 @@ return function(Context)
         for index, egg in ipairs(eggs) do
             local description = "**Rarity:** " .. egg.Rarity .. "\n**Biome:** " .. egg.Biome
             local embed = {title = egg.Name, description = description, color = egg.Color}
-            if index == #eggs then embed.footer = {text = "Steal with Spider Arms • Egg Notifier"} end
+            embed.footer = {text = "Egg Notifier - MoldyHub"}
             table.insert(embeds, embed)
         end
         local heading = "**Egg Spawned • " .. tostring(#eggs) .. "**"
         if #mentions > 0 then heading = heading .. "\n" .. table.concat(mentions, " ") end
-        local payload = {username = "Steal with Spider Arms - Egg Notifier", content = heading,
+        local payload = {username = "Egg Notifier - MoldyHub", content = heading,
             allowed_mentions = {parse = {}, roles = roleIds}, embeds = embeds}
         local body = game:GetService("HttpService"):JSONEncode(payload)
         task.spawn(function()
