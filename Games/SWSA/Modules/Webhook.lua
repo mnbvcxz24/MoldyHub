@@ -208,18 +208,35 @@ return function(Context)
             or request or http_request
     end
 
+    -- Every rarity gets a visible accent, even if the game's metadata color is too dark.
     local KnownRarityColors = {[6] = 0xA98CFF, [7] = 0x8B5CF6, [8] = 0xFFE95A, [9] = 0xFF7AE8}
-    local RarityNameColors = {Cosmic = 0x8B5CF6}
+    local RarityNameColors = {
+        Common = 0xA6A6A6, Uncommon = 0x4CCB75, Rare = 0x45A4FF,
+        Epic = 0xA66BFF, Legendary = 0xFFC247, Mythic = 0xFF665E,
+        Cosmic = 0x8B5CF6, Secret = 0xFF62C0, Divine = 0x42D9D0,
+        Exotic = 0xF28C45, Celestial = 0x63B8FF, Godly = 0xF5D76E,
+    }
     local function ToDiscordColor(value, fallback)
+        local color
         if typeof(value) == "Color3" then
-            return math.floor(value.R * 255) * 65536 + math.floor(value.G * 255) * 256 + math.floor(value.B * 255)
-        end
-        if type(value) == "number" then return math.floor(value) end
-        if type(value) == "string" then
+            color = math.floor(value.R * 255) * 65536 + math.floor(value.G * 255) * 256 + math.floor(value.B * 255)
+        elseif type(value) == "number" then
+            color = math.floor(value)
+        elseif type(value) == "string" then
             local hex = value:gsub("#", "")
-            if #hex == 6 then return tonumber(hex, 16) or fallback end
+            if #hex == 6 then color = tonumber(hex, 16) end
         end
-        return fallback
+        if not color then return fallback end
+        local r, g, b = math.floor(color / 65536) % 256, math.floor(color / 256) % 256, color % 256
+        if math.max(r, g, b) < 105 then return fallback end
+        return color
+    end
+
+    local function GeneratedRarityColor(name)
+        local hash = 0
+        for index = 1, #name do hash = (hash * 31 + string.byte(name, index)) % 360 end
+        local rgb = Color3.fromHSV(hash / 360, 0.72, 0.96)
+        return math.floor(rgb.R * 255) * 65536 + math.floor(rgb.G * 255) * 256 + math.floor(rgb.B * 255)
     end
 
     local function ResolveEgg(entry, data)
@@ -243,8 +260,11 @@ return function(Context)
         local rarityName = type(rarity) == "table" and (rarity.name or rarity.Name or rarity.title or rarity.Title) or ("Rarity " .. tostring(rarityId))
         local biomeName = type(biome) == "table" and (biome.title or biome.name or biome.Name) or "Unknown"
         local rawColor = type(rarity) == "table" and (rarity.color or rarity.Color or rarity.hex or rarity.Hex) or nil
-        return {Name = displayName, Rarity = tostring(rarityName), Biome = tostring(biomeName),
-            RarityName = tostring(rarityName), Color = RarityNameColors[tostring(rarityName)] or ToDiscordColor(rawColor, KnownRarityColors[rarityId] or 0xA98CFF)}
+        local rarityKey = tostring(rarityName)
+        local fallbackColor = KnownRarityColors[rarityId] or GeneratedRarityColor(rarityKey)
+        local color = RarityNameColors[rarityKey] or ToDiscordColor(rawColor, fallbackColor)
+        return {Name = displayName, Rarity = rarityKey, Biome = tostring(biomeName),
+            RarityName = rarityKey, Color = color}
     end
 
     local function SendEggBatch(entries)
@@ -263,7 +283,7 @@ return function(Context)
         local dataOk, data = pcall(require, dataModule)
         if not dataOk or type(data) ~= "table" then warn("[MoldyHub SWSA] Could not load PetGame.Data: " .. tostring(data)); return end
 
-        local embeds, mentions, roleIds, seenRoles = {}, {}, {}, {}
+        local eggs, mentions, roleIds, seenRoles = {}, {}, {}, {}
         local function AddRole(roleId)
             roleId = tostring(roleId or "")
             if roleId:match("^%d+$") and not seenRoles[roleId] then
@@ -277,12 +297,22 @@ return function(Context)
             local egg = ResolveEgg(entry, data)
             if egg then
                 AddRole((WebhookSettings.RarityRoleIds or {})[egg.RarityName])
-                table.insert(embeds, {title = "Egg Spawned",
-                    description = "**" .. egg.Name .. "**\n**" .. egg.Rarity .. "**\nBiome · " .. egg.Biome,
-                    color = egg.Color, footer = {text = "MoldyHub • Spawn Notifier"}})
+                table.insert(eggs, egg)
             end
         end
-        if #embeds == 0 then return end
+        if #eggs == 0 then return end
+
+        -- A single Discord message contains one tidy, rarity-colored embed per egg.
+        local embeds = {}
+        for index, egg in ipairs(eggs) do
+            local title = index == 1 and ("Egg Spawned • " .. tostring(#eggs)) or egg.Name
+            local description = index == 1
+                and ("**" .. egg.Name .. "**\\n**" .. egg.Rarity .. "**\\nBiome · " .. egg.Biome)
+                or ("**" .. egg.Rarity .. "**\\nBiome · " .. egg.Biome)
+            local embed = {title = title, description = description, color = egg.Color}
+            if index == #eggs then embed.footer = {text = "Steal with Spider Arms • Egg Notifier"} end
+            table.insert(embeds, embed)
+        end
         local payload = {username = "Steal with Spider Arms - Egg Notifier", content = #mentions > 0 and table.concat(mentions, " ") or nil,
             allowed_mentions = {parse = {}, roles = roleIds}, embeds = embeds}
         local body = game:GetService("HttpService"):JSONEncode(payload)
