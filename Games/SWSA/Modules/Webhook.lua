@@ -328,18 +328,17 @@ return function(Context)
         end
         if #eggs == 0 then return end
 
-        -- A single Discord message contains one tidy, rarity-colored embed per egg.
+        -- Keep the batch heading outside the embeds; each egg gets its own named embed.
         local embeds = {}
         for index, egg in ipairs(eggs) do
-            local title = index == 1 and ("Egg Spawned • " .. tostring(#eggs)) or egg.Name
-            local description = index == 1
-                and ("**" .. egg.Name .. "**\n**" .. egg.Rarity .. "**\nBiome · " .. egg.Biome)
-                or ("**" .. egg.Rarity .. "**\nBiome · " .. egg.Biome)
-            local embed = {title = title, description = description, color = egg.Color}
+            local description = "**Rarity:** " .. egg.Rarity .. "\\n**Biome:** " .. egg.Biome
+            local embed = {title = egg.Name, description = description, color = egg.Color}
             if index == #eggs then embed.footer = {text = "Steal with Spider Arms • Egg Notifier"} end
             table.insert(embeds, embed)
         end
-        local payload = {username = "Steal with Spider Arms - Egg Notifier", content = #mentions > 0 and table.concat(mentions, " ") or nil,
+        local heading = "**Egg Spawned • " .. tostring(#eggs) .. "**"
+        if #mentions > 0 then heading = heading .. "\\n" .. table.concat(mentions, " ") end
+        local payload = {username = "Steal with Spider Arms - Egg Notifier", content = heading,
             allowed_mentions = {parse = {}, roles = roleIds}, embeds = embeds}
         local body = game:GetService("HttpService"):JSONEncode(payload)
         task.spawn(function()
