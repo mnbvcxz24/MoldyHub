@@ -5,14 +5,39 @@ return function(Context)
     local Card = CreateCard(Page, "Webhook", "Send one Discord notification for each egg-spawn batch.")
 
     WebhookSettings = type(SavedConfig.Webhook) == "table" and SavedConfig.Webhook or {
+        Enabled = true,
         WebhookUrl = "",
         RoleId = "",
         RarityRoleIds = {},
     }
+    WebhookSettings.Enabled = type(WebhookSettings.Enabled) == "boolean" and WebhookSettings.Enabled or true
     WebhookSettings.WebhookUrl = type(WebhookSettings.WebhookUrl) == "string" and WebhookSettings.WebhookUrl or ""
     WebhookSettings.RoleId = type(WebhookSettings.RoleId) == "string" and WebhookSettings.RoleId or ""
     WebhookSettings.RarityRoleIds = type(WebhookSettings.RarityRoleIds) == "table"
         and WebhookSettings.RarityRoleIds or {}
+
+    local webhookStatus = Create("TextLabel", {
+        Parent = Card,
+        Position = UDim2.fromOffset(11, 61),
+        Size = UDim2.new(1, -22, 0, 13),
+        BackgroundTransparency = 1,
+        Text = WebhookSettings.Enabled and "Status: Enabled" or "Status: Disabled",
+        TextColor3 = WebhookSettings.Enabled and Theme.Accent or Theme.Gray,
+        Font = Enum.Font.Gotham,
+        TextSize = 8,
+        TextXAlignment = Enum.TextXAlignment.Left
+    })
+    local webhookToggle = CreateToggle(Card, "", WebhookSettings.Enabled, function(enabled)
+        WebhookSettings.Enabled = enabled
+        webhookStatus.Text = enabled and "Status: Enabled" or "Status: Disabled"
+        webhookStatus.TextColor3 = enabled and Theme.Accent or Theme.Gray
+    end)
+    if webhookToggle then
+        webhookToggle.Position = UDim2.new(1, -58, 0, 7)
+        webhookToggle.Size = UDim2.fromOffset(48, 24)
+        local cardTitle = Card:FindFirstChildWhichIsA("TextLabel")
+        if cardTitle then cardTitle.Size = UDim2.new(1, -78, 0, 22) end
+    end
 
     local function CreateRoleInput(parent, position, size, placeholder, initialValue, onChanged)
         local input = Create("TextBox", {
@@ -43,7 +68,7 @@ return function(Context)
 
     local urlLabel = Create("TextLabel", {
         Parent = Card,
-        Position = UDim2.fromOffset(11, 65),
+        Position = UDim2.fromOffset(11, 80),
         Size = UDim2.new(1, -22, 0, 14),
         BackgroundTransparency = 1,
         Text = "DISCORD WEBHOOK URL",
@@ -52,13 +77,13 @@ return function(Context)
         TextSize = 8,
         TextXAlignment = Enum.TextXAlignment.Left
     })
-    local urlInput = CreateRoleInput(Card, UDim2.fromOffset(11, 82), UDim2.new(1, -22, 0, 27),
+    local urlInput = CreateRoleInput(Card, UDim2.fromOffset(11, 97), UDim2.new(1, -22, 0, 27),
         "https://discord.com/api/webhooks/...", WebhookSettings.WebhookUrl, function(value)
             WebhookSettings.WebhookUrl = value
         end)
     local roleLabel = Create("TextLabel", {
         Parent = Card,
-        Position = UDim2.fromOffset(11, 119),
+        Position = UDim2.fromOffset(11, 134),
         Size = UDim2.new(1, -22, 0, 14),
         BackgroundTransparency = 1,
         Text = "ROLE ID (OPTIONAL)",
@@ -69,7 +94,7 @@ return function(Context)
     })
     local roleInput = CreateRoleInput(
         Card,
-        UDim2.fromOffset(11, 136),
+        UDim2.fromOffset(11, 151),
         UDim2.new(1, -22, 0, 27),
         "Enter Role ID (optional)",
         WebhookSettings.RoleId,
@@ -80,7 +105,7 @@ return function(Context)
 
     Create("TextLabel", {
         Parent = Card,
-        Position = UDim2.fromOffset(11, 173),
+        Position = UDim2.fromOffset(11, 188),
         Size = UDim2.new(1, -22, 0, 16),
         BackgroundTransparency = 1,
         Text = "RARITY ROLE IDS",
@@ -93,7 +118,7 @@ return function(Context)
     local rarityGrid = Create("Frame", {
         Name = "RarityRoleGrid",
         Parent = Card,
-        Position = UDim2.fromOffset(11, 194),
+        Position = UDim2.fromOffset(11, 209),
         Size = UDim2.new(1, -22, 0, 0),
         BackgroundTransparency = 1
     })
@@ -268,6 +293,7 @@ return function(Context)
     end
 
     local function SendEggBatch(entries)
+        if WebhookSettings.Enabled ~= true then return end
         local url = tostring(WebhookSettings.WebhookUrl or ""):gsub("^%s+", ""):gsub("%s+$", "")
         if url == "" then return end
         if not url:match("^https://discord%.com/api/webhooks/") and not url:match("^https://discordapp%.com/api/webhooks/") then
