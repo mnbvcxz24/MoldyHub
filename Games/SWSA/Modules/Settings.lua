@@ -1,6 +1,6 @@
 -- SWSA SETTINGS: theme, scaling, anti-AFK, and auto-execute
 return function(Context)
-    local index = 3
+    local index = 4
     local name = "Settings"
     local Page = CreatePage(index, name)
 
@@ -503,6 +503,10 @@ return function(Context)
             Theme = ActiveThemeName,
             UIScale = UIScale.Scale,
             Toggles = {},
+            Webhook = {
+                RoleId = WebhookSettings and WebhookSettings.RoleId or "",
+                RarityRoleIds = WebhookSettings and WebhookSettings.RarityRoleIds or {},
+            },
         }
         for key, controller in pairs(ConfigToggleControllers) do
             if controller and type(controller.GetEnabled) == "function" then
