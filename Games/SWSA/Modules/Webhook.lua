@@ -333,7 +333,7 @@ return function(Context)
         for index, egg in ipairs(eggs) do
             local description = "**Rarity:** " .. egg.Rarity .. "\n**Biome:** " .. egg.Biome
             local embed = {title = egg.Name, description = description, color = egg.Color}
-            if index == #eggs then embed.footer = {text = "Steal with Spider Arms • Egg Notifier"} end
+            embed.footer = {text = "Steal with Spider Arms • Egg Notifier"}
             table.insert(embeds, embed)
         end
         local heading = "**Egg Spawned • " .. tostring(#eggs) .. "**"
