@@ -392,7 +392,7 @@ return function(Context)
         end))
     end
     CaughtCard.ZIndex = 300
-    CaughtCard.Visible = false
+    CaughtCard.Visible = true
     -- Keep the card's title and all child UI above its background layer.
     for _, descendant in ipairs(CaughtCard:GetDescendants()) do
         if descendant:IsA("GuiObject") then
@@ -413,6 +413,28 @@ return function(Context)
     CaughtList.CanvasSize = UDim2.new(0, 0, 0, 0)
     CaughtList.AutomaticCanvasSize = Enum.AutomaticSize.Y
     CaughtList.ScrollingDirection = Enum.ScrollingDirection.Y
+
+    -- Collapse the caught list while keeping the tracker active.
+    local CaughtCollapsed = false
+    local CaughtCollapseButton = Instance.new("TextButton")
+    CaughtCollapseButton.Name = "CaughtCollapseButton"
+    CaughtCollapseButton.Parent = CaughtCard
+    CaughtCollapseButton.ZIndex = 305
+    CaughtCollapseButton.Position = UDim2.new(1, -30, 0, 3)
+    CaughtCollapseButton.Size = UDim2.fromOffset(24, 22)
+    CaughtCollapseButton.BackgroundTransparency = 1
+    CaughtCollapseButton.BorderSizePixel = 0
+    CaughtCollapseButton.Text = "−"
+    CaughtCollapseButton.TextColor3 = Theme.Text
+    CaughtCollapseButton.Font = Enum.Font.GothamBold
+    CaughtCollapseButton.TextSize = 17
+    CaughtCollapseButton.AutoButtonColor = false
+    CaughtCollapseButton.MouseButton1Click:Connect(function()
+        CaughtCollapsed = not CaughtCollapsed
+        CaughtList.Visible = not CaughtCollapsed
+        CaughtCard.Size = UDim2.fromOffset(240, CaughtCollapsed and 30 or 145)
+        CaughtCollapseButton.Text = CaughtCollapsed and "+" or "−"
+    end)
 
     local CaughtLayout = Instance.new("UIListLayout")
     CaughtLayout.Parent = CaughtList
@@ -582,9 +604,9 @@ return function(Context)
             -- Connect first so a new catch cannot arrive between setup and listening.
             CaughtAddedConnection = petsList.ChildAdded:Connect(AddCaughtEntry)
 
-            -- Existing entries are the baseline; only entries added after tracking starts count as catches.
+            -- Populate existing pets first, then append new catches as they arrive.
             for _, child in ipairs(petsList:GetChildren()) do
-                CaughtSeen[child] = true
+                AddCaughtEntry(child)
             end
 
             while CaughtTracking and not Runtime.Stopped and CaughtPetsFolder == petsList do
@@ -597,6 +619,9 @@ return function(Context)
             end
         end)
     end
+
+    -- Keep caught-animal tracking active even when Auto Aim is off.
+    SetCaughtTracking(true)
 
     local TargetStatus = Instance.new("TextLabel")
     TargetStatus.Name = "TargetStatus"
@@ -1286,7 +1311,6 @@ return function(Context)
 
     local function StopAutoAim()
         ClearRarityESP()
-        SetCaughtTracking(false)
         AutoAimEnabled = false
         AutoAimCycleToken += 1
         AutoAimPhase = "Idle"
@@ -1319,7 +1343,6 @@ return function(Context)
         end
 
         AutoAimEnabled = true
-        SetCaughtTracking(true)
         AutoAimCycleToken += 1
         local thisCycleToken = AutoAimCycleToken
         local hasCompletedInitialZoneWait = false
