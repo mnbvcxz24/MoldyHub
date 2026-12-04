@@ -414,8 +414,16 @@ return function(Context)
     CaughtList.AutomaticCanvasSize = Enum.AutomaticSize.Y
     CaughtList.ScrollingDirection = Enum.ScrollingDirection.Y
 
-    -- Collapse the caught list while keeping the tracker active.
+    -- Pin the caught window to the right edge and let it collapse sideways
+    -- into a slim vertical handle without changing its height.
     local CaughtCollapsed = false
+    local CaughtTitleLabels = {}
+    for _, descendant in ipairs(CaughtCard:GetDescendants()) do
+        if descendant:IsA("TextLabel") and descendant.Text == "Caught animals" then
+            table.insert(CaughtTitleLabels, descendant)
+        end
+    end
+
     local CaughtCollapseButton = Instance.new("TextButton")
     CaughtCollapseButton.Name = "CaughtCollapseButton"
     CaughtCollapseButton.Parent = CaughtCard
@@ -424,16 +432,40 @@ return function(Context)
     CaughtCollapseButton.Size = UDim2.fromOffset(24, 22)
     CaughtCollapseButton.BackgroundTransparency = 1
     CaughtCollapseButton.BorderSizePixel = 0
-    CaughtCollapseButton.Text = "−"
+    CaughtCollapseButton.Text = "›"
     CaughtCollapseButton.TextColor3 = Theme.Text
     CaughtCollapseButton.Font = Enum.Font.GothamBold
-    CaughtCollapseButton.TextSize = 17
+    CaughtCollapseButton.TextSize = 20
     CaughtCollapseButton.AutoButtonColor = false
+
+    local CaughtTweenService = game:GetService("TweenService")
+    local function SetCaughtCollapsed(collapsed)
+        CaughtCollapsed = collapsed
+        CaughtList.Visible = not collapsed
+        for _, titleLabel in ipairs(CaughtTitleLabels) do
+            titleLabel.Visible = not collapsed
+        end
+
+        if collapsed then
+            CaughtCollapseButton.Position = UDim2.new(0, 4, 0, 0)
+            CaughtCollapseButton.Size = UDim2.new(1, -8, 1, 0)
+            CaughtCollapseButton.Text = "‹"
+        else
+            CaughtCollapseButton.Position = UDim2.new(1, -30, 0, 3)
+            CaughtCollapseButton.Size = UDim2.fromOffset(24, 22)
+            CaughtCollapseButton.Text = "›"
+        end
+
+        local targetSize = UDim2.fromOffset(collapsed and 32 or 240, 145)
+        CaughtTweenService:Create(
+            CaughtCard,
+            TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+            {Size = targetSize}
+        ):Play()
+    end
+
     CaughtCollapseButton.MouseButton1Click:Connect(function()
-        CaughtCollapsed = not CaughtCollapsed
-        CaughtList.Visible = not CaughtCollapsed
-        CaughtCard.Size = UDim2.fromOffset(240, CaughtCollapsed and 30 or 145)
-        CaughtCollapseButton.Text = CaughtCollapsed and "+" or "−"
+        SetCaughtCollapsed(not CaughtCollapsed)
     end)
 
     local CaughtLayout = Instance.new("UIListLayout")
