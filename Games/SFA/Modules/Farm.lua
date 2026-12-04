@@ -217,8 +217,8 @@ return function(Context)
     local DEFAULT_SCAN_TIME = 10
     local MIN_SCAN_TIME = 1
     local MAX_SCAN_TIME = 10
-    local FLOOR_HORIZONTAL_PADDING = 8
-    local MAX_HEIGHT_ABOVE_FLOOR = 100
+    local STAGE_HORIZONTAL_PADDING = 8
+    local STAGE_VERTICAL_PADDING = 8
 
     local AutoAimEnabled = false
     local AutoAimRenderBound = false
@@ -229,7 +229,7 @@ return function(Context)
     local HerdShootFired = false
     local CurrentTarget = nil
     local CurrentAimPosition = nil
-    local CachedFloorBounds = nil
+    local CachedStageBounds = nil
     local CachedAccessibleStages = nil
     local ScanTime = DEFAULT_SCAN_TIME
     local TargetBestRarity = true
@@ -245,6 +245,11 @@ return function(Context)
     local AutoAimDebugWarnAt = {}
     local LastAimedCameraCFrame = nil
     local FrozenShotCameraCFrame = nil
+    local ScopeCamera = nil
+    local ScopeCameraPosition = nil
+    local ScopeCameraPreviousType = nil
+    local ScopeCameraPreviousSubject = nil
+    local ScopeCameraLocked = false
 
     local function AutoAimDebugWarn(reason, ...)
         local now = os.clock()
@@ -387,7 +392,7 @@ return function(Context)
         end))
     end
     CaughtCard.ZIndex = 300
-    CaughtCard.Visible = false
+    CaughtCard.Visible = true
     -- Keep the card's title and all child UI above its background layer.
     for _, descendant in ipairs(CaughtCard:GetDescendants()) do
         if descendant:IsA("GuiObject") then
@@ -408,6 +413,28 @@ return function(Context)
     CaughtList.CanvasSize = UDim2.new(0, 0, 0, 0)
     CaughtList.AutomaticCanvasSize = Enum.AutomaticSize.Y
     CaughtList.ScrollingDirection = Enum.ScrollingDirection.Y
+
+    -- Collapse the caught list while keeping the tracker active.
+    local CaughtCollapsed = false
+    local CaughtCollapseButton = Instance.new("TextButton")
+    CaughtCollapseButton.Name = "CaughtCollapseButton"
+    CaughtCollapseButton.Parent = CaughtCard
+    CaughtCollapseButton.ZIndex = 305
+    CaughtCollapseButton.Position = UDim2.new(1, -30, 0, 3)
+    CaughtCollapseButton.Size = UDim2.fromOffset(24, 22)
+    CaughtCollapseButton.BackgroundTransparency = 1
+    CaughtCollapseButton.BorderSizePixel = 0
+    CaughtCollapseButton.Text = "−"
+    CaughtCollapseButton.TextColor3 = Theme.Text
+    CaughtCollapseButton.Font = Enum.Font.GothamBold
+    CaughtCollapseButton.TextSize = 17
+    CaughtCollapseButton.AutoButtonColor = false
+    CaughtCollapseButton.MouseButton1Click:Connect(function()
+        CaughtCollapsed = not CaughtCollapsed
+        CaughtList.Visible = not CaughtCollapsed
+        CaughtCard.Size = UDim2.fromOffset(240, CaughtCollapsed and 30 or 145)
+        CaughtCollapseButton.Text = CaughtCollapsed and "+" or "−"
+    end)
 
     local CaughtLayout = Instance.new("UIListLayout")
     CaughtLayout.Parent = CaughtList
@@ -502,7 +529,7 @@ return function(Context)
             end
 
             local function AddCaughtEntry(entry)
-                if not CaughtTracking or not entry or not entry:IsA("Frame")
+                if not CaughtTracking or not entry or not entry:IsA("GuiObject")
                     or entry.Parent ~= petsList or CaughtSeen[entry] then
                     return
                 end
@@ -577,9 +604,9 @@ return function(Context)
             -- Connect first so a new catch cannot arrive between setup and listening.
             CaughtAddedConnection = petsList.ChildAdded:Connect(AddCaughtEntry)
 
-            -- Existing entries are the baseline; only entries added after tracking starts count as catches.
+            -- Populate existing pets first, then append new catches as they arrive.
             for _, child in ipairs(petsList:GetChildren()) do
-                CaughtSeen[child] = true
+                AddCaughtEntry(child)
             end
 
             while CaughtTracking and not Runtime.Stopped and CaughtPetsFolder == petsList do
@@ -592,6 +619,9 @@ return function(Context)
             end
         end)
     end
+
+    -- Keep caught-animal tracking active even when Auto Aim is off.
+    SetCaughtTracking(true)
 
     local TargetStatus = Instance.new("TextLabel")
     TargetStatus.Name = "TargetStatus"
@@ -714,13 +744,12 @@ return function(Context)
         return sameSide, characterSide, animalSide, axis
     end
 
-    local function GetAccessibleStageFloors(wallPart, characterPosition)
+    local function GetAccessibleStages(wallPart, characterPosition)
         local stages = workspace:FindFirstChild("Stages")
         if not stages or not wallPart then return {}, {} end
 
-        local floorBounds = {}
+        local stageBounds = {}
         local accessibleStages = {}
-        local stageCount = 0
 
         for _, stage in ipairs(stages:GetChildren()) do
             local stageName = stage:GetAttribute("StageName")
@@ -729,63 +758,36 @@ return function(Context)
             end
 
             local stageKey = NormalizeKey(StripRichText(stageName))
-            local stageFloors = {}
-
-            for _, descendant in ipairs(stage:GetDescendants()) do
-                if descendant.Name:match("^Floor_%d+$") then
-                    local bounds = GetInstanceBounds(descendant)
-                    if bounds then
-                        table.insert(stageFloors, bounds)
-                    end
-                end
-            end
-
-            if #stageFloors > 0 then
-                -- A stage is eligible only when its floor area is on the
-                -- player's side of the ReachWall boundary.
-                local stageMinX, stageMaxX = math.huge, -math.huge
-                local stageMinY, stageMaxY = math.huge, -math.huge
-                local stageMinZ, stageMaxZ = math.huge, -math.huge
-                for _, bounds in ipairs(stageFloors) do
-                    stageMinX = math.min(stageMinX, bounds.MinX)
-                    stageMaxX = math.max(stageMaxX, bounds.MaxX)
-                    stageMinY = math.min(stageMinY, bounds.MinY)
-                    stageMaxY = math.max(stageMaxY, bounds.MaxY)
-                    stageMinZ = math.min(stageMinZ, bounds.MinZ)
-                    stageMaxZ = math.max(stageMaxZ, bounds.MaxZ)
-                end
-
+            local bounds = GetInstanceBounds(stage)
+            if stageKey ~= "" and bounds then
                 local stageCenter = Vector3.new(
-                    (stageMinX + stageMaxX) * 0.5,
-                    (stageMinY + stageMaxY) * 0.5,
-                    (stageMinZ + stageMaxZ) * 0.5
+                    (bounds.MinX + bounds.MaxX) * 0.5,
+                    (bounds.MinY + bounds.MaxY) * 0.5,
+                    (bounds.MinZ + bounds.MaxZ) * 0.5
                 )
                 local sameSide = IsValidReachWallSide(wallPart, characterPosition, stageCenter)
 
                 if sameSide then
                     accessibleStages[stageKey] = true
-                    stageCount = stageCount + 1
-                    for _, bounds in ipairs(stageFloors) do
-                        table.insert(floorBounds, bounds)
-                    end
+                    table.insert(stageBounds, bounds)
                 end
             end
         end
 
-        return floorBounds, accessibleStages
+        return stageBounds, accessibleStages
     end
 
-    local function IsAnimalAboveAnyFloor(position, floorBounds)
-        for _, bounds in ipairs(floorBounds) do
-            local padding = FLOOR_HORIZONTAL_PADDING
+    local function IsAnimalInsideAnyStage(position, stageBounds)
+        for _, bounds in ipairs(stageBounds) do
+            local padding = STAGE_HORIZONTAL_PADDING
             local withinX = position.X >= bounds.MinX - padding
                 and position.X <= bounds.MaxX + padding
             local withinZ = position.Z >= bounds.MinZ - padding
                 and position.Z <= bounds.MaxZ + padding
-            local aboveFloor = position.Y >= bounds.MaxY - 2
-                and position.Y <= bounds.MaxY + MAX_HEIGHT_ABOVE_FLOOR
+            local withinY = position.Y >= bounds.MinY - STAGE_VERTICAL_PADDING
+                and position.Y <= bounds.MaxY + STAGE_VERTICAL_PADDING
 
-            if withinX and withinZ and aboveFloor then
+            if withinX and withinZ and withinY then
                 return true
             end
         end
@@ -894,7 +896,7 @@ return function(Context)
         return SelectedTiers[NormalizeKey(creatureEntry.tier)] == true
     end
 
-    local function FindBestTarget(camera, wallPart, characterPosition, floorBounds, accessibleStages)
+    local function FindBestTarget(camera, wallPart, characterPosition, stageBounds, accessibleStages)
         local herdView = workspace:FindFirstChild("HerdView")
         if not herdView then
             AutoAimDebugWarn("Cannot scan: workspace.HerdView is missing.")
@@ -924,11 +926,11 @@ return function(Context)
 
                     if ok and pivot then
                         local animalPosition = pivot.Position
-                        local isAboveFloor = IsAnimalAboveAnyFloor(animalPosition, floorBounds)
+                        local isInsideStage = IsAnimalInsideAnyStage(animalPosition, stageBounds)
                         local isValidSide, characterSide, animalSide, wallAxis =
                             IsValidReachWallSide(wallPart, characterPosition, animalPosition)
 
-                        if isAboveFloor and isValidSide then
+                        if isInsideStage and isValidSide then
                             local aimPosition = animalPosition
                             local boxOk, boxCFrame = pcall(function()
                                 local box = animal:GetBoundingBox()
@@ -963,7 +965,7 @@ return function(Context)
                                 end
                             end
                         else
-                            if not isAboveFloor then rejectedByFloor += 1 end
+                            if not isInsideStage then rejectedByFloor += 1 end
                             if not isValidSide then rejectedByWall += 1 end
                         end
                     end
@@ -987,7 +989,7 @@ return function(Context)
                     return selected
                 end)(), ", "))
         elseif not bestModel and (rejectedByFloor > 0 or rejectedByWall > 0) then
-            AutoAimDebugWarn("No target passed position filters. Below/outside floor:", rejectedByFloor,
+            AutoAimDebugWarn("No target passed position filters. Outside accessible stage bounds:", rejectedByFloor,
                 "opposite ReachWall side:", rejectedByWall)
         end
 
@@ -1033,8 +1035,8 @@ return function(Context)
             and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
         local wallParts = root and GetReachWallParts()
         local wallPart = root and wallParts and GetNearestReachWallPart(wallParts, root.Position)
-        if not herdView or not root or not wallPart or not CachedFloorBounds
-            or #CachedFloorBounds == 0 then
+        if not herdView or not root or not wallPart or not CachedStageBounds
+            or #CachedStageBounds == 0 then
             ClearRarityESP()
             return
         end
@@ -1047,7 +1049,7 @@ return function(Context)
             local entry = matchedEntries[animal]
             local pivotOk, pivot = pcall(function() return animal:GetPivot() end)
             if animal.Parent and pivotOk and pivot
-                and IsAnimalAboveAnyFloor(pivot.Position, CachedFloorBounds) then
+                and IsAnimalInsideAnyStage(pivot.Position, CachedStageBounds) then
                 local validSide = IsValidReachWallSide(wallPart, root.Position, pivot.Position)
                 if validSide then
                     local adornee = GetESPAdornee(animal)
@@ -1257,18 +1259,58 @@ return function(Context)
         return highestCaughtId and (highestCaughtId + 1) or nil
     end
 
+    local function LockScopeCamera(camera)
+        if ScopeCameraLocked and ScopeCamera == camera then
+            return
+        end
+
+        -- Capture the game's completed scope view, not the character camera from
+        -- before the ZoneGlow transition. Keep its exact position and zoom.
+        if ScopeCameraLocked and ScopeCamera and ScopeCameraPreviousType then
+            pcall(function()
+                ScopeCamera.CameraType = ScopeCameraPreviousType
+                ScopeCamera.CameraSubject = ScopeCameraPreviousSubject
+            end)
+        end
+
+        ScopeCamera = camera
+        ScopeCameraPosition = camera.CFrame.Position
+        ScopeCameraPreviousType = camera.CameraType
+        ScopeCameraPreviousSubject = camera.CameraSubject
+        ScopeCameraLocked = true
+        camera.CameraType = Enum.CameraType.Scriptable
+    end
+
+    local function RestoreScopeCamera()
+        if ScopeCameraLocked and ScopeCamera then
+            pcall(function()
+                ScopeCamera.CameraType = ScopeCameraPreviousType or Enum.CameraType.Custom
+                ScopeCamera.CameraSubject = ScopeCameraPreviousSubject
+            end)
+        end
+        ScopeCamera = nil
+        ScopeCameraPosition = nil
+        ScopeCameraPreviousType = nil
+        ScopeCameraPreviousSubject = nil
+        ScopeCameraLocked = false
+    end
+
     local function ApplyCameraAim(camera, aimPosition)
-        -- Keep Roblox's camera type untouched, but remember the last aimed view
-        -- so it can remain visible after the shot while the player returns to ZoneGlow.
-        local cameraPosition = camera.CFrame.Position
-        local aimedCFrame = CFrame.lookAt(cameraPosition, aimPosition)
+        -- Aim from the game's scope-camera origin. Never derive the camera
+        -- position from the character or the current target.
+        if not ScopeCameraLocked or ScopeCamera ~= camera then
+            return
+        end
+        if camera.CameraType ~= Enum.CameraType.Scriptable then
+            camera.CameraType = Enum.CameraType.Scriptable
+        end
+        local aimedCFrame = CFrame.lookAt(ScopeCameraPosition, aimPosition)
         camera.CFrame = aimedCFrame
         LastAimedCameraCFrame = aimedCFrame
     end
 
     local function StopAutoAim()
         ClearRarityESP()
-        SetCaughtTracking(false)
         AutoAimEnabled = false
         AutoAimCycleToken += 1
         AutoAimPhase = "Idle"
@@ -1277,6 +1319,7 @@ return function(Context)
         CurrentAimPosition = nil
         LastAimedCameraCFrame = nil
         FrozenShotCameraCFrame = nil
+        RestoreScopeCamera()
         if AutoAimRenderBound then
             pcall(function()
                 RunService:UnbindFromRenderStep(AUTO_AIM_BIND_NAME)
@@ -1300,7 +1343,6 @@ return function(Context)
         end
 
         AutoAimEnabled = true
-        SetCaughtTracking(true)
         AutoAimCycleToken += 1
         local thisCycleToken = AutoAimCycleToken
         local hasCompletedInitialZoneWait = false
@@ -1314,7 +1356,8 @@ return function(Context)
         CurrentAimPosition = nil
         LastAimedCameraCFrame = nil
         FrozenShotCameraCFrame = nil
-        CachedFloorBounds = nil
+        RestoreScopeCamera()
+        CachedStageBounds = nil
         CachedAccessibleStages = nil
         LastReachWallPart = nil
 
@@ -1356,21 +1399,21 @@ return function(Context)
                         SetAutoAimStatus(CurrentTarget and "Keeping target: " .. CurrentTarget.Name or "ReachWall not found", CurrentTarget ~= nil)
                     else
                         if wallPart ~= LastReachWallPart
-                            or not CachedFloorBounds
+                            or not CachedStageBounds
                             or now - LastFloorRefreshAt >= 3 then
                             LastReachWallPart = wallPart
                             LastFloorRefreshAt = now
-                            CachedFloorBounds, CachedAccessibleStages =
-                                GetAccessibleStageFloors(wallPart, root.Position)
+                            CachedStageBounds, CachedAccessibleStages =
+                                GetAccessibleStages(wallPart, root.Position)
                         end
 
-                        if not CachedFloorBounds or #CachedFloorBounds == 0 then
+                        if not CachedStageBounds or #CachedStageBounds == 0 then
                             AutoAimDebugWarn("Scan blocked: no accessible stage floors on the player's ReachWall side; retaining the current live target if available.")
                             SetAutoAimStatus(CurrentTarget and "Keeping target: " .. CurrentTarget.Name or "No accessible stage floors", CurrentTarget ~= nil)
                         else
                             local foundTarget, foundAimPosition, _, _, foundTargetEntry =
                                 FindBestTarget(camera, wallPart, root.Position,
-                                    CachedFloorBounds, CachedAccessibleStages or {})
+                                    CachedStageBounds, CachedAccessibleStages or {})
                             if foundTarget and foundAimPosition then
                                 CurrentTarget, CurrentTargetEntry, CurrentAimPosition = foundTarget, foundTargetEntry, foundAimPosition
                                 SetAutoAimStatus("Best target: " .. CurrentTarget.Name, true)
@@ -1601,6 +1644,13 @@ return function(Context)
                     break
                 end
 
+                -- The game switches to its zoomed scope camera during the initial
+                -- ZoneGlow wait. Lock only after that transition has completed.
+                local scopeCamera = workspace.CurrentCamera
+                if scopeCamera then
+                    LockScopeCamera(scopeCamera)
+                end
+
                 -- Begin a fresh scan from the current live HerdView contents.
                 -- FindBestTarget rebuilds its indexed model list from GetDescendants()
                 -- on every scan, so no model references from the previous cycle are reused.
@@ -1619,7 +1669,7 @@ return function(Context)
                 LastFloorRefreshAt = 0
                 AutoAimScanStartedAt = os.clock()
                 HerdShootFired = false
-                CachedFloorBounds = nil
+                CachedStageBounds = nil
                 CachedAccessibleStages = nil
                 LastReachWallPart = nil
                 FrozenShotCameraCFrame = nil
@@ -2034,20 +2084,43 @@ return function(Context)
             return false
         end
 
+        -- Subscribe before setting Health so a fast CharacterAdded event cannot be missed.
+        local newCharacter = nil
+        local characterAddedConnection = TrainingPlayer.CharacterAdded:Connect(function(character)
+            if character ~= oldCharacter then
+                newCharacter = character
+            end
+        end)
+
         SetTrainingStatus("Respawning from ZoneGlow...")
         local ok, err = pcall(function()
-            humanoid:ChangeState(Enum.HumanoidStateType.Dead)
+            humanoid.Health = 0
         end)
         if not ok then
+            characterAddedConnection:Disconnect()
             warn("[SFA AutoTraining] Respawn request failed:", err)
             return false
         end
 
-        local newCharacter = TrainingPlayer.CharacterAdded:Wait()
-        if not AutoTrainingEnabled or AutoTrainingToken ~= token or Runtime.Stopped then return false end
-        if newCharacter == oldCharacter then
-            newCharacter = TrainingPlayer.CharacterAdded:Wait()
+        -- Wait for Roblox's normal death/respawn pipeline instead of forcing the
+        -- Humanoid into the Dead state, which could leave the old body behind.
+        local respawnDeadline = os.clock() + 15
+        while not newCharacter and os.clock() < respawnDeadline
+            and AutoTrainingEnabled and AutoTrainingToken == token and not Runtime.Stopped do
+            task.wait(0.1)
         end
+        characterAddedConnection:Disconnect()
+
+        if not AutoTrainingEnabled or AutoTrainingToken ~= token or Runtime.Stopped then
+            return false
+        end
+        if not newCharacter then
+            warn("[SFA AutoTraining] Respawn timed out waiting for CharacterAdded.")
+            SetTrainingStatus("Respawn timed out")
+            return false
+        end
+
+        -- Give the new character a moment to finish loading before the next cycle.
         task.wait(1)
         return true
     end
@@ -2213,6 +2286,7 @@ return function(Context)
         CurrentUpgradeType = nil
 
         StopAutoAim()
+        SetCaughtTracking(false)
 
         if EggResultConnection and EggResultConnection.Connected then
             EggResultConnection:Disconnect()
