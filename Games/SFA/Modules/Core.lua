@@ -863,6 +863,25 @@ return function(Context)
     -- PAGE SYSTEM
     Pages = {}
     SidebarButtons = {}
+    PageOverlayClosers = {}
+
+    -- Dropdowns and popovers register a closer so navigation always dismisses
+    -- page-local overlays before another page becomes active.
+    function RegisterPageOverlayCloser(callback)
+        if type(callback) == "function" then
+            table.insert(PageOverlayClosers, callback)
+        end
+    end
+
+    function ClosePageOverlays()
+        for index = #PageOverlayClosers, 1, -1 do
+            local closeOverlay = PageOverlayClosers[index]
+            if type(closeOverlay) == "function" then
+                pcall(closeOverlay)
+            end
+        end
+    end
+
     CurrentPage = 2
     -- DEBUG CONSOLE
     DebugConsoleList = nil
@@ -1404,6 +1423,10 @@ return function(Context)
             Open = not Open
             List.Visible = Open
         end)
+        RegisterPageOverlayCloser(function()
+            Open = false
+            List.Visible = false
+        end)
         return Dropdown
     end
     -- SLIDER
@@ -1525,6 +1548,7 @@ return function(Context)
         AddCorner(ActiveLine, 1)
         SidebarButtons[index] = Button
         Button.MouseButton1Click:Connect(function()
+            ClosePageOverlays()
             for pageIndex, page in pairs(Pages) do
                 page.Visible = pageIndex == index
             end
