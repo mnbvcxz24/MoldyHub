@@ -331,7 +331,8 @@ return function(Context)
         -- Keep the batch heading outside the embeds; each egg gets its own named embed.
         local embeds = {}
         for index, egg in ipairs(eggs) do
-            local description = "**Rarity:** " .. egg.Rarity .. "\n**Biome:** " .. egg.Biome
+            local spawnedAt = os.time()
+            local description = "**Rarity:** " .. egg.Rarity .. "\n**Biome:** " .. egg.Biome .. "\n**Spawned:** <t:" .. spawnedAt .. ":F> (<t:" .. spawnedAt .. ":R>)"
             local embed = {title = egg.Name, description = description, color = egg.Color}
             embed.footer = {text = "Steal with Spider Arms • Egg Notifier"}
             table.insert(embeds, embed)
