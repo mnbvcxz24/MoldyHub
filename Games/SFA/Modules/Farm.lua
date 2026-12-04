@@ -513,7 +513,9 @@ return function(Context)
 
     local function SetCaughtTracking(enabled)
         CaughtTracking = enabled
-        CaughtCard.Visible = enabled
+        -- Keep collecting caught pets in the background, but only show the
+        -- overlay while the hunting routine is active.
+        CaughtCard.Visible = AutoAimEnabled
         if CaughtAddedConnection then
             CaughtAddedConnection:Disconnect()
             CaughtAddedConnection = nil
@@ -549,15 +551,44 @@ return function(Context)
             warn("[SFA Caught] Tracking pet list:", petsList:GetFullName())
 
             local function GetText(entry, name)
-                local object = entry:FindFirstChild(name, true)
-                if object and (object:IsA("TextLabel") or object:IsA("TextButton")) then
-                    return tostring(object.Text or "")
-                        :gsub("<[^>]->", "")
-                        :gsub("&nbsp;", " ")
-                        :gsub("&amp;", "&")
-                        :gsub("^%s*(.-)%s*$", "%1")
+                -- Some game UI versions put a non-text container named Name,
+                -- Mutation, or Size before the actual TextLabel. Search all
+                -- matching descendants and return the first non-empty text value.
+                for _, object in ipairs(entry:GetDescendants()) do
+                    if object.Name == name
+                        and (object:IsA("TextLabel") or object:IsA("TextButton")) then
+                        local value = tostring(object.Text or "")
+                            :gsub("<[^>]->", "")
+                            :gsub("&nbsp;", " ")
+                            :gsub("&amp;", "&")
+                            :gsub("^%s*(.-)%s*$", "%1")
+                        if value ~= "" then return value end
+                    end
                 end
                 return ""
+            end
+
+            local function GetCaughtCPSText(entry)
+                local info = entry:FindFirstChild("Info", true)
+                if not info then return "" end
+
+                local fallback = ""
+                for _, object in ipairs(info:GetDescendants()) do
+                    if object:IsA("TextLabel") or object:IsA("TextButton") then
+                        local value = tostring(object.Text or "")
+                            :gsub("<[^>]->", "")
+                            :gsub("^%s*(.-)%s*$", "%1")
+                        if value ~= "" then
+                            if string.find(string.lower(object.Name), "cps", 1, true)
+                                or string.find(string.upper(value), "CPS", 1, true)
+                                or string.find(value, "/S", 1, true) then
+                                return value
+                            end
+                            if fallback == "" then fallback = value end
+                        end
+                    end
+                end
+                return fallback
             end
 
             local function AddCaughtEntry(entry)
@@ -576,9 +607,7 @@ return function(Context)
                         mutationText = GetText(entry, "Mutation")
                         sizeText = GetText(entry, "Size")
 
-                        local info = entry:FindFirstChild("Info", true)
-                        local cpsLabel = info and info:FindFirstChildWhichIsA("TextLabel", true)
-                        cpsText = cpsLabel and tostring(cpsLabel.Text or "") or ""
+                        cpsText = GetCaughtCPSText(entry)
 
                         if animalName ~= "" and mutationText ~= "" and sizeText ~= "" and cpsText ~= "" then
                             break
@@ -617,8 +646,11 @@ return function(Context)
                     details.TextSize = 11
                     details.TextColor3 = Theme.Text
                     details.TextXAlignment = Enum.TextXAlignment.Left
-                    details.TextYAlignment = Enum.TextYAlignment.Center
+                    details.TextYAlignment = Enum.TextYAlignment.Top
                     details.TextWrapped = true
+                    details.TextScaled = false
+                    details.RichText = false
+                    details.Visible = true
                     local creatureEntry = CreatureByName[NormalizeKey(animalName)]
                     local rarityText = creatureEntry and tostring(creatureEntry.tier or "") or ""
                     if rarityText == "" then rarityText = "Unknown" end
@@ -1344,6 +1376,7 @@ return function(Context)
     local function StopAutoAim()
         ClearRarityESP()
         AutoAimEnabled = false
+        CaughtCard.Visible = false
         AutoAimCycleToken += 1
         AutoAimPhase = "Idle"
         CurrentTarget = nil
@@ -1375,6 +1408,7 @@ return function(Context)
         end
 
         AutoAimEnabled = true
+        CaughtCard.Visible = true
         AutoAimCycleToken += 1
         local thisCycleToken = AutoAimCycleToken
         local hasCompletedInitialZoneWait = false
