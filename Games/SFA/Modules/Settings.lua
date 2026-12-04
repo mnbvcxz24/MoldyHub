@@ -326,14 +326,20 @@ return function(Context)
         TextSize = 9,
         ZIndex = 11
     })
-    local ConfigList = Create("Frame", {
+    local ConfigList = Create("ScrollingFrame", {
         Parent = ConfigDropdown,
         Position = UDim2.new(0, 0, 1, 3),
         Size = UDim2.new(1, 0, 0, 0),
+        CanvasSize = UDim2.new(0, 0, 0, 0),
         BackgroundColor3 = Theme.SurfaceInput,
         BorderSizePixel = 0,
         Visible = false,
+        Active = true,
         ClipsDescendants = true,
+        ScrollingEnabled = false,
+        ScrollingDirection = Enum.ScrollingDirection.Y,
+        ScrollBarThickness = 3,
+        ScrollBarImageColor3 = Theme.Gray,
         ZIndex = 20
     })
     AddCorner(ConfigList, 6)
@@ -393,6 +399,8 @@ return function(Context)
             end)
         end
         ConfigList.Size = UDim2.new(1, 0, 0, math.min(#ConfigOptions, 5) * 24)
+        ConfigList.CanvasSize = UDim2.new(0, 0, 0, #ConfigOptions * 24)
+        ConfigList.ScrollingEnabled = #ConfigOptions > 5
     end
     ConfigDropdown.MouseButton1Click:Connect(function()
         if #ConfigOptions == 0 then RefreshConfigOptions() end
