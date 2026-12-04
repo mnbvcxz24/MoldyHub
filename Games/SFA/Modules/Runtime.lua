@@ -57,9 +57,16 @@ return function(Context)
         FloatingToggle.Position = UDim2.fromOffset(clampedX, clampedY)
     end
     
+    local FloatingToggleViewportConnection
     local function WatchViewportSize(camera)
+        if FloatingToggleViewportConnection then
+            FloatingToggleViewportConnection:Disconnect()
+            FloatingToggleViewportConnection = nil
+        end
         if not camera then return end
-        TrackPersistentConnection(camera:GetPropertyChangedSignal("ViewportSize"):Connect(KeepFloatingToggleOnScreen))
+        FloatingToggleViewportConnection =
+            camera:GetPropertyChangedSignal("ViewportSize"):Connect(KeepFloatingToggleOnScreen)
+        TrackPersistentConnection(FloatingToggleViewportConnection)
     end
     
     WatchViewportSize(workspace.CurrentCamera)
@@ -79,6 +86,7 @@ return function(Context)
     
     local function ToggleMainWindow()
         if Main.Visible then
+            ClosePageOverlays()
             Main.Visible = false
         else
             -- Reopen at the last position; only the first launch uses the centered default.
@@ -88,6 +96,7 @@ return function(Context)
 
     -- CLOSE hides the window only. The floating toggle remains available.
     CloseButton.MouseButton1Click:Connect(function()
+        ClosePageOverlays()
         Main.Visible = false
     end)
     
