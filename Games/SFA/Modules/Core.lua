@@ -717,6 +717,7 @@ return function(Context)
         ConnectStatusBarViewport(workspace.CurrentCamera)
         KeepStatusBarOnScreen()
     end)
+    TrackPersistentConnection(StatusBarCameraConnection)
     
     FPSFrames = 0
     FPSLastUpdate = os.clock()
