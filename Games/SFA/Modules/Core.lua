@@ -883,7 +883,7 @@ return function(Context)
         end
     end
 
-    CurrentPage = 2
+    CurrentPage = 1
     -- DEBUG CONSOLE
     DebugConsoleList = nil
     DebugConsoleLayout = nil
