@@ -224,7 +224,6 @@ return function(Context)
     local AutoAimRenderBound = false
     local LastScanAt = 0
     local LastFloorRefreshAt = 0
-    local AutoAimScanStartedAt = nil
     local CurrentTargetEntry = nil
     local HerdShootFired = false
     local CurrentTarget = nil
@@ -1168,6 +1167,15 @@ return function(Context)
     local AutoAimScanStartedAt = nil
     local AutoTrainingEnabled = false
     local AutoTrainingOwnsAutoAim = false
+    local AutoAimToggle
+
+    local function SyncAutoAimToggle()
+        if not AutoAimToggle then return end
+        local controller = ToggleControllers and ToggleControllers[AutoAimToggle]
+        if controller and controller.SetEnabled then
+            controller.SetEnabled(AutoAimEnabled, false)
+        end
+    end
 
     local function GetZoneGlowPosition()
         -- ZoneGlow is a SurfaceGui attached to a Part under Spawn.
@@ -1377,6 +1385,7 @@ return function(Context)
         ClearRarityESP()
         AutoAimEnabled = false
         CaughtCard.Visible = false
+        SyncAutoAimToggle()
         AutoAimCycleToken += 1
         AutoAimPhase = "Idle"
         CurrentTarget = nil
@@ -1409,6 +1418,7 @@ return function(Context)
 
         AutoAimEnabled = true
         CaughtCard.Visible = true
+        SyncAutoAimToggle()
         AutoAimCycleToken += 1
         local thisCycleToken = AutoAimCycleToken
         local hasCompletedInitialZoneWait = false
@@ -1538,6 +1548,7 @@ return function(Context)
                                     SetAutoAimStatus("Hunt.Fire button not found", false)
                                     if AutoAimEnabled and AutoAimCycleToken == thisCycleToken then
                                         HerdShootFired = false
+                                        AutoAimScanStartedAt = os.clock()
                                         AutoAimPhase = "Scanning"
                                     end
                                     return
@@ -1570,6 +1581,7 @@ return function(Context)
                                 warn("[SFA AutoAim] HerdShoot failed:", fireError)
                                 if AutoAimEnabled and AutoAimCycleToken == thisCycleToken then
                                     HerdShootFired = false
+                                    AutoAimScanStartedAt = os.clock()
                                     AutoAimPhase = "Scanning"
                                 end
                                 return
@@ -1970,8 +1982,9 @@ return function(Context)
     end)
     AutoAimCard.Size = UDim2.new(1, 0, 0, 169)
 
-    local AutoAimToggle = CreateToggle(AutoAimCard, "", savedAutoAim, function(enabled)
+    AutoAimToggle = CreateToggle(AutoAimCard, "", savedAutoAim, function(enabled)
         if AutoTrainingEnabled then
+            SyncAutoAimToggle()
             SetAutoAimStatus("Auto Aim is controlled by Auto Training", AutoAimEnabled)
             return
         end
