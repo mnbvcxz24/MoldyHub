@@ -507,7 +507,7 @@ return function(Context)
             end
 
             local function AddCaughtEntry(entry)
-                if not CaughtTracking or not entry or not entry:IsA("Frame")
+                if not CaughtTracking or not entry or not entry:IsA("GuiObject")
                     or entry.Parent ~= petsList or CaughtSeen[entry] then
                     return
                 end
@@ -2263,6 +2263,7 @@ return function(Context)
         CurrentUpgradeType = nil
 
         StopAutoAim()
+        SetCaughtTracking(false)
 
         if EggResultConnection and EggResultConnection.Connected then
             EggResultConnection:Disconnect()
