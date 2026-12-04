@@ -1004,7 +1004,10 @@ return function(Context)
                             end
 
                             local screenPoint = camera:WorldToViewportPoint(aimPosition)
-                            if screenPoint then
+                            -- WorldToViewportPoint always returns a Vector3; reject
+                            -- targets behind the scope camera instead of treating that
+                            -- Vector3 as a successful visibility check.
+                            if screenPoint and screenPoint.Z > 0 then
                                 local screenDistance = (
                                     Vector2.new(screenPoint.X, screenPoint.Y) - screenCenter
                                 ).Magnitude
@@ -1493,16 +1496,30 @@ return function(Context)
                             if foundTarget and foundAimPosition then
                                 CurrentTarget, CurrentTargetEntry, CurrentAimPosition = foundTarget, foundTargetEntry, foundAimPosition
                                 SetAutoAimStatus("Best target: " .. CurrentTarget.Name, true)
-                            elseif CurrentTarget and CurrentTarget.Parent
-                                and CurrentTarget:IsDescendantOf(workspace:FindFirstChild("HerdView") or workspace)
-                                and IsTierSelected(CurrentTargetEntry) then
-                                -- Keep the current valid target between scan refreshes.
-                                -- This prevents the camera from releasing and reacquiring
-                                -- Scriptable mode every 0.15 seconds.
-                                SetAutoAimStatus("Keeping target: " .. CurrentTarget.Name, true)
                             else
-                                CurrentTarget, CurrentTargetEntry, CurrentAimPosition = nil, nil, nil
-                                SetAutoAimStatus("No valid targets found", false)
+                                local keepCurrentTarget = false
+                                if CurrentTarget and CurrentTarget.Parent
+                                    and CurrentTarget:IsDescendantOf(workspace:FindFirstChild("HerdView") or workspace)
+                                    and IsTierSelected(CurrentTargetEntry) then
+                                    local currentOk, currentPivot = pcall(function()
+                                        return CurrentTarget:GetPivot()
+                                    end)
+                                    if currentOk and currentPivot then
+                                        local insideStage = IsAnimalInsideAnyStage(currentPivot.Position, CachedStageBounds)
+                                        local sameWallSide = IsValidReachWallSide(wallPart, root.Position, currentPivot.Position)
+                                        keepCurrentTarget = insideStage and sameWallSide
+                                    end
+                                end
+
+                                if keepCurrentTarget then
+                                    -- Keep the current valid target between scan refreshes,
+                                    -- but only while it remains inside the accessible stage
+                                    -- bounds and on the player's side of ReachWall.
+                                    SetAutoAimStatus("Keeping target: " .. CurrentTarget.Name, true)
+                                else
+                                    CurrentTarget, CurrentTargetEntry, CurrentAimPosition = nil, nil, nil
+                                    SetAutoAimStatus("No valid targets found", false)
+                                end
                             end
                         end
                     end
