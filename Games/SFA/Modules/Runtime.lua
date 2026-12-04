@@ -1,7 +1,18 @@
 -- ORIGINAL SFA RUNTIME: FIRST PAGE, FLOATING TOGGLE, DRAGGING, AND CLOSE BEHAVIOR
 return function(Context)
-    Pages[1].Visible = true
-    SidebarButtons[1].TextColor3 = Theme.Text
+    -- Start on Main and explicitly hide every other page. Core initially builds
+    -- the Farm page as selected while modules are loading, so only enabling
+    -- Pages[1] here would leave Main and Farm visible on top of each other.
+    CurrentPage = 1
+    for pageIndex, page in pairs(Pages) do
+        page.Visible = pageIndex == 1
+    end
+    for buttonIndex, button in pairs(SidebarButtons) do
+        local active = buttonIndex == 1
+        button.TextColor3 = active and Theme.Text or Theme.DarkGray
+        local activeLine = button:FindFirstChild("ActiveLine")
+        if activeLine then activeLine.Visible = active end
+    end
     -- FLOATING TOGGLE
     -- The circle is independent from the main window and remains visible at all times.
     local FloatingToggle = Create("TextButton", {
