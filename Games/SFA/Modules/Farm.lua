@@ -1819,7 +1819,7 @@ return function(Context)
         Text = "",
         BorderSizePixel = 0,
         AutoButtonColor = false,
-        ZIndex = 100
+        ZIndex = 10
     })
     AddCorner(TierDropdown, 6)
     AddStroke(TierDropdown, Theme.Border, 1)
@@ -1835,7 +1835,7 @@ return function(Context)
         TextSize = 9,
         TextXAlignment = Enum.TextXAlignment.Left,
         TextTruncate = Enum.TextTruncate.AtEnd,
-        ZIndex = 101
+        ZIndex = 11
     })
     Create("TextLabel", {
         Parent = TierDropdown,
@@ -1846,7 +1846,7 @@ return function(Context)
         TextColor3 = Theme.Gray,
         Font = Enum.Font.GothamBold,
         TextSize = 9,
-        ZIndex = 101
+        ZIndex = 11
     })
 
     if type(SavedConfig.Farm) == "table" and type(SavedConfig.Farm.SelectedTiers) == "table" then
@@ -1881,7 +1881,7 @@ return function(Context)
         ScrollingDirection = Enum.ScrollingDirection.Y,
         ScrollBarThickness = #TierOptions > TierVisibleRows and 3 or 0,
         ScrollBarImageColor3 = Theme.Gray,
-        ZIndex = 200
+        ZIndex = 20
     })
     AddCorner(TierList, 6)
     AddStroke(TierList, Theme.Border, 1)
@@ -1919,7 +1919,7 @@ return function(Context)
             Font = Enum.Font.Gotham,
             TextSize = 9,
             BorderSizePixel = 0,
-            ZIndex = 201
+            ZIndex = 21
         })
         Option.MouseButton1Click:Connect(function()
             if tier == "All" then
@@ -1963,6 +1963,10 @@ return function(Context)
     TierDropdown.MouseButton1Click:Connect(function()
         TierOpen = not TierOpen
         TierList.Visible = TierOpen
+    end)
+    RegisterPageOverlayCloser(function()
+        TierOpen = false
+        TierList.Visible = false
     end)
     AutoAimCard.Size = UDim2.new(1, 0, 0, 169)
 
