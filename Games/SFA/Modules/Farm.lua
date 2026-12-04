@@ -2314,7 +2314,9 @@ return function(Context)
     local AutoTrainingToggle = CreateToggle(AutoTrainingCard, "", false, function(enabled)
         if enabled then
             StartAutoTraining()
-        else
+        elseif AutoTrainingEnabled then
+            -- CreateToggle invokes its callback once during initialization.
+            -- Do not let the default-off state stop a separately saved Auto Aim.
             StopAutoTraining()
         end
     end)
