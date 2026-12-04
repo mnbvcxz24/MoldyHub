@@ -297,7 +297,7 @@ return function(Context)
         TextSize = 9,
         BorderSizePixel = 0,
         AutoButtonColor = false,
-        ZIndex = 110
+        ZIndex = 10
     })
     AddCorner(ConfigDropdown, 6)
     AddStroke(ConfigDropdown, Theme.Border, 1)
@@ -313,7 +313,7 @@ return function(Context)
         TextSize = 9,
         TextXAlignment = Enum.TextXAlignment.Left,
         TextTruncate = Enum.TextTruncate.AtEnd,
-        ZIndex = 111
+        ZIndex = 11
     })
     Create("TextLabel", {
         Parent = ConfigDropdown,
@@ -324,7 +324,7 @@ return function(Context)
         TextColor3 = Theme.Gray,
         Font = Enum.Font.GothamBold,
         TextSize = 9,
-        ZIndex = 111
+        ZIndex = 11
     })
     local ConfigList = Create("Frame", {
         Parent = ConfigDropdown,
@@ -334,7 +334,7 @@ return function(Context)
         BorderSizePixel = 0,
         Visible = false,
         ClipsDescendants = true,
-        ZIndex = 220
+        ZIndex = 20
     })
     AddCorner(ConfigList, 6)
     AddStroke(ConfigList, Theme.Border, 1)
@@ -383,7 +383,7 @@ return function(Context)
                 TextSize = 9,
                 BorderSizePixel = 0,
                 LayoutOrder = index,
-                ZIndex = 221
+                ZIndex = 21
             })
             option.MouseButton1Click:Connect(function()
                 SelectedConfigName = configName
@@ -397,6 +397,9 @@ return function(Context)
     ConfigDropdown.MouseButton1Click:Connect(function()
         if #ConfigOptions == 0 then RefreshConfigOptions() end
         ConfigList.Visible = not ConfigList.Visible
+    end)
+    RegisterPageOverlayCloser(function()
+        ConfigList.Visible = false
     end)
 
     local ConfigRefreshButton = Create("TextButton", {
