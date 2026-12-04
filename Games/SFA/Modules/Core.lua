@@ -1348,7 +1348,7 @@ return function(Context)
             Text = "",
             BorderSizePixel = 0,
             AutoButtonColor = false,
-            ZIndex = 100
+            ZIndex = 10
         })
         AddCorner(Dropdown, 6)
         AddStroke(Dropdown, Theme.Border, 1)
@@ -1362,7 +1362,7 @@ return function(Context)
             Font = Enum.Font.Gotham,
             TextSize = 9,
             TextXAlignment = Enum.TextXAlignment.Left,
-            ZIndex = 101
+            ZIndex = 11
         })
         Create("TextLabel", {
             Parent = Dropdown,
@@ -1373,7 +1373,7 @@ return function(Context)
             TextColor3 = Theme.Gray,
             Font = Enum.Font.GothamBold,
             TextSize = 9,
-            ZIndex = 101
+            ZIndex = 11
         })
         local Open = false
         local List = Create("ScrollingFrame", {
@@ -1390,7 +1390,7 @@ return function(Context)
             ScrollingDirection = Enum.ScrollingDirection.Y,
             ScrollBarThickness = #options > visibleRows and 3 or 0,
             ScrollBarImageColor3 = Theme.Gray,
-            ZIndex = 200
+            ZIndex = 20
         })
         AddCorner(List, 6)
         AddStroke(List, Theme.Border, 1)
@@ -1408,7 +1408,7 @@ return function(Context)
                 Font = Enum.Font.Gotham,
                 TextSize = 9,
                 BorderSizePixel = 0,
-                ZIndex = 201
+                ZIndex = 21
             })
             Option.MouseButton1Click:Connect(function()
                 Current.Text = text .. ": " .. tostring(option)
