@@ -2347,6 +2347,7 @@ return function(Context)
 
     -- The Core module invokes this before replacing the previous runtime.
     -- Invalidate every worker token and disconnect module-owned listeners.
+    local PreviousRuntimeShutdown = Runtime.Shutdown
     Runtime.Shutdown = function()
         AutoTrainingEnabled = false
         AutoTrainingToken += 1
@@ -2362,5 +2363,9 @@ return function(Context)
             EggResultConnection:Disconnect()
         end
         EggResultConnection = nil
+
+        if type(PreviousRuntimeShutdown) == "function" then
+            pcall(PreviousRuntimeShutdown)
+        end
     end
 end
