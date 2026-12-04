@@ -1,6 +1,6 @@
 -- MoldyHub SFA bootstrap
 local CORE_GUI = game:GetService("CoreGui")
-local BASE_URL = "https://raw.githubusercontent.com/mnbvcxz24/MoldyHub/main/Games/SFA/Modules/"
+local BASE_URL = "https://raw.githubusercontent.com/mnbvcxz24/MoldyHub/test/sfa-scope-camera-fix/Games/SFA/Modules/"
 local SharedEnv = type(getgenv) == "function" and getgenv() or _G
 local SFA_VERSION = "v1.0.0"
 SharedEnv.__MoldyHubSFAVersion = SFA_VERSION
