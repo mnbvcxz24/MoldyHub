@@ -988,7 +988,12 @@ return function(Context)
         for _, indexedEntry in ipairs(CreatureIndexEntries or {}) do
             local entry = indexedEntry.Data
             local stageKey = NormalizeKey(entry.stage)
-            if accessibleStages[stageKey] then
+            -- With a ReachWall, restrict the Index to stages on the player's
+            -- side. Without one, the caller is scanning the terminal stage;
+            -- include all Index names and let that stage's world bounds decide
+            -- which live animals are eligible. Stage instance names are not
+            -- guaranteed to equal the Index's entry.stage values.
+            if not accessibleStages or accessibleStages[stageKey] then
                 local nameKey = NormalizeKey(indexedEntry.Name)
                 local shownKey = NormalizeKey(indexedEntry.Shown)
                 if nameKey ~= "" then
@@ -1195,7 +1200,7 @@ return function(Context)
         end
 
         local indexedModels, matchedEntries = GetIndexedAnimalModels(
-            herdView, CachedAccessibleStages or {}
+            herdView, wallPart and (CachedAccessibleStages or {}) or nil
         )
         local validNow = {}
         for _, animal in ipairs(indexedModels) do
@@ -1586,7 +1591,7 @@ return function(Context)
                         else
                             local foundTarget, foundAimPosition, _, _, foundTargetEntry =
                                 FindBestTarget(camera, wallPart, root.Position,
-                                    CachedStageBounds, CachedAccessibleStages or {})
+                                    CachedStageBounds, wallPart and (CachedAccessibleStages or {}) or nil)
                             if foundTarget and foundAimPosition then
                                 CurrentTarget, CurrentTargetEntry, CurrentAimPosition = foundTarget, foundTargetEntry, foundAimPosition
                                 SetAutoAimStatus("Best target: " .. CurrentTarget.Name, true)
