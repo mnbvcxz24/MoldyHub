@@ -476,6 +476,9 @@ return function(Context)
     local CaughtAddedConnection = nil
     local CaughtSeen = {}
     local CaughtTracking = false
+    local CaughtHuntActive = false
+    local CaughtHuntBaselineReady = false
+    local CaughtHuntBaseline = {}
     local CaughtSequence = 0
 
     local function ParseCaughtCPS(value)
@@ -520,6 +523,9 @@ return function(Context)
             CaughtAddedConnection = nil
         end
         if not enabled then
+            CaughtHuntActive = false
+            CaughtHuntBaselineReady = false
+            table.clear(CaughtHuntBaseline)
             table.clear(CaughtSeen)
             for _, child in ipairs(CaughtList:GetChildren()) do
                 if child ~= CaughtLayout then child:Destroy() end
@@ -595,6 +601,16 @@ return function(Context)
                     or entry.Parent ~= petsList or CaughtSeen[entry] then
                     return
                 end
+
+                -- Ignore the existing inventory. A hunt-start snapshot defines
+                -- the baseline; only entries added after it become caught rows.
+                if not CaughtHuntActive or not CaughtHuntBaselineReady then
+                    return
+                end
+                if CaughtHuntBaseline[entry] then
+                    CaughtSeen[entry] = true
+                    return
+                end
                 CaughtSeen[entry] = true
 
                 task.spawn(function()
@@ -667,9 +683,10 @@ return function(Context)
             -- Connect first so a new catch cannot arrive between setup and listening.
             CaughtAddedConnection = petsList.ChildAdded:Connect(AddCaughtEntry)
 
-            -- Populate existing pets first, then append new catches as they arrive.
+            -- Mark the inventory already present as seen, but never display it
+            -- as a catch from a hunt that has not started yet.
             for _, child in ipairs(petsList:GetChildren()) do
-                AddCaughtEntry(child)
+                CaughtSeen[child] = true
             end
 
             while CaughtTracking and not Runtime.Stopped and CaughtPetsFolder == petsList do
@@ -681,6 +698,41 @@ return function(Context)
                 task.wait(0.25)
             end
         end)
+    end
+
+    local function BeginCaughtHunt()
+        CaughtHuntActive = true
+        CaughtHuntBaselineReady = false
+        table.clear(CaughtHuntBaseline)
+        for _, child in ipairs(CaughtList:GetChildren()) do
+            if child ~= CaughtLayout then child:Destroy() end
+        end
+
+        task.spawn(function()
+            -- If the Pets UI has not loaded yet, wait for its list before taking
+            -- the baseline so existing inventory is not mistaken for new catches.
+            while CaughtHuntActive and CaughtTracking and not Runtime.Stopped
+                and not CaughtPetsFolder do
+                task.wait(0.1)
+            end
+            if not CaughtHuntActive or not CaughtTracking or Runtime.Stopped
+                or not CaughtPetsFolder then
+                return
+            end
+
+            for _, child in ipairs(CaughtPetsFolder:GetChildren()) do
+                CaughtHuntBaseline[child] = true
+                CaughtSeen[child] = true
+            end
+            CaughtHuntBaselineReady = true
+            warn("[SFA Caught] Hunt baseline captured:", #CaughtPetsFolder:GetChildren(), "existing pet entries")
+        end)
+    end
+
+    local function EndCaughtHunt()
+        CaughtHuntActive = false
+        CaughtHuntBaselineReady = false
+        table.clear(CaughtHuntBaseline)
     end
 
     -- Keep caught-animal tracking active even when Auto Aim is off.
@@ -840,6 +892,27 @@ return function(Context)
         return stageBounds, accessibleStages
     end
 
+    local function GetFinalStageBounds()
+        local stages = workspace:FindFirstChild("Stages")
+        if not stages then return {}, {} end
+
+        local stageChildren = stages:GetChildren()
+        -- Stage instances are created in progression order; with no ReachWall,
+        -- the final child is the terminal stage and is the only stage to scan.
+        local finalStage = stageChildren[#stageChildren]
+        if not finalStage then return {}, {} end
+
+        local stageName = finalStage:GetAttribute("StageName")
+        if type(stageName) ~= "string" or stageName == "" then
+            stageName = finalStage.Name
+        end
+        local stageKey = NormalizeKey(StripRichText(stageName))
+        local bounds = GetInstanceBounds(finalStage)
+        if stageKey == "" or not bounds then return {}, {} end
+
+        return {bounds}, {[stageKey] = true}
+    end
+
     local function IsAnimalInsideAnyStage(position, stageBounds)
         for _, bounds in ipairs(stageBounds) do
             local padding = STAGE_HORIZONTAL_PADDING
@@ -990,8 +1063,13 @@ return function(Context)
                     if ok and pivot then
                         local animalPosition = pivot.Position
                         local isInsideStage = IsAnimalInsideAnyStage(animalPosition, stageBounds)
-                        local isValidSide, characterSide, animalSide, wallAxis =
-                            IsValidReachWallSide(wallPart, characterPosition, animalPosition)
+                        -- A missing ReachWall means the player has reached the
+                        -- terminal stage. Stage bounds still apply, but wall-side
+                        -- filtering is intentionally skipped.
+                        local isValidSide = not wallPart
+                        if wallPart then
+                            isValidSide = IsValidReachWallSide(wallPart, characterPosition, animalPosition)
+                        end
 
                         if isInsideStage and isValidSide then
                             local aimPosition = animalPosition
@@ -1101,7 +1179,7 @@ return function(Context)
             and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
         local wallParts = root and GetReachWallParts()
         local wallPart = root and wallParts and GetNearestReachWallPart(wallParts, root.Position)
-        if not herdView or not root or not wallPart or not CachedStageBounds
+        if not herdView or not root or not CachedStageBounds
             or #CachedStageBounds == 0 then
             ClearRarityESP()
             return
@@ -1116,7 +1194,10 @@ return function(Context)
             local pivotOk, pivot = pcall(function() return animal:GetPivot() end)
             if animal.Parent and pivotOk and pivot
                 and IsAnimalInsideAnyStage(pivot.Position, CachedStageBounds) then
-                local validSide = IsValidReachWallSide(wallPart, root.Position, pivot.Position)
+                local validSide = not wallPart
+                if wallPart then
+                    validSide = IsValidReachWallSide(wallPart, root.Position, pivot.Position)
+                end
                 if validSide then
                     local adornee = GetESPAdornee(animal)
                     if adornee then
@@ -1388,6 +1469,7 @@ return function(Context)
         ClearRarityESP()
         AutoAimEnabled = false
         CaughtCard.Visible = false
+        EndCaughtHunt()
         SyncAutoAimToggle()
         AutoAimCycleToken += 1
         AutoAimPhase = "Idle"
@@ -1421,6 +1503,7 @@ return function(Context)
 
         AutoAimEnabled = true
         CaughtCard.Visible = true
+        BeginCaughtHunt()
         SyncAutoAimToggle()
         AutoAimCycleToken += 1
         local thisCycleToken = AutoAimCycleToken
@@ -1473,17 +1556,19 @@ return function(Context)
                     if not root then
                         AutoAimDebugWarn("Scan blocked: HumanoidRootPart is missing; retaining the current live target if available.")
                         SetAutoAimStatus(CurrentTarget and "Keeping target: " .. CurrentTarget.Name or "Waiting for character", CurrentTarget ~= nil)
-                    elseif not wallPart then
-                        AutoAimDebugWarn("Scan blocked: no ReachWall part was found; retaining the current live target if available.")
-                        SetAutoAimStatus(CurrentTarget and "Keeping target: " .. CurrentTarget.Name or "ReachWall not found", CurrentTarget ~= nil)
                     else
                         if wallPart ~= LastReachWallPart
                             or not CachedStageBounds
                             or now - LastFloorRefreshAt >= 3 then
                             LastReachWallPart = wallPart
                             LastFloorRefreshAt = now
-                            CachedStageBounds, CachedAccessibleStages =
-                                GetAccessibleStages(wallPart, root.Position)
+                            if wallPart then
+                                CachedStageBounds, CachedAccessibleStages =
+                                    GetAccessibleStages(wallPart, root.Position)
+                            else
+                                CachedStageBounds, CachedAccessibleStages = GetFinalStageBounds()
+                                AutoAimDebugWarn("ReachWall is absent; scanning the final stage without wall-side filtering.")
+                            end
                         end
 
                         if not CachedStageBounds or #CachedStageBounds == 0 then
@@ -1506,7 +1591,10 @@ return function(Context)
                                     end)
                                     if currentOk and currentPivot then
                                         local insideStage = IsAnimalInsideAnyStage(currentPivot.Position, CachedStageBounds)
-                                        local sameWallSide = IsValidReachWallSide(wallPart, root.Position, currentPivot.Position)
+                                        local sameWallSide = not wallPart
+                                        if wallPart then
+                                            sameWallSide = IsValidReachWallSide(wallPart, root.Position, currentPivot.Position)
+                                        end
                                         keepCurrentTarget = insideStage and sameWallSide
                                     end
                                 end
