@@ -939,6 +939,24 @@ return function(Context)
         return false
     end
 
+    -- Use the animal's visible bounding-box center consistently for stage
+    -- validation, wall-side checks, ESP, and aiming. Model pivots can be offset
+    -- from the actual animal body and incorrectly fail the position filter.
+    local function GetAnimalWorldPosition(animal)
+        local boxOk, boxCFrame = pcall(function()
+            local cframe = animal:GetBoundingBox()
+            return cframe
+        end)
+        if boxOk and boxCFrame then
+            return boxCFrame.Position
+        end
+
+        local pivotOk, pivot = pcall(function()
+            return animal:GetPivot()
+        end)
+        return pivotOk and pivot and pivot.Position or nil
+    end
+
     local function GetReachWallParts()
         local reachWall = workspace:FindFirstChild("ReachWall")
         if not reachWall then return nil end
@@ -1070,16 +1088,13 @@ return function(Context)
             if animal.Parent and (animal:IsDescendantOf(herdView) or animal.Parent == herdView) then
                 local creatureEntry = matchedEntries[animal]
                 if IsTierSelected(creatureEntry) then
-                    local ok, pivot = pcall(function()
-                        return animal:GetPivot()
-                    end)
-
-                    if ok and pivot then
-                        local animalPosition = pivot.Position
-                        local isInsideStage = IsAnimalInsideAnyStage(animalPosition, stageBounds)
+                    local animalPosition = GetAnimalWorldPosition(animal)
+                    if animalPosition then
                         -- A missing ReachWall means the player has reached the
                         -- terminal stage. Stage bounds still apply, but wall-side
-                        -- filtering is intentionally skipped.
+                        -- filtering is intentionally skipped. Use the same body
+                        -- center that will be aimed at, not the potentially offset pivot.
+                        local isInsideStage = IsAnimalInsideAnyStage(animalPosition, stageBounds)
                         local isValidSide = not wallPart
                         if wallPart then
                             isValidSide = IsValidReachWallSide(wallPart, characterPosition, animalPosition)
@@ -1087,13 +1102,6 @@ return function(Context)
 
                         if isInsideStage and isValidSide then
                             local aimPosition = animalPosition
-                            local boxOk, boxCFrame = pcall(function()
-                                local box = animal:GetBoundingBox()
-                                return box
-                            end)
-                            if boxOk and boxCFrame then
-                                aimPosition = boxCFrame.Position
-                            end
 
                             local screenPoint = camera:WorldToViewportPoint(aimPosition)
                             -- WorldToViewportPoint always returns a Vector3; reject
@@ -1205,12 +1213,12 @@ return function(Context)
         local validNow = {}
         for _, animal in ipairs(indexedModels) do
             local entry = matchedEntries[animal]
-            local pivotOk, pivot = pcall(function() return animal:GetPivot() end)
-            if animal.Parent and pivotOk and pivot
-                and IsAnimalInsideAnyStage(pivot.Position, CachedStageBounds) then
+            local animalPosition = GetAnimalWorldPosition(animal)
+            if animal.Parent and animalPosition
+                and IsAnimalInsideAnyStage(animalPosition, CachedStageBounds) then
                 local validSide = not wallPart
                 if wallPart then
-                    validSide = IsValidReachWallSide(wallPart, root.Position, pivot.Position)
+                    validSide = IsValidReachWallSide(wallPart, root.Position, animalPosition)
                 end
                 if validSide then
                     local adornee = GetESPAdornee(animal)
@@ -1600,14 +1608,12 @@ return function(Context)
                                 if CurrentTarget and CurrentTarget.Parent
                                     and CurrentTarget:IsDescendantOf(workspace:FindFirstChild("HerdView") or workspace)
                                     and IsTierSelected(CurrentTargetEntry) then
-                                    local currentOk, currentPivot = pcall(function()
-                                        return CurrentTarget:GetPivot()
-                                    end)
-                                    if currentOk and currentPivot then
-                                        local insideStage = IsAnimalInsideAnyStage(currentPivot.Position, CachedStageBounds)
+                                    local currentPosition = GetAnimalWorldPosition(CurrentTarget)
+                                    if currentPosition then
+                                        local insideStage = IsAnimalInsideAnyStage(currentPosition, CachedStageBounds)
                                         local sameWallSide = not wallPart
                                         if wallPart then
-                                            sameWallSide = IsValidReachWallSide(wallPart, root.Position, currentPivot.Position)
+                                            sameWallSide = IsValidReachWallSide(wallPart, root.Position, currentPosition)
                                         end
                                         keepCurrentTarget = insideStage and sameWallSide
                                     end
