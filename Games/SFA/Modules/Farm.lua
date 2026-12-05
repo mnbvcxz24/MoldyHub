@@ -708,16 +708,10 @@ return function(Context)
             if child ~= CaughtLayout then child:Destroy() end
         end
 
-        task.spawn(function()
-            -- If the Pets UI has not loaded yet, wait for its list before taking
-            -- the baseline so existing inventory is not mistaken for new catches.
-            while CaughtHuntActive and CaughtTracking and not Runtime.Stopped
-                and not CaughtPetsFolder do
-                task.wait(0.1)
-            end
+        local function CaptureBaseline()
             if not CaughtHuntActive or not CaughtTracking or Runtime.Stopped
                 or not CaughtPetsFolder then
-                return
+                return false
             end
 
             for _, child in ipairs(CaughtPetsFolder:GetChildren()) do
@@ -726,6 +720,19 @@ return function(Context)
             end
             CaughtHuntBaselineReady = true
             warn("[SFA Caught] Hunt baseline captured:", #CaughtPetsFolder:GetChildren(), "existing pet entries")
+            return true
+        end
+
+        -- Capture synchronously whenever the inventory list is already ready,
+        -- closing the gap in which a newly caught entry could be mistaken for old data.
+        if CaptureBaseline() then return end
+
+        task.spawn(function()
+            while CaughtHuntActive and CaughtTracking and not Runtime.Stopped
+                and not CaughtPetsFolder do
+                task.wait(0.1)
+            end
+            CaptureBaseline()
         end)
     end
 
@@ -897,20 +904,22 @@ return function(Context)
         if not stages then return {}, {} end
 
         local stageChildren = stages:GetChildren()
-        -- Stage instances are created in progression order; with no ReachWall,
-        -- the final child is the terminal stage and is the only stage to scan.
-        local finalStage = stageChildren[#stageChildren]
-        if not finalStage then return {}, {} end
-
-        local stageName = finalStage:GetAttribute("StageName")
-        if type(stageName) ~= "string" or stageName == "" then
-            stageName = finalStage.Name
+        -- Stage instances are created in progression order. Walk backward so
+        -- decorative/empty children cannot prevent selecting the final real stage.
+        for index = #stageChildren, 1, -1 do
+            local finalStage = stageChildren[index]
+            local stageName = finalStage:GetAttribute("StageName")
+            if type(stageName) ~= "string" or stageName == "" then
+                stageName = finalStage.Name
+            end
+            local stageKey = NormalizeKey(StripRichText(stageName))
+            local bounds = GetInstanceBounds(finalStage)
+            if stageKey ~= "" and bounds then
+                return {bounds}, {[stageKey] = true}
+            end
         end
-        local stageKey = NormalizeKey(StripRichText(stageName))
-        local bounds = GetInstanceBounds(finalStage)
-        if stageKey == "" or not bounds then return {}, {} end
 
-        return {bounds}, {[stageKey] = true}
+        return {}, {}
     end
 
     local function IsAnimalInsideAnyStage(position, stageBounds)
