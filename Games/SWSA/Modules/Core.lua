@@ -67,7 +67,7 @@ return function(Context)
             if type(decoded.Webhook) ~= "table" then
                 return nil, "Webhook settings must be an object"
             end
-            local cleanWebhook = {Enabled = true, WebhookUrl = "", RoleId = "", RarityRoleIds = {}}
+            local cleanWebhook = {Enabled = true, WebhookUrl = "", RoleId = "", UserIds = "", RarityRoleIds = {}}
             if decoded.Webhook.Enabled ~= nil then
                 if type(decoded.Webhook.Enabled) ~= "boolean" then return nil, "Webhook Enabled must be a boolean" end
                 cleanWebhook.Enabled = decoded.Webhook.Enabled
@@ -80,7 +80,13 @@ return function(Context)
                 if type(decoded.Webhook.RoleId) ~= "string" then
                     return nil, "Webhook Role ID must be text"
                 end
-                cleanWebhook.RoleId = decoded.Webhook.RoleId:sub(1, 32)
+                cleanWebhook.RoleId = decoded.Webhook.RoleId:sub(1, 1000)
+            end
+            if decoded.Webhook.UserIds ~= nil then
+                if type(decoded.Webhook.UserIds) ~= "string" then
+                    return nil, "Webhook User IDs must be text"
+                end
+                cleanWebhook.UserIds = decoded.Webhook.UserIds:sub(1, 1000)
             end
             if decoded.Webhook.RarityRoleIds ~= nil then
                 if type(decoded.Webhook.RarityRoleIds) ~= "table" then
@@ -88,7 +94,7 @@ return function(Context)
                 end
                 for rarity, roleId in pairs(decoded.Webhook.RarityRoleIds) do
                     if type(rarity) == "string" and type(roleId) == "string" then
-                        cleanWebhook.RarityRoleIds[rarity] = roleId:sub(1, 32)
+                        cleanWebhook.RarityRoleIds[rarity] = roleId:sub(1, 1000)
                     end
                 end
             end
