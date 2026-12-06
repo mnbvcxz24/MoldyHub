@@ -936,6 +936,12 @@ return function(Context)
         end
 
         if finalStageBounds then
+            AutoAimDebugWarn("Final stage bounds selected: " .. tostring(finalStage.Name)
+                .. " | key=" .. tostring(finalStageKey)
+                .. " | number=" .. tostring(finalStageNumber or "none")
+                .. " | X=" .. tostring(math.floor(finalStageBounds.MinX)) .. ".." .. tostring(math.floor(finalStageBounds.MaxX))
+                .. " | Y=" .. tostring(math.floor(finalStageBounds.MinY)) .. ".." .. tostring(math.floor(finalStageBounds.MaxY))
+                .. " | Z=" .. tostring(math.floor(finalStageBounds.MinZ)) .. ".." .. tostring(math.floor(finalStageBounds.MaxZ)))
             return {finalStageBounds}, {[finalStageKey] = true}
         end
 
@@ -1101,6 +1107,7 @@ return function(Context)
         local rejectedByTier = 0
         local rejectedByFloor = 0
         local rejectedByWall = 0
+        local positionDebugSamples = 0
 
         -- Iterate Index-matched models only. The Index supplies the valid
         -- creature names and tier metadata; HerdView supplies live instances.
@@ -1151,7 +1158,20 @@ return function(Context)
                                 end
                             end
                         else
-                            if not isInsideStage then rejectedByFloor += 1 end
+                            if not isInsideStage then
+                                rejectedByFloor += 1
+                                if positionDebugSamples < 3 and stageBounds and stageBounds[1] then
+                                    positionDebugSamples += 1
+                                    local bounds = stageBounds[1]
+                                    AutoAimDebugWarn("Position sample " .. tostring(positionDebugSamples)
+                                        .. " | animal=" .. tostring(animal.Name)
+                                        .. " | pos=(" .. math.floor(animalPosition.X) .. ","
+                                        .. math.floor(animalPosition.Y) .. "," .. math.floor(animalPosition.Z) .. ")"
+                                        .. " | bounds X=" .. math.floor(bounds.MinX) .. ".." .. math.floor(bounds.MaxX)
+                                        .. " Y=" .. math.floor(bounds.MinY) .. ".." .. math.floor(bounds.MaxY)
+                                        .. " Z=" .. math.floor(bounds.MinZ) .. ".." .. math.floor(bounds.MaxZ))
+                                end
+                            end
                             if not isValidSide then rejectedByWall += 1 end
                         end
                     end
