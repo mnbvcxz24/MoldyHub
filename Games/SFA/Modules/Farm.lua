@@ -903,20 +903,40 @@ return function(Context)
         local stages = workspace:FindFirstChild("Stages")
         if not stages then return {}, {} end
 
-        local stageChildren = stages:GetChildren()
-        -- Stage instances are created in progression order. Walk backward so
-        -- decorative/empty children cannot prevent selecting the final real stage.
-        for index = #stageChildren, 1, -1 do
-            local finalStage = stageChildren[index]
-            local stageName = finalStage:GetAttribute("StageName")
-            if type(stageName) ~= "string" or stageName == "" then
-                stageName = finalStage.Name
+        local finalStage, finalStageKey, finalStageNumber, finalStageBounds
+        for _, stage in ipairs(stages:GetChildren()) do
+            local stageName = stage:GetAttribute("StageName")
+            if stageName == nil or tostring(stageName) == "" then
+                stageName = stage.Name
             end
-            local stageKey = NormalizeKey(StripRichText(stageName))
-            local bounds = GetInstanceBounds(finalStage)
+
+            local cleanStageName = StripRichText(tostring(stageName))
+            local stageKey = NormalizeKey(cleanStageName)
+            -- Child order is not progression order (e.g. 1, 11, 2, 3...).
+            -- Extract the numeric stage identifier and select the greatest one.
+            local numericText = cleanStageName:match("%d+")
+            local stageNumber = numericText and tonumber(numericText) or nil
+            local bounds = GetInstanceBounds(stage)
+
             if stageKey ~= "" and bounds then
-                return {bounds}, {[stageKey] = true}
+                if stageNumber then
+                    if not finalStageNumber or stageNumber > finalStageNumber then
+                        finalStage = stage
+                        finalStageKey = stageKey
+                        finalStageNumber = stageNumber
+                        finalStageBounds = bounds
+                    end
+                elseif not finalStageNumber and not finalStage then
+                    -- Keep a fallback only when no numeric stage identifier exists.
+                    finalStage = stage
+                    finalStageKey = stageKey
+                    finalStageBounds = bounds
+                end
             end
+        end
+
+        if finalStageBounds then
+            return {finalStageBounds}, {[finalStageKey] = true}
         end
 
         return {}, {}
