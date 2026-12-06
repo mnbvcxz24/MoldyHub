@@ -1761,7 +1761,7 @@ return function(Context)
                             end
 
                             local fired, fireError = pcall(function()
-                                herdShoot:FireServer(herdId)
+                                herdShoot:FireServer(herdId, true)
                             end)
 
                             if not fired then
