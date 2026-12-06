@@ -507,6 +507,7 @@ return function(Context)
                 Enabled = WebhookSettings == nil or WebhookSettings.Enabled ~= false,
                 WebhookUrl = WebhookSettings and WebhookSettings.WebhookUrl or "",
                 RoleId = WebhookSettings and WebhookSettings.RoleId or "",
+                UserIds = WebhookSettings and WebhookSettings.UserIds or "",
                 RarityRoleIds = WebhookSettings and WebhookSettings.RarityRoleIds or {},
             },
         }
