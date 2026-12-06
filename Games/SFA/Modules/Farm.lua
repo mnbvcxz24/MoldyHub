@@ -1678,6 +1678,23 @@ return function(Context)
                     end
                 end
 
+                -- Report the exact firing gate while a target is locked. The
+                -- ReachWall-absent message is informational; it must not mask a
+                -- missing HerdId, missing remote, or an unfinished scan timer.
+                if AutoAimPhase == "Scanning" and CurrentTarget and CurrentTarget.Parent
+                    and not HerdShootFired then
+                    local elapsed = AutoAimScanStartedAt and (now - AutoAimScanStartedAt) or 0
+                    local targetHerdId = GetHerdId(CurrentTarget)
+                    local replicatedStorage = game:GetService("ReplicatedStorage")
+                    local remotes = replicatedStorage:FindFirstChild("Remotes")
+                    local herdShootRemote = remotes and remotes:FindFirstChild("HerdShoot")
+                    AutoAimDebugWarn("Fire gate status",
+                        "target=", CurrentTarget.Name,
+                        "elapsed=", string.format("%.1f/%.1f", elapsed, ScanTime),
+                        "HerdId=", tostring(targetHerdId),
+                        "HerdShoot=", herdShootRemote and herdShootRemote.ClassName or "missing")
+                end
+
                 -- Start the firing sequence outside RenderStepped so camera updates never yield.
                 if AutoAimPhase == "Scanning"
                     and not HerdShootFired
