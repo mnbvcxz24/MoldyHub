@@ -241,7 +241,6 @@ return function(Context)
     end
     local LastReachWallPart = nil
     local ReachWallRejectLogged = {}
-    local AutoAimDebugWarnAt = {}
     local LastAimedCameraCFrame = nil
     local FrozenShotCameraCFrame = nil
     local ScopeCamera = nil
@@ -249,13 +248,6 @@ return function(Context)
     local ScopeCameraPreviousType = nil
     local ScopeCameraPreviousSubject = nil
     local ScopeCameraLocked = false
-
-    local function AutoAimDebugWarn(reason, ...)
-        local now = os.clock()
-        if now - (AutoAimDebugWarnAt[reason] or 0) < 2 then return end
-        AutoAimDebugWarnAt[reason] = now
-        warn("[SFA AutoAim Debug] " .. reason, ...)
-    end
 
     local SelectedTiers = {All = true}
     -- Filled from the loaded rarity options so newly listed rarities are rankable.
@@ -936,13 +928,7 @@ return function(Context)
         end
 
         if finalStageBounds then
-            AutoAimDebugWarn("Final stage bounds selected: " .. tostring(finalStage.Name)
-                .. " | key=" .. tostring(finalStageKey)
-                .. " | number=" .. tostring(finalStageNumber or "none")
-                .. " | X=" .. tostring(math.floor(finalStageBounds.MinX)) .. ".." .. tostring(math.floor(finalStageBounds.MaxX))
-                .. " | Y=" .. tostring(math.floor(finalStageBounds.MinY)) .. ".." .. tostring(math.floor(finalStageBounds.MaxY))
-                .. " | Z=" .. tostring(math.floor(finalStageBounds.MinZ)) .. ".." .. tostring(math.floor(finalStageBounds.MaxZ)))
-            return {finalStageBounds}, {[finalStageKey] = true}
+                        return {finalStageBounds}, {[finalStageKey] = true}
         end
 
         return {}, {}
@@ -1093,8 +1079,7 @@ return function(Context)
     local function FindBestTarget(camera, wallPart, characterPosition, stageBounds, accessibleStages)
         local herdView = workspace:FindFirstChild("HerdView")
         if not herdView then
-            AutoAimDebugWarn("Cannot scan: workspace.HerdView is missing.")
-            return nil, nil
+                        return nil, nil
         end
 
         local indexedModels, matchedEntries = GetIndexedAnimalModels(herdView, accessibleStages)
@@ -1107,7 +1092,6 @@ return function(Context)
         local rejectedByTier = 0
         local rejectedByFloor = 0
         local rejectedByWall = 0
-        local positionDebugSamples = 0
 
         -- Iterate Index-matched models only. The Index supplies the valid
         -- creature names and tier metadata; HerdView supplies live instances.
@@ -1161,17 +1145,6 @@ return function(Context)
                         else
                             if not isInsideStage then
                                 rejectedByFloor += 1
-                                if positionDebugSamples < 3 and stageBounds and stageBounds[1] then
-                                    positionDebugSamples += 1
-                                    local bounds = stageBounds[1]
-                                    AutoAimDebugWarn("Position sample " .. tostring(positionDebugSamples)
-                                        .. " | animal=" .. tostring(animal.Name)
-                                        .. " | pos=(" .. math.floor(animalPosition.X) .. ","
-                                        .. math.floor(animalPosition.Y) .. "," .. math.floor(animalPosition.Z) .. ")"
-                                        .. " | bounds X=" .. math.floor(bounds.MinX) .. ".." .. math.floor(bounds.MaxX)
-                                        .. " Y=" .. math.floor(bounds.MinY) .. ".." .. math.floor(bounds.MaxY)
-                                        .. " Z=" .. math.floor(bounds.MinZ) .. ".." .. math.floor(bounds.MaxZ))
-                                end
                             end
                             if not isValidSide then rejectedByWall += 1 end
                         end
@@ -1183,22 +1156,9 @@ return function(Context)
         end
 
         if #indexedModels == 0 then
-            AutoAimDebugWarn("No Index-matched animals found in HerdView; check animal names / Index stage mapping.")
-        elseif rejectedByTier > 0 and not bestModel then
-            AutoAimDebugWarn("No target fired: rarity filter rejected all " .. tostring(rejectedByTier)
-                .. " matched animal(s). Selected tiers: " .. table.concat((function()
-                    local selected = {}
-                    for _, tier in ipairs(TierOptions) do
-                        if tier ~= "All" and SelectedTiers[NormalizeKey(tier)] then
-                            table.insert(selected, tier)
-                        end
+                    elseif rejectedByTier > 0 and not bestModel then
+                    elseif not bestModel and (rejectedByFloor > 0 or rejectedByWall > 0) then
                     end
-                    return selected
-                end)(), ", "))
-        elseif not bestModel and (rejectedByFloor > 0 or rejectedByWall > 0) then
-            AutoAimDebugWarn("No target passed position filters. Outside accessible stage bounds:", rejectedByFloor,
-                "opposite ReachWall side:", rejectedByWall)
-        end
 
         return bestModel, bestPosition, bestTierRank, bestScreenDistance, bestModel and matchedEntries[bestModel] or nil
     end
@@ -1617,8 +1577,7 @@ return function(Context)
                         and GetNearestReachWallPart(wallParts, root.Position)
 
                     if not root then
-                        AutoAimDebugWarn("Scan blocked: HumanoidRootPart is missing; retaining the current live target if available.")
-                        SetAutoAimStatus(CurrentTarget and "Keeping target: " .. CurrentTarget.Name or "Waiting for character", CurrentTarget ~= nil)
+                                                SetAutoAimStatus(CurrentTarget and "Keeping target: " .. CurrentTarget.Name or "Waiting for character", CurrentTarget ~= nil)
                     else
                         if wallPart ~= LastReachWallPart
                             or not CachedStageBounds
@@ -1633,13 +1592,11 @@ return function(Context)
                                 -- calculate or enforce a potentially unrelated stage
                                 -- model bounding box in this fallback path.
                                 CachedStageBounds, CachedAccessibleStages = {}, {}
-                                AutoAimDebugWarn("ReachWall is absent; scanning Index-matched animals without stage-bound or wall-side filtering.")
-                            end
+                                                            end
                         end
 
                         if wallPart and (not CachedStageBounds or #CachedStageBounds == 0) then
-                            AutoAimDebugWarn("Scan blocked: no accessible stage floors on the player's ReachWall side; retaining the current live target if available.")
-                            SetAutoAimStatus(CurrentTarget and "Keeping target: " .. CurrentTarget.Name or "No accessible stage floors", CurrentTarget ~= nil)
+                                                        SetAutoAimStatus(CurrentTarget and "Keeping target: " .. CurrentTarget.Name or "No accessible stage floors", CurrentTarget ~= nil)
                         else
                             local foundTarget, foundAimPosition, _, _, foundTargetEntry =
                                 FindBestTarget(camera, wallPart, root.Position,
@@ -1678,32 +1635,13 @@ return function(Context)
                     end
                 end
 
-                -- Report the exact firing gate while a target is locked. The
-                -- ReachWall-absent message is informational; it must not mask a
-                -- missing HerdId, missing remote, or an unfinished scan timer.
-                if AutoAimPhase == "Scanning" and CurrentTarget and CurrentTarget.Parent
-                    and not HerdShootFired then
-                    local elapsed = AutoAimScanStartedAt and (now - AutoAimScanStartedAt) or 0
-                    local targetHerdId = GetHerdId(CurrentTarget)
-                    local replicatedStorage = game:GetService("ReplicatedStorage")
-                    local remotes = replicatedStorage:FindFirstChild("Remotes")
-                    local herdShootRemote = remotes and remotes:FindFirstChild("HerdShoot")
-                    AutoAimDebugWarn("Fire gate status",
-                        "target=", CurrentTarget.Name,
-                        "elapsed=", string.format("%.1f/%.1f", elapsed, ScanTime),
-                        "HerdId=", tostring(targetHerdId),
-                        "HerdShoot=", herdShootRemote and herdShootRemote.ClassName or "missing")
-                end
-
                 -- Start the firing sequence outside RenderStepped so camera updates never yield.
                 if AutoAimPhase == "Scanning"
                     and not HerdShootFired
                     and AutoAimScanStartedAt
                     and now - AutoAimScanStartedAt >= ScanTime then
                     if not CurrentTarget or not CurrentTarget.Parent then
-                        AutoAimDebugWarn("Not firing: scan timer elapsed (" .. tostring(ScanTime)
-                            .. "s), but no eligible target is locked. Current phase: " .. tostring(AutoAimPhase))
-                    else
+                                            else
                     local targetForShot = CurrentTarget
                     local herdId = tonumber(GetHerdId(targetForShot))
                     local replicatedStorage = game:GetService("ReplicatedStorage")
@@ -1711,12 +1649,9 @@ return function(Context)
                     local herdShoot = remotes and remotes:FindFirstChild("HerdShoot")
 
                     if not herdId then
-                        AutoAimDebugWarn("Not firing " .. targetForShot.Name .. ": HerdId is missing or not numeric. Raw value:", GetHerdId(targetForShot))
-                    elseif not herdShoot then
-                        AutoAimDebugWarn("Not firing " .. targetForShot.Name .. ": Remotes.HerdShoot is missing.")
-                    elseif not herdShoot:IsA("RemoteEvent") then
-                        AutoAimDebugWarn("Not firing " .. targetForShot.Name .. ": HerdShoot is not a RemoteEvent. Class:", herdShoot.ClassName)
-                    end
+                                            elseif not herdShoot then
+                                            elseif not herdShoot:IsA("RemoteEvent") then
+                                            end
 
                     if herdId and herdShoot and herdShoot:IsA("RemoteEvent") then
                         HerdShootFired = true
