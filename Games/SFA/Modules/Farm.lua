@@ -1117,11 +1117,12 @@ return function(Context)
                 if IsTierSelected(creatureEntry) then
                     local animalPosition = GetAnimalWorldPosition(animal)
                     if animalPosition then
-                        -- A missing ReachWall means the player has reached the
-                        -- terminal stage. Stage bounds still apply, but wall-side
-                        -- filtering is intentionally skipped. Use the same body
-                        -- center that will be aimed at, not the potentially offset pivot.
-                        local isInsideStage = IsAnimalInsideAnyStage(animalPosition, stageBounds)
+                        -- A missing ReachWall means the player is on the terminal
+                        -- stage. There is no wall to identify accessible stage bounds,
+                        -- so skip spatial stage filtering entirely and use Index matches.
+                        -- With a ReachWall, retain the existing bounds/side validation.
+                        local isInsideStage = not wallPart
+                            or IsAnimalInsideAnyStage(animalPosition, stageBounds)
                         local isValidSide = not wallPart
                         if wallPart then
                             isValidSide = IsValidReachWallSide(wallPart, characterPosition, animalPosition)
@@ -1242,7 +1243,7 @@ return function(Context)
         local wallParts = root and GetReachWallParts()
         local wallPart = root and wallParts and GetNearestReachWallPart(wallParts, root.Position)
         if not herdView or not root or not CachedStageBounds
-            or #CachedStageBounds == 0 then
+            or (wallPart and #CachedStageBounds == 0) then
             ClearRarityESP()
             return
         end
@@ -1255,7 +1256,7 @@ return function(Context)
             local entry = matchedEntries[animal]
             local animalPosition = GetAnimalWorldPosition(animal)
             if animal.Parent and animalPosition
-                and IsAnimalInsideAnyStage(animalPosition, CachedStageBounds) then
+                and (not wallPart or IsAnimalInsideAnyStage(animalPosition, CachedStageBounds)) then
                 local validSide = not wallPart
                 if wallPart then
                     validSide = IsValidReachWallSide(wallPart, root.Position, animalPosition)
@@ -1628,12 +1629,15 @@ return function(Context)
                                 CachedStageBounds, CachedAccessibleStages =
                                     GetAccessibleStages(wallPart, root.Position)
                             else
-                                CachedStageBounds, CachedAccessibleStages = GetFinalStageBounds()
-                                AutoAimDebugWarn("ReachWall is absent; scanning the final stage without wall-side filtering.")
+                                -- No ReachWall is the terminal-stage signal. Do not
+                                -- calculate or enforce a potentially unrelated stage
+                                -- model bounding box in this fallback path.
+                                CachedStageBounds, CachedAccessibleStages = {}, {}
+                                AutoAimDebugWarn("ReachWall is absent; scanning Index-matched animals without stage-bound or wall-side filtering.")
                             end
                         end
 
-                        if not CachedStageBounds or #CachedStageBounds == 0 then
+                        if wallPart and (not CachedStageBounds or #CachedStageBounds == 0) then
                             AutoAimDebugWarn("Scan blocked: no accessible stage floors on the player's ReachWall side; retaining the current live target if available.")
                             SetAutoAimStatus(CurrentTarget and "Keeping target: " .. CurrentTarget.Name or "No accessible stage floors", CurrentTarget ~= nil)
                         else
@@ -1650,7 +1654,8 @@ return function(Context)
                                     and IsTierSelected(CurrentTargetEntry) then
                                     local currentPosition = GetAnimalWorldPosition(CurrentTarget)
                                     if currentPosition then
-                                        local insideStage = IsAnimalInsideAnyStage(currentPosition, CachedStageBounds)
+                                        local insideStage = not wallPart
+                                            or IsAnimalInsideAnyStage(currentPosition, CachedStageBounds)
                                         local sameWallSide = not wallPart
                                         if wallPart then
                                             sameWallSide = IsValidReachWallSide(wallPart, root.Position, currentPosition)
