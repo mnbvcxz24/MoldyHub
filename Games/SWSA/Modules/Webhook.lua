@@ -14,6 +14,7 @@ return function(Context)
         RoleId = "",
         UserIds = "",
         RarityRoleIds = {},
+        BiomeRoleIds = {},
     }
     WebhookSettings.Enabled = type(WebhookSettings.Enabled) == "boolean" and WebhookSettings.Enabled or true
     WebhookSettings.WebhookUrl = type(WebhookSettings.WebhookUrl) == "string" and WebhookSettings.WebhookUrl or ""
@@ -21,6 +22,8 @@ return function(Context)
     WebhookSettings.UserIds = type(WebhookSettings.UserIds) == "string" and WebhookSettings.UserIds or ""
     WebhookSettings.RarityRoleIds = type(WebhookSettings.RarityRoleIds) == "table"
         and WebhookSettings.RarityRoleIds or {}
+    WebhookSettings.BiomeRoleIds = type(WebhookSettings.BiomeRoleIds) == "table"
+        and WebhookSettings.BiomeRoleIds or {}
 
     local webhookStatus = Create("TextLabel", {
         Parent = Card,
@@ -253,6 +256,119 @@ return function(Context)
         rarityGrid.Size = UDim2.new(1, -22, 0, math.ceil(#rarityNames / 2) * 55 - 7)
     end
 
+    local function FindBiomeSource()
+        local replicatedStorage = game:GetService("ReplicatedStorage")
+        local petGame = replicatedStorage:FindFirstChild("PetGame")
+        local source = petGame and petGame:FindFirstChild("Data")
+        if source and source:IsA("ModuleScript") then
+            local ok, data = pcall(require, source)
+            if ok and type(data) == "table" and type(data.Biomes) == "table" then
+                local biomes = {}
+                for key, value in pairs(data.Biomes) do
+                    local name = type(value) == "table"
+                        and (value.title or value.Title or value.name or value.Name)
+                        or (type(key) == "string" and key or tostring(key))
+                    if type(name) == "string" and name ~= "" then
+                        table.insert(biomes, name)
+                    end
+                end
+                return biomes
+            end
+        end
+        return {}
+    end
+
+    local biomeNames = FindBiomeSource()
+    table.sort(biomeNames, function(left, right)
+        return string.lower(tostring(left)) < string.lower(tostring(right))
+    end)
+
+    local biomeHeaderY = 263 + rarityGrid.Size.Y.Offset + 13
+    Create("TextLabel", {
+        Parent = Card,
+        Position = UDim2.fromOffset(11, biomeHeaderY),
+        Size = UDim2.new(1, -22, 0, 16),
+        BackgroundTransparency = 1,
+        Text = "BIOME ROLE IDS",
+        TextColor3 = Theme.Text,
+        Font = Enum.Font.GothamBold,
+        TextSize = 9,
+        TextXAlignment = Enum.TextXAlignment.Left
+    })
+
+    local biomeGrid = Create("Frame", {
+        Name = "BiomeRoleGrid",
+        Parent = Card,
+        Position = UDim2.fromOffset(11, biomeHeaderY + 21),
+        Size = UDim2.new(1, -22, 0, 0),
+        BackgroundTransparency = 1
+    })
+    Create("UIGridLayout", {
+        Parent = biomeGrid,
+        CellSize = UDim2.new(0.5, -5, 0, 48),
+        CellPadding = UDim2.fromOffset(8, 7),
+        SortOrder = Enum.SortOrder.LayoutOrder
+    })
+
+    for index, biomeName in ipairs(biomeNames) do
+        local cell = Create("Frame", {
+            Name = "Biome_" .. tostring(index),
+            Parent = biomeGrid,
+            BackgroundTransparency = 1,
+            LayoutOrder = index
+        })
+        Create("TextLabel", {
+            Parent = cell,
+            Size = UDim2.new(1, 0, 0, 15),
+            BackgroundTransparency = 1,
+            Text = tostring(biomeName) .. " Role ID",
+            TextColor3 = Theme.Gray,
+            Font = Enum.Font.Gotham,
+            TextSize = 8,
+            TextXAlignment = Enum.TextXAlignment.Left,
+            TextTruncate = Enum.TextTruncate.AtEnd
+        })
+        local input = Create("TextBox", {
+            Parent = cell,
+            Position = UDim2.fromOffset(0, 18),
+            Size = UDim2.new(1, 0, 0, 27),
+            BackgroundColor3 = Theme.SurfaceInput,
+            Text = tostring(WebhookSettings.BiomeRoleIds[biomeName] or ""),
+            PlaceholderText = "Enter Role IDs (comma-separated)",
+            PlaceholderColor3 = Theme.Gray,
+            TextColor3 = Theme.Text,
+            Font = Enum.Font.Gotham,
+            TextSize = 9,
+            ClearTextOnFocus = false,
+            TextXAlignment = Enum.TextXAlignment.Left,
+            BorderSizePixel = 0,
+            ClipsDescendants = true
+        })
+        AddCorner(input, 6)
+        AddStroke(input, Theme.Border, 1)
+        input.FocusLost:Connect(function()
+            local value = tostring(input.Text or ""):gsub("^%s+", ""):gsub("%s+$", "")
+            input.Text = value
+            WebhookSettings.BiomeRoleIds[biomeName] = value
+        end)
+    end
+
+    if #biomeNames == 0 then
+        Create("TextLabel", {
+            Parent = biomeGrid,
+            Size = UDim2.new(1, 0, 0, 30),
+            BackgroundTransparency = 1,
+            Text = "No biome list found in PetGame.Data.",
+            TextColor3 = Theme.Gray,
+            Font = Enum.Font.Gotham,
+            TextSize = 8,
+            TextXAlignment = Enum.TextXAlignment.Left
+        })
+        biomeGrid.Size = UDim2.new(1, -22, 0, 30)
+    else
+        biomeGrid.Size = UDim2.new(1, -22, 0, math.ceil(#biomeNames / 2) * 55 - 7)
+    end
+
     -- One EggSpawned callback is one batch and produces one Discord message.
     local function GetRequestFunction()
         local synApi = RuntimeEnv.syn
@@ -317,7 +433,7 @@ return function(Context)
         local fallbackColor = KnownRarityColors[rarityId] or GeneratedRarityColor(rarityKey)
         local color = RarityNameColors[string.lower(rarityKey)] or ToDiscordColor(rawColor, fallbackColor)
         return {Name = displayName, Rarity = rarityKey, Biome = tostring(biomeName),
-            RarityName = rarityKey, Color = color}
+            BiomeName = tostring(biomeName), RarityName = rarityKey, Color = color}
     end
 
     local function SendEggBatch(entries)
@@ -365,6 +481,7 @@ return function(Context)
             local egg = ResolveEgg(entry, data)
             if egg then
                 AddRoles((WebhookSettings.RarityRoleIds or {})[egg.RarityName])
+                AddRoles((WebhookSettings.BiomeRoleIds or {})[egg.BiomeName])
                 table.insert(eggs, egg)
             end
         end
