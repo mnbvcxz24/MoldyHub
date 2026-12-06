@@ -67,7 +67,7 @@ return function(Context)
             if type(decoded.Webhook) ~= "table" then
                 return nil, "Webhook settings must be an object"
             end
-            local cleanWebhook = {Enabled = true, WebhookUrl = "", RoleId = "", UserIds = "", RarityRoleIds = {}}
+            local cleanWebhook = {Enabled = true, WebhookUrl = "", RoleId = "", UserIds = "", RarityRoleIds = {}, BiomeRoleIds = {}}
             if decoded.Webhook.Enabled ~= nil then
                 if type(decoded.Webhook.Enabled) ~= "boolean" then return nil, "Webhook Enabled must be a boolean" end
                 cleanWebhook.Enabled = decoded.Webhook.Enabled
@@ -95,6 +95,16 @@ return function(Context)
                 for rarity, roleId in pairs(decoded.Webhook.RarityRoleIds) do
                     if type(rarity) == "string" and type(roleId) == "string" then
                         cleanWebhook.RarityRoleIds[rarity] = roleId:sub(1, 1000)
+                    end
+                end
+            end
+            if decoded.Webhook.BiomeRoleIds ~= nil then
+                if type(decoded.Webhook.BiomeRoleIds) ~= "table" then
+                    return nil, "Biome Role IDs must be an object"
+                end
+                for biome, roleId in pairs(decoded.Webhook.BiomeRoleIds) do
+                    if type(biome) == "string" and type(roleId) == "string" then
+                        cleanWebhook.BiomeRoleIds[biome] = roleId:sub(1, 1000)
                     end
                 end
             end
