@@ -2,17 +2,23 @@
 -- This page stores Discord role IDs for the webhook notifier.
 return function(Context)
     local Page = CreatePage(3, "Webhook")
+    -- The webhook settings use the entire tab width instead of the normal two-column card layout.
+    PageColumnMap[Page] = nil
     local Card = CreateCard(Page, "Webhook", "Send one Discord notification for each egg-spawn batch.")
+    Card.Position = UDim2.fromOffset(8, 8)
+    Card.Size = UDim2.new(1, -16, 0, 110)
 
     WebhookSettings = type(SavedConfig.Webhook) == "table" and SavedConfig.Webhook or {
         Enabled = true,
         WebhookUrl = "",
         RoleId = "",
+        UserIds = "",
         RarityRoleIds = {},
     }
     WebhookSettings.Enabled = type(WebhookSettings.Enabled) == "boolean" and WebhookSettings.Enabled or true
     WebhookSettings.WebhookUrl = type(WebhookSettings.WebhookUrl) == "string" and WebhookSettings.WebhookUrl or ""
     WebhookSettings.RoleId = type(WebhookSettings.RoleId) == "string" and WebhookSettings.RoleId or ""
+    WebhookSettings.UserIds = type(WebhookSettings.UserIds) == "string" and WebhookSettings.UserIds or ""
     WebhookSettings.RarityRoleIds = type(WebhookSettings.RarityRoleIds) == "table"
         and WebhookSettings.RarityRoleIds or {}
 
@@ -86,7 +92,7 @@ return function(Context)
         Position = UDim2.fromOffset(11, 134),
         Size = UDim2.new(1, -22, 0, 14),
         BackgroundTransparency = 1,
-        Text = "ROLE ID (OPTIONAL)",
+        Text = "ROLE IDS (OPTIONAL • SEPARATE WITH COMMAS)",
         TextColor3 = Theme.Gray,
         Font = Enum.Font.GothamMedium,
         TextSize = 8,
@@ -96,7 +102,7 @@ return function(Context)
         Card,
         UDim2.fromOffset(11, 151),
         UDim2.new(1, -22, 0, 27),
-        "Enter Role ID (optional)",
+        "Enter role IDs separated by commas",
         WebhookSettings.RoleId,
         function(value)
             WebhookSettings.RoleId = value
@@ -106,6 +112,28 @@ return function(Context)
     Create("TextLabel", {
         Parent = Card,
         Position = UDim2.fromOffset(11, 188),
+        Size = UDim2.new(1, -22, 0, 14),
+        BackgroundTransparency = 1,
+        Text = "USERNAME IDS (OPTIONAL • SEPARATE WITH COMMAS)",
+        TextColor3 = Theme.Gray,
+        Font = Enum.Font.GothamMedium,
+        TextSize = 8,
+        TextXAlignment = Enum.TextXAlignment.Left
+    })
+    local userInput = CreateRoleInput(
+        Card,
+        UDim2.fromOffset(11, 205),
+        UDim2.new(1, -22, 0, 27),
+        "Enter user IDs separated by commas",
+        WebhookSettings.UserIds,
+        function(value)
+            WebhookSettings.UserIds = value
+        end
+    )
+
+    Create("TextLabel", {
+        Parent = Card,
+        Position = UDim2.fromOffset(11, 242),
         Size = UDim2.new(1, -22, 0, 16),
         BackgroundTransparency = 1,
         Text = "RARITY ROLE IDS",
@@ -118,7 +146,7 @@ return function(Context)
     local rarityGrid = Create("Frame", {
         Name = "RarityRoleGrid",
         Parent = Card,
-        Position = UDim2.fromOffset(11, 209),
+        Position = UDim2.fromOffset(11, 263),
         Size = UDim2.new(1, -22, 0, 0),
         BackgroundTransparency = 1
     })
@@ -309,20 +337,34 @@ return function(Context)
         local dataOk, data = pcall(require, dataModule)
         if not dataOk or type(data) ~= "table" then warn("[MoldyHub SWSA] Could not load PetGame.Data: " .. tostring(data)); return end
 
-        local eggs, mentions, roleIds, seenRoles = {}, {}, {}, {}
-        local function AddRole(roleId)
-            roleId = tostring(roleId or "")
-            if roleId:match("^%d+$") and not seenRoles[roleId] then
-                seenRoles[roleId] = true
-                table.insert(mentions, "<@&" .. roleId .. ">")
-                table.insert(roleIds, roleId)
+        local eggs, mentions, roleIds, userIds = {}, {}, {}, {}
+        local seenRoles, seenUsers = {}, {}
+        local function AddRoles(rawIds)
+            for roleId in tostring(rawIds or ""):gmatch("[^,]+") do
+                roleId = roleId:gsub("^%s+", ""):gsub("%s+$", "")
+                if roleId:match("^%d+$") and not seenRoles[roleId] then
+                    seenRoles[roleId] = true
+                    table.insert(mentions, "<@&" .. roleId .. ">")
+                    table.insert(roleIds, roleId)
+                end
             end
         end
-        AddRole(WebhookSettings.RoleId)
+        local function AddUsers(rawIds)
+            for userId in tostring(rawIds or ""):gmatch("[^,]+") do
+                userId = userId:gsub("^%s+", ""):gsub("%s+$", "")
+                if userId:match("^%d+$") and not seenUsers[userId] then
+                    seenUsers[userId] = true
+                    table.insert(mentions, "<@" .. userId .. ">")
+                    table.insert(userIds, userId)
+                end
+            end
+        end
+        AddRoles(WebhookSettings.RoleId)
+        AddUsers(WebhookSettings.UserIds)
         for _, entry in ipairs(type(entries) == "table" and entries or {}) do
             local egg = ResolveEgg(entry, data)
             if egg then
-                AddRole((WebhookSettings.RarityRoleIds or {})[egg.RarityName])
+                AddRoles((WebhookSettings.RarityRoleIds or {})[egg.RarityName])
                 table.insert(eggs, egg)
             end
         end
@@ -340,7 +382,7 @@ return function(Context)
         local heading = "**Egg Spawned • " .. tostring(#eggs) .. "**"
         if #mentions > 0 then heading = heading .. "\n" .. table.concat(mentions, " ") end
         local payload = {username = "Egg Notifier - MoldyHub", content = heading,
-            allowed_mentions = {parse = {}, roles = roleIds}, embeds = embeds}
+            allowed_mentions = {parse = {}, roles = roleIds, users = userIds}, embeds = embeds}
         local body = game:GetService("HttpService"):JSONEncode(payload)
         task.spawn(function()
             local ok, response = pcall(requestFunction, {Url = url, Method = "POST",
