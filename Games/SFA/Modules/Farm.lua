@@ -1279,6 +1279,7 @@ return function(Context)
     end
 
     local AutoAimCycleToken = 0
+    local StandaloneRespawnToken = 0
     local AutoAimPhase = "Idle"
     local AutoAimScanStartedAt = nil
     local AutoTrainingEnabled = false
@@ -1497,6 +1498,69 @@ return function(Context)
         LastAimedCameraCFrame = aimedCFrame
     end
 
+    local function RespawnStandaloneCharacter(respawnToken)
+        local player = game:GetService("Players").LocalPlayer
+        local oldCharacter = player and player.Character
+        local humanoid = oldCharacter and oldCharacter:FindFirstChildOfClass("Humanoid")
+        if not player or not humanoid then
+            warn("[SFA AutoAim] Cannot respawn: character Humanoid not found.")
+            return false
+        end
+
+        local newCharacter
+        local characterAddedConnection = player.CharacterAdded:Connect(function(character)
+            if character ~= oldCharacter then
+                newCharacter = character
+            end
+        end)
+
+        SetAutoAimStatus("Respawning character...", false)
+        local ok, err = pcall(function()
+            humanoid.Health = 0
+        end)
+        if not ok then
+            characterAddedConnection:Disconnect()
+            warn("[SFA AutoAim] Character respawn request failed:", err)
+            return false
+        end
+
+        local deadline = os.clock() + 15
+        while not newCharacter and os.clock() < deadline
+            and AutoAimEnabled and StandaloneRespawnToken == respawnToken
+            and not AutoTrainingEnabled and not Runtime.Stopped do
+            task.wait(0.1)
+        end
+        characterAddedConnection:Disconnect()
+
+        if not newCharacter or not AutoAimEnabled
+            or StandaloneRespawnToken ~= respawnToken
+            or AutoTrainingEnabled or Runtime.Stopped then
+            if not newCharacter then
+                warn("[SFA AutoAim] Respawn timed out waiting for CharacterAdded.")
+                SetAutoAimStatus("Respawn timed out", false)
+            end
+            return false
+        end
+
+        local readyDeadline = os.clock() + 10
+        while os.clock() < readyDeadline
+            and AutoAimEnabled and StandaloneRespawnToken == respawnToken
+            and not AutoTrainingEnabled and not Runtime.Stopped do
+            local newHumanoid = newCharacter:FindFirstChildOfClass("Humanoid")
+            local newRoot = newCharacter:FindFirstChild("HumanoidRootPart")
+            if newCharacter.Parent and newHumanoid and newHumanoid.Health > 0 and newRoot then
+                task.wait(0.5)
+                return AutoAimEnabled and StandaloneRespawnToken == respawnToken
+                    and not AutoTrainingEnabled and not Runtime.Stopped
+            end
+            task.wait(0.1)
+        end
+
+        warn("[SFA AutoAim] New character did not finish loading in time.")
+        SetAutoAimStatus("Character load timed out", false)
+        return false
+    end
+
     local function StopAutoAim()
         ClearRarityESP()
         AutoAimEnabled = false
@@ -1532,6 +1596,9 @@ return function(Context)
             AutoAimRenderBound = false
         end
 
+        if not fromTraining then
+            StandaloneRespawnToken += 1
+        end
         AutoAimEnabled = true
         BeginCaughtHunt()
         SyncAutoAimToggle()
@@ -1555,7 +1622,24 @@ return function(Context)
                 local huntingStartedAt = AutoAimScanStartedAt
                 while AutoAimEnabled and AutoAimCycleToken == thisCycleToken and not Runtime.Stopped do
                     if os.clock() - huntingStartedAt >= HuntingDuration then
+                        -- End this hunting pass, respawn the player, then let StartAutoAim
+                        -- run its normal ZoneGlow walking + arrival + scan sequence again.
+                        local respawnToken = StandaloneRespawnToken + 1
+                        StandaloneRespawnToken = respawnToken
                         StopAutoAim()
+
+                        -- Keep the standalone toggle logically enabled while the character
+                        -- respawns. Turning the toggle off invalidates respawnToken.
+                        AutoAimEnabled = true
+                        SyncAutoAimToggle()
+                        local respawned = RespawnStandaloneCharacter(respawnToken)
+                        if respawned and AutoAimEnabled
+                            and StandaloneRespawnToken == respawnToken
+                            and not AutoTrainingEnabled and not Runtime.Stopped then
+                            StartAutoAim()
+                        elseif AutoAimEnabled and StandaloneRespawnToken == respawnToken then
+                            StopAutoAim()
+                        end
                         return
                     end
                     task.wait(0.2)
@@ -2157,6 +2241,7 @@ return function(Context)
         if enabled then
             StartAutoAim()
         else
+            StandaloneRespawnToken += 1
             StopAutoAim()
         end
     end)
