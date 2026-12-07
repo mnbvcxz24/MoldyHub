@@ -181,7 +181,7 @@ return function(Context)
         Width = 480,
         Height = 320,
         SidebarNames = {
-            "Main",
+            "Event",
             "Farm",
             "Misc",
             "Settings"
