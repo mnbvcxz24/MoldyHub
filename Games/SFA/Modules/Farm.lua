@@ -1561,6 +1561,61 @@ return function(Context)
         return false
     end
 
+    local function RunPostRespawnFarmActions(respawnToken)
+        local function canContinue()
+            return AutoAimEnabled
+                and StandaloneRespawnToken == respawnToken
+                and not AutoTrainingEnabled
+                and not Runtime.Stopped
+        end
+
+        if not canContinue() then return false end
+
+        local remotes = game:GetService("ReplicatedStorage"):FindFirstChild("Remotes")
+        local eggAction = remotes and remotes:FindFirstChild("EggAction")
+        if (AutoEquipBestEnabled or AutoSellEnabled)
+            and (not eggAction or not eggAction:IsA("RemoteEvent")) then
+            warn("[SFA AutoAim] EggAction RemoteEvent not found for post-respawn actions.")
+            return false
+        end
+
+        if AutoEquipBestEnabled then
+            SetAutoAimStatus("Equipping best pets...", false)
+            local equipped, equipError = pcall(function()
+                eggAction:FireServer("EquipBest", nil)
+            end)
+            if not equipped then
+                warn("[SFA AutoAim] Post-respawn EquipBest failed:", equipError)
+            end
+            if not canContinue() then return false end
+        end
+
+        if AutoSellEnabled then
+            -- Give the equip request time to complete before selling.
+            local equipWaitStarted = os.clock()
+            while os.clock() - equipWaitStarted < 2 do
+                if not canContinue() then return false end
+                task.wait(0.1)
+            end
+
+            SetAutoAimStatus("Selling pets...", false)
+            local sold, sellError = pcall(function()
+                eggAction:FireServer("SellAll", nil)
+            end)
+            if not sold then
+                warn("[SFA AutoAim] Post-respawn SellAll failed:", sellError)
+            end
+        end
+
+        -- Allow the server and character state to settle before walking and firing again.
+        local resumeWaitStarted = os.clock()
+        while os.clock() - resumeWaitStarted < 1.5 do
+            if not canContinue() then return false end
+            task.wait(0.1)
+        end
+        return canContinue()
+    end
+
     local function StopAutoAim()
         ClearRarityESP()
         AutoAimEnabled = false
@@ -1641,7 +1696,9 @@ return function(Context)
                         AutoAimEnabled = true
                         SyncAutoAimToggle()
                         local respawned = RespawnStandaloneCharacter(respawnToken)
-                        if respawned and AutoAimEnabled
+                        local postRespawnReady = respawned
+                            and RunPostRespawnFarmActions(respawnToken)
+                        if postRespawnReady and AutoAimEnabled
                             and StandaloneRespawnToken == respawnToken
                             and not AutoTrainingEnabled and not Runtime.Stopped then
                             StartAutoAim()
