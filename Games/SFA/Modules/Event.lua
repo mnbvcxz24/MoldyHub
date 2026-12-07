@@ -168,11 +168,13 @@ return function(Context)
                             SetStatus("Blizzard wave clear • hunting resumed", false)
                         end
                     end
-                elseif Context.BlizzardEventActive and #QueuedModels == 0
-                    and os.clock() - LastSpawnAt >= QUIET_TO_RESUME then
-                    -- The game may remove FrostFlyers itself after the event ends.
-                    Context.BlizzardEventActive = false
-                    SetStatus("Blizzard wave clear • hunting resumed", false)
+                elseif Context.BlizzardEventActive then
+                    -- The game may remove the whole folder when the event ends.
+                    table.clear(QueuedModels)
+                    if os.clock() - LastSpawnAt >= QUIET_TO_RESUME then
+                        Context.BlizzardEventActive = false
+                        SetStatus("Blizzard wave clear • hunting resumed", false)
+                    end
                 end
                 task.wait(0.15)
             end
