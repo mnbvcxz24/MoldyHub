@@ -1800,16 +1800,30 @@ return function(Context)
                                     return
                                 end
 
-                                SetAutoAimStatus("Manual firing for 5 seconds", false)
+                                local virtualInput = game:GetService("VirtualInputManager")
+                                local clickPosition = fireButton.AbsolutePosition + (fireButton.AbsoluteSize / 2)
+                                local clickX = math.floor(clickPosition.X)
+                                local clickY = math.floor(clickPosition.Y)
+
+                                SetAutoAimStatus("Mouse firing for 5 seconds", false)
                                 local clickStartedAt = os.clock()
                                 while AutoAimEnabled
                                     and AutoAimCycleToken == thisCycleToken
                                     and not Runtime.Stopped
                                     and fireButton.Parent
+                                    and fireButton.Visible
+                                    and fireButton.Active
                                     and os.clock() - clickStartedAt < 5 do
-                                    pcall(function()
-                                        fireButton:Activate()
+                                    local clicked, clickError = pcall(function()
+                                        virtualInput:SendMouseButtonEvent(clickX, clickY, 0, true, game, 0)
+                                        task.wait(0.04)
+                                        virtualInput:SendMouseButtonEvent(clickX, clickY, 0, false, game, 0)
                                     end)
+                                    if not clicked then
+                                        warn("[SFA AutoAim] Mouse click failed:", clickError)
+                                        SetAutoAimStatus("Mouse click failed", false)
+                                        break
+                                    end
                                     task.wait(0.1)
                                 end
 
