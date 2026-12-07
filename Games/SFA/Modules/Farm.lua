@@ -231,6 +231,8 @@ return function(Context)
     local CachedStageBounds = nil
     local CachedAccessibleStages = nil
     local ScanTime = DEFAULT_SCAN_TIME
+    local HuntingDuration = 60
+    local AutoFireEnabled = true
     local TargetBestRarity = true
     -- Declare SkipAnimation before StartAutoAim so the firing worker closes over
     -- this local setting instead of accidentally reading a nil global.
@@ -351,8 +353,9 @@ return function(Context)
 
     local CreatureByName, TierOptions, CreatureIndexEntries = LoadCreatureIndex()
 
-    -- Keep caught history in its own always-enabled overlay. The main menu ScreenGui
-    -- is hidden/managed independently, so it must not suppress this hunting window.
+    -- Keep caught history in its own overlay. Hiding it never disables background tracking.
+    local CaughtWindowEnabled = not (type(SavedConfig.Farm) == "table"
+        and SavedConfig.Farm.ShowCaughtAnimals == false)
     local CaughtGui = Instance.new("ScreenGui")
     CaughtGui.Name = "MoldyHub_SFA_CaughtGui"
     CaughtGui.Parent = game:GetService("CoreGui")
@@ -383,7 +386,7 @@ return function(Context)
         end))
     end
     CaughtCard.ZIndex = 300
-    CaughtCard.Visible = true
+    CaughtCard.Visible = CaughtWindowEnabled
     -- Keep the card's title and all child UI above its background layer.
     for _, descendant in ipairs(CaughtCard:GetDescendants()) do
         if descendant:IsA("GuiObject") then
@@ -509,7 +512,7 @@ return function(Context)
         CaughtTracking = enabled
         -- Keep collecting caught pets in the background, but only show the
         -- overlay while the hunting routine is active.
-        CaughtCard.Visible = AutoAimEnabled
+        CaughtCard.Visible = CaughtWindowEnabled
         if CaughtAddedConnection then
             CaughtAddedConnection:Disconnect()
             CaughtAddedConnection = nil
@@ -1491,7 +1494,6 @@ return function(Context)
     local function StopAutoAim()
         ClearRarityESP()
         AutoAimEnabled = false
-        CaughtCard.Visible = false
         EndCaughtHunt()
         SyncAutoAimToggle()
         AutoAimCycleToken += 1
@@ -1525,12 +1527,34 @@ return function(Context)
         end
 
         AutoAimEnabled = true
-        CaughtCard.Visible = true
         BeginCaughtHunt()
         SyncAutoAimToggle()
         AutoAimCycleToken += 1
         local thisCycleToken = AutoAimCycleToken
         local hasCompletedInitialZoneWait = false
+
+        -- Standalone hunting has its own duration. Auto Training uses FarmingDuration instead.
+        if not fromTraining then
+            task.spawn(function()
+                while AutoAimEnabled and AutoAimCycleToken == thisCycleToken
+                    and not Runtime.Stopped and AutoAimPhase ~= "Scanning" do
+                    task.wait(0.1)
+                end
+                if not AutoAimEnabled or AutoAimCycleToken ~= thisCycleToken
+                    or Runtime.Stopped or AutoAimPhase ~= "Scanning" then
+                    return
+                end
+
+                local huntingStartedAt = os.clock()
+                while AutoAimEnabled and AutoAimCycleToken == thisCycleToken and not Runtime.Stopped do
+                    if os.clock() - huntingStartedAt >= HuntingDuration then
+                        StopAutoAim()
+                        return
+                    end
+                    task.wait(0.2)
+                end
+            end)
+        end
         AutoAimPhase = "MovingToZone"
         LastScanAt = 0
         LastFloorRefreshAt = 0
@@ -1637,6 +1661,7 @@ return function(Context)
 
                 -- Start the firing sequence outside RenderStepped so camera updates never yield.
                 if AutoAimPhase == "Scanning"
+                    and (AutoFireEnabled or AutoTrainingOwnsAutoAim)
                     and not HerdShootFired
                     and AutoAimScanStartedAt
                     and now - AutoAimScanStartedAt >= ScanTime then
@@ -1647,11 +1672,6 @@ return function(Context)
                     local replicatedStorage = game:GetService("ReplicatedStorage")
                     local remotes = replicatedStorage:FindFirstChild("Remotes")
                     local herdShoot = remotes and remotes:FindFirstChild("HerdShoot")
-
-                    if not herdId then
-                                            elseif not herdShoot then
-                                            elseif not herdShoot:IsA("RemoteEvent") then
-                                            end
 
                     if herdId and herdShoot and herdShoot:IsA("RemoteEvent") then
                         HerdShootFired = true
@@ -1854,16 +1874,6 @@ return function(Context)
                 -- Begin a fresh scan from the current live HerdView contents.
                 -- FindBestTarget rebuilds its indexed model list from GetDescendants()
                 -- on every scan, so no model references from the previous cycle are reused.
-                local herdView = workspace:FindFirstChild("HerdView")
-                local herdModelCount = 0
-                if herdView then
-                    for _, descendant in ipairs(herdView:GetDescendants()) do
-                        if descendant:IsA("Model") then
-                            herdModelCount += 1
-                        end
-                    end
-                end
-
                 CurrentTarget, CurrentTargetEntry, CurrentAimPosition = nil, nil, nil
                 LastScanAt = 0
                 LastFloorRefreshAt = 0
@@ -1900,21 +1910,41 @@ return function(Context)
         if type(SavedConfig.Farm.AutoAimBestRarity) == "boolean" then
             TargetBestRarity = SavedConfig.Farm.AutoAimBestRarity
         end
+        if type(SavedConfig.Farm.AutoFire) == "boolean" then
+            AutoFireEnabled = SavedConfig.Farm.AutoFire
+        end
+        local savedHuntingDuration = tonumber(SavedConfig.Farm.HuntingDuration)
+        if savedHuntingDuration then
+            HuntingDuration = math.clamp(math.floor(savedHuntingDuration), 1, 3600)
+        end
     end
+
+    local AutoFireToggle = CreateToggle(AutoAimCard, "Auto fire", AutoFireEnabled, function(enabled)
+        AutoFireEnabled = enabled
+    end)
+    AutoFireToggle.Position = UDim2.fromOffset(11, 54)
+    AutoFireToggle.Size = UDim2.new(1, -22, 0, 20)
 
     local SkipAnimationToggle = CreateToggle(AutoAimCard, "Skip animation", SkipAnimation, function(enabled)
         SkipAnimation = enabled
     end)
-    SkipAnimationToggle.Position = UDim2.fromOffset(11, 54)
-    SkipAnimationToggle.Size = UDim2.new(1, -22, 0, 22)
+    SkipAnimationToggle.Position = UDim2.fromOffset(11, 76)
+    SkipAnimationToggle.Size = UDim2.new(1, -22, 0, 20)
+
+    local CaughtWindowToggle = CreateToggle(AutoAimCard, "Show caught animals", CaughtWindowEnabled, function(enabled)
+        CaughtWindowEnabled = enabled
+        CaughtCard.Visible = enabled
+    end)
+    CaughtWindowToggle.Position = UDim2.fromOffset(11, 98)
+    CaughtWindowToggle.Size = UDim2.new(1, -22, 0, 20)
 
     local ScanLabel = Instance.new("TextLabel")
     ScanLabel.Name = "ScanTimeLabel"
     ScanLabel.Parent = AutoAimCard
-    ScanLabel.Position = UDim2.fromOffset(11, 82)
-    ScanLabel.Size = UDim2.fromOffset(100, 24)
+    ScanLabel.Position = UDim2.fromOffset(11, 126)
+    ScanLabel.Size = UDim2.fromOffset(66, 24)
     ScanLabel.BackgroundTransparency = 1
-    ScanLabel.Text = "Scanning time (sec)"
+    ScanLabel.Text = "Scan (sec)"
     ScanLabel.TextColor3 = Theme.Text
     ScanLabel.Font = Enum.Font.Gotham
     ScanLabel.TextSize = 9
@@ -1923,8 +1953,8 @@ return function(Context)
     local ScanInput = Instance.new("TextBox")
     ScanInput.Name = "ScanTimeInput"
     ScanInput.Parent = AutoAimCard
-    ScanInput.Position = UDim2.new(1, -72, 0, 81)
-    ScanInput.Size = UDim2.fromOffset(61, 26)
+    ScanInput.Position = UDim2.fromOffset(78, 125)
+    ScanInput.Size = UDim2.fromOffset(48, 26)
     ScanInput.BackgroundColor3 = Theme.SurfaceInput
     ScanInput.BorderSizePixel = 0
     ScanInput.Text = tostring(ScanTime)
@@ -1943,11 +1973,43 @@ return function(Context)
         ScanInput.Text = tostring(ScanTime)
     end)
 
+    local HuntingTimeLabel = Instance.new("TextLabel")
+    HuntingTimeLabel.Name = "HuntingTimeLabel"
+    HuntingTimeLabel.Parent = AutoAimCard
+    HuntingTimeLabel.Position = UDim2.fromOffset(137, 126)
+    HuntingTimeLabel.Size = UDim2.fromOffset(75, 24)
+    HuntingTimeLabel.BackgroundTransparency = 1
+    HuntingTimeLabel.Text = "Hunt (sec)"
+    HuntingTimeLabel.TextColor3 = Theme.Text
+    HuntingTimeLabel.Font = Enum.Font.Gotham
+    HuntingTimeLabel.TextSize = 9
+    HuntingTimeLabel.TextXAlignment = Enum.TextXAlignment.Left
+
+    local HuntingTimeInput = Instance.new("TextBox")
+    HuntingTimeInput.Name = "HuntingTimeInput"
+    HuntingTimeInput.Parent = AutoAimCard
+    HuntingTimeInput.Position = UDim2.new(1, -72, 0, 125)
+    HuntingTimeInput.Size = UDim2.fromOffset(61, 26)
+    HuntingTimeInput.BackgroundColor3 = Theme.SurfaceInput
+    HuntingTimeInput.BorderSizePixel = 0
+    HuntingTimeInput.Text = tostring(HuntingDuration)
+    HuntingTimeInput.PlaceholderText = "60"
+    HuntingTimeInput.TextColor3 = Theme.Text
+    HuntingTimeInput.Font = Enum.Font.Gotham
+    HuntingTimeInput.TextSize = 9
+    HuntingTimeInput.ClearTextOnFocus = false
+    HuntingTimeInput.FocusLost:Connect(function()
+        local value = tonumber(HuntingTimeInput.Text)
+        if not value then value = HuntingDuration end
+        HuntingDuration = math.clamp(math.floor(value), 1, 3600)
+        HuntingTimeInput.Text = tostring(HuntingDuration)
+    end)
+
     -- Multi-select tier filter. "All" is exclusive; any other tiers can be
     -- selected together and the target scan accepts any selected tier.
     local TierDropdown = Create("TextButton", {
         Parent = AutoAimCard,
-        Position = UDim2.fromOffset(11, 113),
+        Position = UDim2.fromOffset(11, 157),
         Size = UDim2.new(1, -22, 0, 28),
         BackgroundColor3 = Theme.SurfaceInput,
         Text = "",
@@ -2102,7 +2164,7 @@ return function(Context)
         TierOpen = false
         TierList.Visible = false
     end)
-    AutoAimCard.Size = UDim2.new(1, 0, 0, 169)
+    AutoAimCard.Size = UDim2.new(1, 0, 0, 193)
 
     AutoAimToggle = CreateToggle(AutoAimCard, "", savedAutoAim, function(enabled)
         if AutoTrainingEnabled then
@@ -2469,7 +2531,10 @@ return function(Context)
         end
         return {
             AutoAim = AutoAimEnabled,
+            AutoFire = AutoFireEnabled,
             AutoAimScanTime = ScanTime,
+            HuntingDuration = HuntingDuration,
+            ShowCaughtAnimals = CaughtWindowEnabled,
             AutoAimBestRarity = TargetBestRarity,
             SkipAnimation = SkipAnimation,
             SelectedTiers = savedTiers,
