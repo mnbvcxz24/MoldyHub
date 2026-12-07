@@ -13,10 +13,6 @@ return function(Context)
         WebhookUrl = "",
         RoleId = "",
         UserIds = "",
-        RarityRoleIds = {},
-        RarityUserIds = {},
-        BiomeRoleIds = {},
-        BiomeUserIds = {},
         BiomeRarityRoleIds = {},
         BiomeRarityUserIds = {},
     }
@@ -24,14 +20,6 @@ return function(Context)
     WebhookSettings.WebhookUrl = type(WebhookSettings.WebhookUrl) == "string" and WebhookSettings.WebhookUrl or ""
     WebhookSettings.RoleId = type(WebhookSettings.RoleId) == "string" and WebhookSettings.RoleId or ""
     WebhookSettings.UserIds = type(WebhookSettings.UserIds) == "string" and WebhookSettings.UserIds or ""
-    WebhookSettings.RarityRoleIds = type(WebhookSettings.RarityRoleIds) == "table"
-        and WebhookSettings.RarityRoleIds or {}
-    WebhookSettings.RarityUserIds = type(WebhookSettings.RarityUserIds) == "table"
-        and WebhookSettings.RarityUserIds or {}
-    WebhookSettings.BiomeRoleIds = type(WebhookSettings.BiomeRoleIds) == "table"
-        and WebhookSettings.BiomeRoleIds or {}
-    WebhookSettings.BiomeUserIds = type(WebhookSettings.BiomeUserIds) == "table"
-        and WebhookSettings.BiomeUserIds or {}
     WebhookSettings.BiomeRarityRoleIds = type(WebhookSettings.BiomeRarityRoleIds) == "table"
         and WebhookSettings.BiomeRarityRoleIds or {}
     WebhookSettings.BiomeRarityUserIds = type(WebhookSettings.BiomeRarityUserIds) == "table"
@@ -146,32 +134,6 @@ return function(Context)
         end
     )
 
-    Create("TextLabel", {
-        Parent = Card,
-        Position = UDim2.fromOffset(11, 242),
-        Size = UDim2.new(1, -22, 0, 16),
-        BackgroundTransparency = 1,
-        Text = "RARITY ROLE IDS",
-        TextColor3 = Theme.Text,
-        Font = Enum.Font.GothamBold,
-        TextSize = 9,
-        TextXAlignment = Enum.TextXAlignment.Left
-    })
-
-    local rarityGrid = Create("Frame", {
-        Name = "RarityRoleGrid",
-        Parent = Card,
-        Position = UDim2.fromOffset(11, 263),
-        Size = UDim2.new(1, -22, 0, 0),
-        BackgroundTransparency = 1
-    })
-    local gridLayout = Create("UIGridLayout", {
-        Parent = rarityGrid,
-        CellSize = UDim2.new(0.5, -5, 0, 78),
-        CellPadding = UDim2.fromOffset(8, 7),
-        SortOrder = Enum.SortOrder.LayoutOrder
-    })
-
     local function FindRaritySource()
         local replicatedStorage = game:GetService("ReplicatedStorage")
         local petGame = replicatedStorage:FindFirstChild("PetGame")
@@ -222,80 +184,6 @@ return function(Context)
         end
     end
 
-    local function AddRarityInput(rarityName, order)
-        local cell = Create("Frame", {
-            Name = "Rarity_" .. tostring(order),
-            Parent = rarityGrid,
-            BackgroundTransparency = 1,
-            LayoutOrder = order
-        })
-        local function AddMentionField(labelText, y, value, placeholder, callback)
-            Create("TextLabel", {
-                Parent = cell,
-                Position = UDim2.fromOffset(0, y),
-                Size = UDim2.new(1, 0, 0, 12),
-                BackgroundTransparency = 1,
-                Text = labelText,
-                TextColor3 = Theme.Gray,
-                Font = Enum.Font.Gotham,
-                TextSize = 7,
-                TextXAlignment = Enum.TextXAlignment.Left,
-                TextTruncate = Enum.TextTruncate.AtEnd
-            })
-            local input = Create("TextBox", {
-                Parent = cell,
-                Position = UDim2.fromOffset(0, y + 12),
-                Size = UDim2.new(1, 0, 0, 23),
-                BackgroundColor3 = Theme.SurfaceInput,
-                Text = tostring(value or ""),
-                PlaceholderText = placeholder,
-                PlaceholderColor3 = Theme.Gray,
-                TextColor3 = Theme.Text,
-                Font = Enum.Font.Gotham,
-                TextSize = 8,
-                ClearTextOnFocus = false,
-                TextXAlignment = Enum.TextXAlignment.Left,
-                BorderSizePixel = 0,
-                ClipsDescendants = true
-            })
-            AddCorner(input, 6)
-            AddStroke(input, Theme.Border, 1)
-            input.FocusLost:Connect(function()
-                local clean = tostring(input.Text or ""):gsub("^%s+", ""):gsub("%s+$", "")
-                input.Text = clean
-                callback(clean)
-            end)
-        end
-        AddMentionField(tostring(rarityName) .. " • ROLE IDS", 0,
-            WebhookSettings.RarityRoleIds[rarityName], "Role IDs, comma-separated", function(value)
-                WebhookSettings.RarityRoleIds[rarityName] = value
-            end)
-        AddMentionField(tostring(rarityName) .. " • USER IDS", 39,
-            WebhookSettings.RarityUserIds[rarityName], "User IDs, comma-separated", function(value)
-                WebhookSettings.RarityUserIds[rarityName] = value
-            end)
-    end
-
-    for index, rarityName in ipairs(rarityNames) do
-        AddRarityInput(rarityName, index)
-    end
-
-    if #rarityNames == 0 then
-        local emptyLabel = Create("TextLabel", {
-            Parent = rarityGrid,
-            Size = UDim2.new(1, 0, 0, 30),
-            BackgroundTransparency = 1,
-            Text = "No rarity list found in PetGame.Data.",
-            TextColor3 = Theme.Gray,
-            Font = Enum.Font.Gotham,
-            TextSize = 8,
-            TextXAlignment = Enum.TextXAlignment.Left
-        })
-        rarityGrid.Size = UDim2.new(1, -22, 0, 30)
-    else
-        rarityGrid.Size = UDim2.new(1, -22, 0, math.ceil(#rarityNames / 2) * 85 - 7)
-    end
-
     local function FindBiomeSource()
         local replicatedStorage = game:GetService("ReplicatedStorage")
         local petGame = replicatedStorage:FindFirstChild("PetGame")
@@ -323,104 +211,7 @@ return function(Context)
         return string.lower(tostring(left)) < string.lower(tostring(right))
     end)
 
-    local biomeHeaderY = 263 + rarityGrid.Size.Y.Offset + 13
-    Create("TextLabel", {
-        Parent = Card,
-        Position = UDim2.fromOffset(11, biomeHeaderY),
-        Size = UDim2.new(1, -22, 0, 16),
-        BackgroundTransparency = 1,
-        Text = "BIOME ROLE IDS",
-        TextColor3 = Theme.Text,
-        Font = Enum.Font.GothamBold,
-        TextSize = 9,
-        TextXAlignment = Enum.TextXAlignment.Left
-    })
-
-    local biomeGrid = Create("Frame", {
-        Name = "BiomeRoleGrid",
-        Parent = Card,
-        Position = UDim2.fromOffset(11, biomeHeaderY + 21),
-        Size = UDim2.new(1, -22, 0, 0),
-        BackgroundTransparency = 1
-    })
-    Create("UIGridLayout", {
-        Parent = biomeGrid,
-        CellSize = UDim2.new(0.5, -5, 0, 78),
-        CellPadding = UDim2.fromOffset(8, 7),
-        SortOrder = Enum.SortOrder.LayoutOrder
-    })
-
-    for index, biomeName in ipairs(biomeNames) do
-        local cell = Create("Frame", {
-            Name = "Biome_" .. tostring(index),
-            Parent = biomeGrid,
-            BackgroundTransparency = 1,
-            LayoutOrder = index
-        })
-        local function AddBiomeMentionField(labelText, y, value, placeholder, callback)
-            Create("TextLabel", {
-                Parent = cell,
-                Position = UDim2.fromOffset(0, y),
-                Size = UDim2.new(1, 0, 0, 12),
-                BackgroundTransparency = 1,
-                Text = labelText,
-                TextColor3 = Theme.Gray,
-                Font = Enum.Font.Gotham,
-                TextSize = 7,
-                TextXAlignment = Enum.TextXAlignment.Left,
-                TextTruncate = Enum.TextTruncate.AtEnd
-            })
-            local input = Create("TextBox", {
-                Parent = cell,
-                Position = UDim2.fromOffset(0, y + 12),
-                Size = UDim2.new(1, 0, 0, 23),
-                BackgroundColor3 = Theme.SurfaceInput,
-                Text = tostring(value or ""),
-                PlaceholderText = placeholder,
-                PlaceholderColor3 = Theme.Gray,
-                TextColor3 = Theme.Text,
-                Font = Enum.Font.Gotham,
-                TextSize = 8,
-                ClearTextOnFocus = false,
-                TextXAlignment = Enum.TextXAlignment.Left,
-                BorderSizePixel = 0,
-                ClipsDescendants = true
-            })
-            AddCorner(input, 6)
-            AddStroke(input, Theme.Border, 1)
-            input.FocusLost:Connect(function()
-                local clean = tostring(input.Text or ""):gsub("^%s+", ""):gsub("%s+$", "")
-                input.Text = clean
-                callback(clean)
-            end)
-        end
-        AddBiomeMentionField(tostring(biomeName) .. " • ROLE IDS", 0,
-            WebhookSettings.BiomeRoleIds[biomeName], "Role IDs, comma-separated", function(value)
-                WebhookSettings.BiomeRoleIds[biomeName] = value
-            end)
-        AddBiomeMentionField(tostring(biomeName) .. " • USER IDS", 39,
-            WebhookSettings.BiomeUserIds[biomeName], "User IDs, comma-separated", function(value)
-                WebhookSettings.BiomeUserIds[biomeName] = value
-            end)
-    end
-
-    if #biomeNames == 0 then
-        Create("TextLabel", {
-            Parent = biomeGrid,
-            Size = UDim2.new(1, 0, 0, 30),
-            BackgroundTransparency = 1,
-            Text = "No biome list found in PetGame.Data.",
-            TextColor3 = Theme.Gray,
-            Font = Enum.Font.Gotham,
-            TextSize = 8,
-            TextXAlignment = Enum.TextXAlignment.Left
-        })
-        biomeGrid.Size = UDim2.new(1, -22, 0, 30)
-    else
-        biomeGrid.Size = UDim2.new(1, -22, 0, math.ceil(#biomeNames / 2) * 85 - 7)
-    end
-
-    local biomeRarityHeaderY = biomeHeaderY + 21 + biomeGrid.Size.Y.Offset + 13
+    local biomeRarityHeaderY = 242
     Create("TextLabel", {
         Parent = Card,
         Position = UDim2.fromOffset(11, biomeRarityHeaderY),
@@ -689,10 +480,6 @@ return function(Context)
         for _, entry in ipairs(type(entries) == "table" and entries or {}) do
             local egg = ResolveEgg(entry, data)
             if egg then
-                AddRoles((WebhookSettings.RarityRoleIds or {})[egg.RarityName])
-                AddUsers((WebhookSettings.RarityUserIds or {})[egg.RarityName])
-                AddRoles((WebhookSettings.BiomeRoleIds or {})[egg.BiomeName])
-                AddUsers((WebhookSettings.BiomeUserIds or {})[egg.BiomeName])
                 if cosmicRarityRank and egg.RarityRank and egg.RarityRank >= cosmicRarityRank then
                     local biomeRoleMap = (WebhookSettings.BiomeRarityRoleIds or {})[egg.BiomeName]
                     local biomeUserMap = (WebhookSettings.BiomeRarityUserIds or {})[egg.BiomeName]
