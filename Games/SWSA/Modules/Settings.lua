@@ -512,6 +512,8 @@ return function(Context)
                 RarityUserIds = WebhookSettings and WebhookSettings.RarityUserIds or {},
                 BiomeRoleIds = WebhookSettings and WebhookSettings.BiomeRoleIds or {},
                 BiomeUserIds = WebhookSettings and WebhookSettings.BiomeUserIds or {},
+                BiomeRarityRoleIds = WebhookSettings and WebhookSettings.BiomeRarityRoleIds or {},
+                BiomeRarityUserIds = WebhookSettings and WebhookSettings.BiomeRarityUserIds or {},
             },
         }
         for key, controller in pairs(ConfigToggleControllers) do
