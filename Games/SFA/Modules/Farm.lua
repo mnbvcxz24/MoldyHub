@@ -319,13 +319,19 @@ return function(Context)
             if a == "All" then return true end
             if b == "All" then return false end
 
+            local keyA = NormalizeKey(a)
+            local keyB = NormalizeKey(b)
+
+            -- Keep the existing rarity ordering, with Eternal specifically above Ethereal.
+            if keyA == "eternal" and keyB == "ethereal" then return false end
+            if keyA == "ethereal" and keyB == "eternal" then return true end
+
             local knownTierRank = {
                 common = 1, uncommon = 2, rare = 3, epic = 4,
-                legendary = 5, mythic = 6, secret = 7, ancient = 8,
-                ethereal = 9, eternal = 10
+                legendary = 5, mythic = 6, secret = 7, ancient = 8
             }
-            local rankA = knownTierRank[NormalizeKey(a)]
-            local rankB = knownTierRank[NormalizeKey(b)]
+            local rankA = knownTierRank[keyA]
+            local rankB = knownTierRank[keyB]
 
             -- Known tiers follow the common-to-highest progression.
             -- Unrecognized tiers are placed after known tiers.
