@@ -1937,7 +1937,7 @@ return function(Context)
     CaughtWindowToggle.Position = UDim2.fromOffset(11, 98)
     CaughtWindowToggle.Size = UDim2.new(1, -22, 0, 20)
 
-    local function AddAutoAimDurationInput(labelText, columnIndex, initialValue, onChanged)
+    local function AddAutoAimDurationInput(labelText, columnIndex, initialValue, minValue, maxValue, onChanged)
         local columnX = columnIndex == 1 and 11 or 5
         local label = Instance.new("TextLabel")
         label.Parent = AutoAimCard
@@ -1966,17 +1966,17 @@ return function(Context)
         input.FocusLost:Connect(function()
             local value = tonumber(input.Text)
             if not value then value = initialValue end
-            value = math.clamp(math.floor(value), MIN_SCAN_TIME, MAX_SCAN_TIME)
+            value = math.clamp(math.floor(value), minValue, maxValue)
             input.Text = tostring(value)
             onChanged(value)
         end)
         return input
     end
 
-    AddAutoAimDurationInput("Scan (sec)", 1, ScanTime, function(value)
+    AddAutoAimDurationInput("Scan (sec)", 1, ScanTime, MIN_SCAN_TIME, MAX_SCAN_TIME, function(value)
         ScanTime = value
     end)
-    AddAutoAimDurationInput("Hunt (sec)", 2, HuntingDuration, function(value)
+    AddAutoAimDurationInput("Hunt (sec)", 2, HuntingDuration, 1, 3600, function(value)
         HuntingDuration = math.clamp(value, 1, 3600)
     end)
 
