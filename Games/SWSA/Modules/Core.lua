@@ -67,7 +67,7 @@ return function(Context)
             if type(decoded.Webhook) ~= "table" then
                 return nil, "Webhook settings must be an object"
             end
-            local cleanWebhook = {Enabled = true, WebhookUrl = "", RoleId = "", UserIds = "", RarityRoleIds = {}, RarityUserIds = {}, BiomeRoleIds = {}, BiomeUserIds = {}}
+            local cleanWebhook = {Enabled = true, WebhookUrl = "", RoleId = "", UserIds = "", RarityRoleIds = {}, RarityUserIds = {}, BiomeRoleIds = {}, BiomeUserIds = {}, BiomeRarityRoleIds = {}, BiomeRarityUserIds = {}}
             if decoded.Webhook.Enabled ~= nil then
                 if type(decoded.Webhook.Enabled) ~= "boolean" then return nil, "Webhook Enabled must be a boolean" end
                 cleanWebhook.Enabled = decoded.Webhook.Enabled
@@ -125,6 +125,23 @@ return function(Context)
                 for biome, userId in pairs(decoded.Webhook.BiomeUserIds) do
                     if type(biome) == "string" and type(userId) == "string" then
                         cleanWebhook.BiomeUserIds[biome] = userId:sub(1, 1000)
+                    end
+                end
+            end
+            for _, field in ipairs({"BiomeRarityRoleIds", "BiomeRarityUserIds"}) do
+                local source = decoded.Webhook[field]
+                if source ~= nil then
+                    if type(source) ~= "table" then return nil, field .. " must be an object" end
+                    for biome, rarityMap in pairs(source) do
+                        if type(biome) == "string" and type(rarityMap) == "table" then
+                            local cleanMap = {}
+                            for rarity, ids in pairs(rarityMap) do
+                                if type(rarity) == "string" and type(ids) == "string" then
+                                    cleanMap[rarity] = ids:sub(1, 1000)
+                                end
+                            end
+                            cleanWebhook[field][biome] = cleanMap
+                        end
                     end
                 end
             end
