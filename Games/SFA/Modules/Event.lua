@@ -65,6 +65,52 @@ return function(Context)
         return matches[1], #matches, nil
     end
 
+    local HuntTriggered = false
+
+    -- Trigger the game's normal Hunt firing flow once when a Blizzard wave
+    -- first appears. ShotTarget then handles each flyer as it is detected.
+    local function TriggerHuntFire()
+        local player = game:GetService("Players").LocalPlayer
+        local playerGui = player and player:FindFirstChildOfClass("PlayerGui")
+        local hunt = playerGui and playerGui:FindFirstChild("Hunt")
+        local fireButton = hunt and hunt:FindFirstChild("Fire")
+        local deadline = os.clock() + 5
+
+        while (not fireButton or not fireButton:IsA("GuiButton")
+            or not fireButton.Visible or not fireButton.Active)
+            and os.clock() < deadline and Enabled and not Runtime.Stopped do
+            task.wait(0.1)
+            playerGui = player and player:FindFirstChildOfClass("PlayerGui")
+            hunt = playerGui and playerGui:FindFirstChild("Hunt")
+            fireButton = hunt and hunt:FindFirstChild("Fire")
+        end
+
+        if not Enabled or Runtime.Stopped then
+            return false, "Blizzard event stopped before Hunt.Fire was ready"
+        end
+        if not fireButton or not fireButton:IsA("GuiButton")
+            or not fireButton.Visible or not fireButton.Active then
+            return false, "PlayerGui.Hunt.Fire button unavailable"
+        end
+
+        local virtualInput = game:GetService("VirtualInputManager")
+        local clickPosition = fireButton.AbsolutePosition + (fireButton.AbsoluteSize / 2)
+        local clickX = math.floor(clickPosition.X)
+        local clickY = math.floor(clickPosition.Y)
+
+        local clicked, clickError = pcall(function()
+            virtualInput:SendMouseButtonEvent(clickX, clickY, 0, true, game, 0)
+            task.wait(0.04)
+            virtualInput:SendMouseButtonEvent(clickX, clickY, 0, false, game, 0)
+        end)
+        if not clicked then
+            return false, "Hunt.Fire mouse click failed: " .. tostring(clickError)
+        end
+
+        task.wait(0.1)
+        return true
+    end
+
     local function FireAtModel(model)
         local position = GetModelPosition(model)
         if not position then
@@ -104,6 +150,7 @@ return function(Context)
         Enabled = false
         Context.BlizzardEventEnabled = false
         Context.BlizzardEventActive = false
+        HuntTriggered = false
         table.clear(ProcessedModels)
         SetStatus("Blizzard monitor disabled", false)
     end
@@ -114,6 +161,7 @@ return function(Context)
         Enabled = true
         Context.BlizzardEventEnabled = true
         table.clear(ProcessedModels)
+        HuntTriggered = false
         Context.BlizzardEventActive = false
         SetStatus("Waiting for workspace.FrostFlyers", false)
 
@@ -129,12 +177,25 @@ return function(Context)
                         SetStatus("Blizzard event ended • hunting resumed", false)
                     end
                     table.clear(ProcessedModels)
+                    HuntTriggered = false
                 else
-                    -- The first model activates event priority immediately. Each
-                    -- newly appearing model is fired at as soon as it is detected.
+                    -- The first model activates event priority immediately. Click
+                    -- Hunt.Fire once to start the normal firing flow, then use
+                    -- ShotTarget for every newly detected flyer in this wave.
                     Context.BlizzardEventActive = true
                     for _, model in ipairs(currentChildren) do
                         if not ProcessedModels[model] then
+                            if not HuntTriggered then
+                                local triggered, triggerError = TriggerHuntFire()
+                                if not triggered then
+                                    SetStatus("Blizzard fire trigger failed: " .. tostring(triggerError), true)
+                                    warn("[SFA Blizzard] " .. tostring(triggerError))
+                                    break
+                                end
+                                HuntTriggered = true
+                                SetStatus("Hunt firing triggered • tracking flyers", true)
+                            end
+
                             ProcessedModels[model] = true
                             local fired, result = FireAtModel(model)
                             if fired then
