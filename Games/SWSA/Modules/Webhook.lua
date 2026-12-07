@@ -17,6 +17,8 @@ return function(Context)
         RarityUserIds = {},
         BiomeRoleIds = {},
         BiomeUserIds = {},
+        BiomeRarityRoleIds = {},
+        BiomeRarityUserIds = {},
     }
     WebhookSettings.Enabled = type(WebhookSettings.Enabled) == "boolean" and WebhookSettings.Enabled or true
     WebhookSettings.WebhookUrl = type(WebhookSettings.WebhookUrl) == "string" and WebhookSettings.WebhookUrl or ""
@@ -30,8 +32,10 @@ return function(Context)
         and WebhookSettings.BiomeRoleIds or {}
     WebhookSettings.BiomeUserIds = type(WebhookSettings.BiomeUserIds) == "table"
         and WebhookSettings.BiomeUserIds or {}
-    WebhookSettings.BiomeUserIds = type(WebhookSettings.BiomeUserIds) == "table"
-        and WebhookSettings.BiomeUserIds or {}
+    WebhookSettings.BiomeRarityRoleIds = type(WebhookSettings.BiomeRarityRoleIds) == "table"
+        and WebhookSettings.BiomeRarityRoleIds or {}
+    WebhookSettings.BiomeRarityUserIds = type(WebhookSettings.BiomeRarityUserIds) == "table"
+        and WebhookSettings.BiomeRarityUserIds or {}
 
     local webhookStatus = Create("TextLabel", {
         Parent = Card,
@@ -175,31 +179,48 @@ return function(Context)
         if source and source:IsA("ModuleScript") then
             local ok, data = pcall(require, source)
             if ok and type(data) == "table" then
-                local names = {}
+                local records = {}
                 local rarityTable = type(data.Rarities) == "table" and data.Rarities or {}
                 for key, value in pairs(rarityTable) do
                     local name = type(value) == "table" and (value.Name or value.name or value.Title or value.title)
                         or (type(key) == "string" and key or nil)
                     if type(name) == "string" and name ~= "" then
-                        table.insert(names, name)
+                        table.insert(records, {Key = key, Name = name})
                     end
                 end
-                return names
+                table.sort(records, function(left, right)
+                    local leftNumber, rightNumber = tonumber(left.Key), tonumber(right.Key)
+                    if leftNumber and rightNumber then return leftNumber < rightNumber end
+                    if leftNumber then return true end
+                    if rightNumber then return false end
+                    return tostring(left.Key) < tostring(right.Key)
+                end)
+                return records
             end
         elseif source then
-            local names = {}
-            for _, child in ipairs(source:GetChildren()) do
-                table.insert(names, child.Name)
+            local records = {}
+            for index, child in ipairs(source:GetChildren()) do
+                table.insert(records, {Key = index, Name = child.Name})
             end
-            return names
+            return records
         end
         return {}
     end
 
-    local rarityNames = FindRaritySource()
-    table.sort(rarityNames, function(left, right)
-        return string.lower(tostring(left)) < string.lower(tostring(right))
-    end)
+    local rarityRecords = FindRaritySource()
+    local rarityNames, rarityRankByName = {}, {}
+    local cosmicRarityRank
+    for index, record in ipairs(rarityRecords) do
+        rarityNames[index] = record.Name
+        rarityRankByName[record.Name] = index
+        if string.lower(record.Name) == "cosmic" then cosmicRarityRank = index end
+    end
+    local cosmicPlusRarityNames = {}
+    if cosmicRarityRank then
+        for index = cosmicRarityRank, #rarityRecords do
+            table.insert(cosmicPlusRarityNames, rarityRecords[index].Name)
+        end
+    end
 
     local function AddRarityInput(rarityName, order)
         local cell = Create("Frame", {
@@ -399,6 +420,161 @@ return function(Context)
         biomeGrid.Size = UDim2.new(1, -22, 0, math.ceil(#biomeNames / 2) * 85 - 7)
     end
 
+    local biomeRarityHeaderY = biomeHeaderY + 21 + biomeGrid.Size.Y.Offset + 13
+    Create("TextLabel", {
+        Parent = Card,
+        Position = UDim2.fromOffset(11, biomeRarityHeaderY),
+        Size = UDim2.new(1, -22, 0, 16),
+        BackgroundTransparency = 1,
+        Text = "BIOME × RARITY IDS (COSMIC AND ABOVE)",
+        TextColor3 = Theme.Text,
+        Font = Enum.Font.GothamBold,
+        TextSize = 9,
+        TextXAlignment = Enum.TextXAlignment.Left
+    })
+
+    local biomeRarityContainer = Create("Frame", {
+        Name = "BiomeRarityContainer",
+        Parent = Card,
+        Position = UDim2.fromOffset(11, biomeRarityHeaderY + 21),
+        Size = UDim2.new(1, -22, 0, 0),
+        BackgroundTransparency = 1
+    })
+    local biomeRarityList = Create("UIListLayout", {
+        Parent = biomeRarityContainer,
+        SortOrder = Enum.SortOrder.LayoutOrder,
+        Padding = UDim.new(0, 10)
+    })
+    local biomeRarityContainerHeight = 0
+
+    local function AddBiomeRarityField(parent, y, labelText, value, placeholder, callback)
+        Create("TextLabel", {
+            Parent = parent,
+            Position = UDim2.fromOffset(0, y),
+            Size = UDim2.new(1, 0, 0, 12),
+            BackgroundTransparency = 1,
+            Text = labelText,
+            TextColor3 = Theme.Gray,
+            Font = Enum.Font.Gotham,
+            TextSize = 7,
+            TextXAlignment = Enum.TextXAlignment.Left,
+            TextTruncate = Enum.TextTruncate.AtEnd
+        })
+        local input = Create("TextBox", {
+            Parent = parent,
+            Position = UDim2.fromOffset(0, y + 12),
+            Size = UDim2.new(1, 0, 0, 23),
+            BackgroundColor3 = Theme.SurfaceInput,
+            Text = tostring(value or ""),
+            PlaceholderText = placeholder,
+            PlaceholderColor3 = Theme.Gray,
+            TextColor3 = Theme.Text,
+            Font = Enum.Font.Gotham,
+            TextSize = 8,
+            ClearTextOnFocus = false,
+            TextXAlignment = Enum.TextXAlignment.Left,
+            BorderSizePixel = 0,
+            ClipsDescendants = true
+        })
+        AddCorner(input, 6)
+        AddStroke(input, Theme.Border, 1)
+        input.FocusLost:Connect(function()
+            local clean = tostring(input.Text or ""):gsub("^%s+", ""):gsub("%s+$", "")
+            input.Text = clean
+            callback(clean)
+        end)
+    end
+
+    for biomeIndex, biomeName in ipairs(biomeNames) do
+        local sectionHeight = 22 + math.max(1, math.ceil(#cosmicPlusRarityNames / 2)) * 85
+        local section = Create("Frame", {
+            Name = "BiomeRarity_" .. tostring(biomeIndex),
+            Parent = biomeRarityContainer,
+            Size = UDim2.new(1, 0, 0, sectionHeight),
+            BackgroundColor3 = Theme.Surface,
+            BorderSizePixel = 0,
+            LayoutOrder = biomeIndex
+        })
+        AddCorner(section, 7)
+        AddStroke(section, Theme.Border, 1)
+        Create("TextLabel", {
+            Parent = section,
+            Position = UDim2.fromOffset(8, 4),
+            Size = UDim2.new(1, -16, 0, 16),
+            BackgroundTransparency = 1,
+            Text = tostring(biomeName),
+            TextColor3 = Theme.Text,
+            Font = Enum.Font.GothamBold,
+            TextSize = 9,
+            TextXAlignment = Enum.TextXAlignment.Left
+        })
+        local rarityGridForBiome = Create("Frame", {
+            Parent = section,
+            Position = UDim2.fromOffset(8, 23),
+            Size = UDim2.new(1, -16, 0, sectionHeight - 27),
+            BackgroundTransparency = 1
+        })
+        Create("UIGridLayout", {
+            Parent = rarityGridForBiome,
+            CellSize = UDim2.new(0.5, -5, 0, 78),
+            CellPadding = UDim2.fromOffset(8, 7),
+            SortOrder = Enum.SortOrder.LayoutOrder
+        })
+        for rarityIndex, rarityName in ipairs(cosmicPlusRarityNames) do
+            local rarityCell = Create("Frame", {
+                Parent = rarityGridForBiome,
+                BackgroundTransparency = 1,
+                LayoutOrder = rarityIndex
+            })
+            local roleMap = WebhookSettings.BiomeRarityRoleIds[biomeName]
+            if type(roleMap) ~= "table" then
+                roleMap = {}
+                WebhookSettings.BiomeRarityRoleIds[biomeName] = roleMap
+            end
+            local userMap = WebhookSettings.BiomeRarityUserIds[biomeName]
+            if type(userMap) ~= "table" then
+                userMap = {}
+                WebhookSettings.BiomeRarityUserIds[biomeName] = userMap
+            end
+            AddBiomeRarityField(rarityCell, 0, rarityName .. " • ROLE IDS",
+                roleMap[rarityName], "Role IDs, comma-separated", function(value)
+                    roleMap[rarityName] = value
+                end)
+            AddBiomeRarityField(rarityCell, 39, rarityName .. " • USER IDS",
+                userMap[rarityName], "User IDs, comma-separated", function(value)
+                    userMap[rarityName] = value
+                end)
+        end
+        biomeRarityContainerHeight = biomeRarityContainerHeight + sectionHeight + 10
+    end
+    if #biomeNames == 0 then
+        biomeRarityContainerHeight = 30
+        Create("TextLabel", {
+            Parent = biomeRarityContainer,
+            Size = UDim2.new(1, 0, 0, 30),
+            BackgroundTransparency = 1,
+            Text = "No biome list found in PetGame.Data.",
+            TextColor3 = Theme.Gray,
+            Font = Enum.Font.Gotham,
+            TextSize = 8,
+            TextXAlignment = Enum.TextXAlignment.Left
+        })
+    elseif #cosmicPlusRarityNames == 0 then
+        biomeRarityContainerHeight = 30
+        Create("TextLabel", {
+            Parent = biomeRarityContainer,
+            Size = UDim2.new(1, 0, 0, 30),
+            BackgroundTransparency = 1,
+            Text = "Cosmic rarity was not found in PetGame.Data.",
+            TextColor3 = Theme.Gray,
+            Font = Enum.Font.Gotham,
+            TextSize = 8,
+            TextXAlignment = Enum.TextXAlignment.Left
+        })
+    end
+    biomeRarityContainer.Size = UDim2.new(1, -22, 0, biomeRarityContainerHeight)
+
+
     -- One EggSpawned callback is one batch and produces one Discord message.
     local function GetRequestFunction()
         local synApi = RuntimeEnv.syn
@@ -463,7 +639,8 @@ return function(Context)
         local fallbackColor = KnownRarityColors[rarityId] or GeneratedRarityColor(rarityKey)
         local color = RarityNameColors[string.lower(rarityKey)] or ToDiscordColor(rawColor, fallbackColor)
         return {Name = displayName, Rarity = rarityKey, Biome = tostring(biomeName),
-            BiomeName = tostring(biomeName), RarityName = rarityKey, Color = color}
+            BiomeName = tostring(biomeName), RarityName = rarityKey,
+            RarityRank = rarityRankByName[rarityKey], Color = color}
     end
 
     local function SendEggBatch(entries)
@@ -514,6 +691,12 @@ return function(Context)
                 AddUsers((WebhookSettings.RarityUserIds or {})[egg.RarityName])
                 AddRoles((WebhookSettings.BiomeRoleIds or {})[egg.BiomeName])
                 AddUsers((WebhookSettings.BiomeUserIds or {})[egg.BiomeName])
+                if cosmicRarityRank and egg.RarityRank and egg.RarityRank >= cosmicRarityRank then
+                    local biomeRoleMap = (WebhookSettings.BiomeRarityRoleIds or {})[egg.BiomeName]
+                    local biomeUserMap = (WebhookSettings.BiomeRarityUserIds or {})[egg.BiomeName]
+                    AddRoles(type(biomeRoleMap) == "table" and biomeRoleMap[egg.RarityName] or nil)
+                    AddUsers(type(biomeUserMap) == "table" and biomeUserMap[egg.RarityName] or nil)
+                end
                 table.insert(eggs, egg)
             end
         end
