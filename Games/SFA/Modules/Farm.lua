@@ -354,8 +354,8 @@ return function(Context)
     local CreatureByName, TierOptions, CreatureIndexEntries = LoadCreatureIndex()
 
     -- Keep caught history in its own overlay. Hiding it never disables background tracking.
-    local CaughtWindowEnabled = not (type(SavedConfig.Farm) == "table"
-        and SavedConfig.Farm.ShowCaughtAnimals == false)
+    local CaughtWindowEnabled = type(SavedConfig.Farm) == "table"
+        and SavedConfig.Farm.ShowCaughtAnimals == true
     local CaughtGui = Instance.new("ScreenGui")
     CaughtGui.Name = "MoldyHub_SFA_CaughtGui"
     CaughtGui.Parent = game:GetService("CoreGui")
@@ -1937,78 +1937,54 @@ return function(Context)
     CaughtWindowToggle.Position = UDim2.fromOffset(11, 98)
     CaughtWindowToggle.Size = UDim2.new(1, -22, 0, 20)
 
-    local ScanLabel = Instance.new("TextLabel")
-    ScanLabel.Name = "ScanTimeLabel"
-    ScanLabel.Parent = AutoAimCard
-    ScanLabel.Position = UDim2.fromOffset(11, 126)
-    ScanLabel.Size = UDim2.fromOffset(66, 24)
-    ScanLabel.BackgroundTransparency = 1
-    ScanLabel.Text = "Scan (sec)"
-    ScanLabel.TextColor3 = Theme.Text
-    ScanLabel.Font = Enum.Font.Gotham
-    ScanLabel.TextSize = 9
-    ScanLabel.TextXAlignment = Enum.TextXAlignment.Left
+    local function AddAutoAimDurationInput(labelText, columnIndex, initialValue, onChanged)
+        local columnX = columnIndex == 1 and 11 or 5
+        local label = Instance.new("TextLabel")
+        label.Parent = AutoAimCard
+        label.Position = UDim2.new(columnIndex == 1 and 0 or 0.5, columnX, 0, 126)
+        label.Size = UDim2.new(0.5, -16, 0, 16)
+        label.BackgroundTransparency = 1
+        label.Text = labelText
+        label.TextColor3 = Theme.Text
+        label.Font = Enum.Font.Gotham
+        label.TextSize = 9
+        label.TextXAlignment = Enum.TextXAlignment.Left
 
-    local ScanInput = Instance.new("TextBox")
-    ScanInput.Name = "ScanTimeInput"
-    ScanInput.Parent = AutoAimCard
-    ScanInput.Position = UDim2.fromOffset(78, 125)
-    ScanInput.Size = UDim2.fromOffset(48, 26)
-    ScanInput.BackgroundColor3 = Theme.SurfaceInput
-    ScanInput.BorderSizePixel = 0
-    ScanInput.Text = tostring(ScanTime)
-    ScanInput.PlaceholderText = tostring(DEFAULT_SCAN_TIME)
-    ScanInput.TextColor3 = Theme.Text
-    ScanInput.Font = Enum.Font.Gotham
-    ScanInput.TextSize = 9
-    ScanInput.ClearTextOnFocus = false
-    ScanInput.FocusLost:Connect(function()
-        local value = tonumber(ScanInput.Text)
-        if not value then
-            ScanTime = DEFAULT_SCAN_TIME
-        else
-            ScanTime = math.clamp(math.floor(value), MIN_SCAN_TIME, MAX_SCAN_TIME)
-        end
-        ScanInput.Text = tostring(ScanTime)
+        local input = Instance.new("TextBox")
+        input.Parent = AutoAimCard
+        input.Position = UDim2.new(columnIndex == 1 and 0 or 0.5, columnX, 0, 143)
+        input.Size = UDim2.new(0.5, -16, 0, 24)
+        input.BackgroundColor3 = Theme.SurfaceInput
+        input.BorderSizePixel = 0
+        input.Text = tostring(initialValue)
+        input.PlaceholderText = tostring(initialValue)
+        input.TextColor3 = Theme.Text
+        input.Font = Enum.Font.Gotham
+        input.TextSize = 9
+        input.TextXAlignment = Enum.TextXAlignment.Center
+        input.ClearTextOnFocus = false
+        input.FocusLost:Connect(function()
+            local value = tonumber(input.Text)
+            if not value then value = initialValue end
+            value = math.clamp(math.floor(value), MIN_SCAN_TIME, MAX_SCAN_TIME)
+            input.Text = tostring(value)
+            onChanged(value)
+        end)
+        return input
+    end
+
+    AddAutoAimDurationInput("Scan (sec)", 1, ScanTime, function(value)
+        ScanTime = value
     end)
-
-    local HuntingTimeLabel = Instance.new("TextLabel")
-    HuntingTimeLabel.Name = "HuntingTimeLabel"
-    HuntingTimeLabel.Parent = AutoAimCard
-    HuntingTimeLabel.Position = UDim2.fromOffset(137, 126)
-    HuntingTimeLabel.Size = UDim2.fromOffset(75, 24)
-    HuntingTimeLabel.BackgroundTransparency = 1
-    HuntingTimeLabel.Text = "Hunt (sec)"
-    HuntingTimeLabel.TextColor3 = Theme.Text
-    HuntingTimeLabel.Font = Enum.Font.Gotham
-    HuntingTimeLabel.TextSize = 9
-    HuntingTimeLabel.TextXAlignment = Enum.TextXAlignment.Left
-
-    local HuntingTimeInput = Instance.new("TextBox")
-    HuntingTimeInput.Name = "HuntingTimeInput"
-    HuntingTimeInput.Parent = AutoAimCard
-    HuntingTimeInput.Position = UDim2.new(1, -72, 0, 125)
-    HuntingTimeInput.Size = UDim2.fromOffset(61, 26)
-    HuntingTimeInput.BackgroundColor3 = Theme.SurfaceInput
-    HuntingTimeInput.BorderSizePixel = 0
-    HuntingTimeInput.Text = tostring(HuntingDuration)
-    HuntingTimeInput.PlaceholderText = "60"
-    HuntingTimeInput.TextColor3 = Theme.Text
-    HuntingTimeInput.Font = Enum.Font.Gotham
-    HuntingTimeInput.TextSize = 9
-    HuntingTimeInput.ClearTextOnFocus = false
-    HuntingTimeInput.FocusLost:Connect(function()
-        local value = tonumber(HuntingTimeInput.Text)
-        if not value then value = HuntingDuration end
-        HuntingDuration = math.clamp(math.floor(value), 1, 3600)
-        HuntingTimeInput.Text = tostring(HuntingDuration)
+    AddAutoAimDurationInput("Hunt (sec)", 2, HuntingDuration, function(value)
+        HuntingDuration = math.clamp(value, 1, 3600)
     end)
 
     -- Multi-select tier filter. "All" is exclusive; any other tiers can be
     -- selected together and the target scan accepts any selected tier.
     local TierDropdown = Create("TextButton", {
         Parent = AutoAimCard,
-        Position = UDim2.fromOffset(11, 157),
+        Position = UDim2.fromOffset(11, 174),
         Size = UDim2.new(1, -22, 0, 28),
         BackgroundColor3 = Theme.SurfaceInput,
         Text = "",
@@ -2163,7 +2139,7 @@ return function(Context)
         TierOpen = false
         TierList.Visible = false
     end)
-    AutoAimCard.Size = UDim2.new(1, 0, 0, 193)
+    AutoAimCard.Size = UDim2.new(1, 0, 0, 210)
 
     AutoAimToggle = CreateToggle(AutoAimCard, "", savedAutoAim, function(enabled)
         if AutoTrainingEnabled then
