@@ -20,10 +20,7 @@ return function(Context)
     local Enabled = false
     local WorkerToken = 0
     local ProcessedModels = {}
-    local QueuedModels = {}
-    local LastSpawnAt = 0
-    local QUIET_BEFORE_SHOT = 1.5
-    local QUIET_TO_RESUME = 3
+    local LastHitCount = 0
 
     Context.BlizzardEventActive = false
 
@@ -107,7 +104,7 @@ return function(Context)
         Enabled = false
         Context.BlizzardEventEnabled = false
         Context.BlizzardEventActive = false
-        table.clear(QueuedModels)
+        table.clear(ProcessedModels)
         SetStatus("Blizzard monitor disabled", false)
     end
 
@@ -117,66 +114,41 @@ return function(Context)
         Enabled = true
         Context.BlizzardEventEnabled = true
         table.clear(ProcessedModels)
-        table.clear(QueuedModels)
-        LastSpawnAt = 0
         Context.BlizzardEventActive = false
         SetStatus("Waiting for workspace.FrostFlyers", false)
 
         task.spawn(function()
             while Enabled and WorkerToken == token and not Runtime.Stopped do
                 local folder = workspace:FindFirstChild("FrostFlyers")
-                if folder then
-                    local currentChildren = folder:GetChildren()
-                    if #currentChildren == 0 then
-                        table.clear(ProcessedModels)
-                    else
-                        for _, model in ipairs(currentChildren) do
-                            if not ProcessedModels[model] then
-                                local alreadyQueued = false
-                                for _, queued in ipairs(QueuedModels) do
-                                    if queued == model then
-                                        alreadyQueued = true
-                                        break
-                                    end
-                                end
-                                if not alreadyQueued then
-                                    table.insert(QueuedModels, model)
-                                    LastSpawnAt = os.clock()
-                                    Context.BlizzardEventActive = true
-                                    SetStatus("Blizzard detected • waiting for spawns to settle", true)
-                                end
-                            end
-                        end
-                    end
+                local currentChildren = folder and folder:GetChildren() or {}
 
+                if #currentChildren == 0 then
+                    -- An empty or removed folder means the event has ended.
                     if Context.BlizzardEventActive then
-                        if #QueuedModels > 0 and os.clock() - LastSpawnAt >= QUIET_BEFORE_SHOT then
-                            local model = table.remove(QueuedModels, 1)
-                            if model and model.Parent then
-                                local fired, result = FireAtModel(model)
-                                ProcessedModels[model] = true
-                                if fired then
-                                    SetStatus("Blizzard target fired • FrostFlyerHit candidates: " .. tostring(result), true)
-                                else
-                                    SetStatus("Blizzard target skipped: " .. tostring(result), true)
-                                    warn("[SFA Blizzard] " .. tostring(result))
-                                end
-                            end
-                            task.wait(0.2)
-                        elseif #QueuedModels == 0 and os.clock() - LastSpawnAt >= QUIET_TO_RESUME then
-                            Context.BlizzardEventActive = false
-                            SetStatus("Blizzard wave clear • hunting resumed", false)
-                        end
-                    end
-                elseif Context.BlizzardEventActive then
-                    -- The game may remove the whole folder when the event ends.
-                    table.clear(QueuedModels)
-                    if os.clock() - LastSpawnAt >= QUIET_TO_RESUME then
                         Context.BlizzardEventActive = false
-                        SetStatus("Blizzard wave clear • hunting resumed", false)
+                        SetStatus("Blizzard event ended • hunting resumed", false)
+                    end
+                    table.clear(ProcessedModels)
+                else
+                    -- The first model activates event priority immediately. Each
+                    -- newly appearing model is fired at as soon as it is detected.
+                    Context.BlizzardEventActive = true
+                    for _, model in ipairs(currentChildren) do
+                        if not ProcessedModels[model] then
+                            ProcessedModels[model] = true
+                            local fired, result = FireAtModel(model)
+                            if fired then
+                                LastHitCount = result
+                                SetStatus("Blizzard target fired • FrostFlyerHit candidates: " .. tostring(result), true)
+                            else
+                                SetStatus("Blizzard target failed: " .. tostring(result), true)
+                                warn("[SFA Blizzard] " .. tostring(result))
+                            end
+                        end
                     end
                 end
-                task.wait(0.15)
+
+                task.wait(0.1)
             end
 
             if WorkerToken == token then
