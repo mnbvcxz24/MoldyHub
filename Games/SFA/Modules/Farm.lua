@@ -510,8 +510,7 @@ return function(Context)
 
     local function SetCaughtTracking(enabled)
         CaughtTracking = enabled
-        -- Keep collecting caught pets in the background, but only show the
-        -- overlay while the hunting routine is active.
+        -- Tracking remains active independently of the overlay's visibility.
         CaughtCard.Visible = CaughtWindowEnabled
         if CaughtAddedConnection then
             CaughtAddedConnection:Disconnect()
@@ -1532,20 +1531,21 @@ return function(Context)
         AutoAimCycleToken += 1
         local thisCycleToken = AutoAimCycleToken
         local hasCompletedInitialZoneWait = false
+        AutoAimScanStartedAt = nil
 
         -- Standalone hunting has its own duration. Auto Training uses FarmingDuration instead.
         if not fromTraining then
             task.spawn(function()
                 while AutoAimEnabled and AutoAimCycleToken == thisCycleToken
-                    and not Runtime.Stopped and AutoAimPhase ~= "Scanning" do
+                    and not Runtime.Stopped and not AutoAimScanStartedAt do
                     task.wait(0.1)
                 end
                 if not AutoAimEnabled or AutoAimCycleToken ~= thisCycleToken
-                    or Runtime.Stopped or AutoAimPhase ~= "Scanning" then
+                    or Runtime.Stopped or not AutoAimScanStartedAt then
                     return
                 end
 
-                local huntingStartedAt = os.clock()
+                local huntingStartedAt = AutoAimScanStartedAt
                 while AutoAimEnabled and AutoAimCycleToken == thisCycleToken and not Runtime.Stopped do
                     if os.clock() - huntingStartedAt >= HuntingDuration then
                         StopAutoAim()
@@ -1665,8 +1665,7 @@ return function(Context)
                     and not HerdShootFired
                     and AutoAimScanStartedAt
                     and now - AutoAimScanStartedAt >= ScanTime then
-                    if not CurrentTarget or not CurrentTarget.Parent then
-                                            else
+                    if CurrentTarget and CurrentTarget.Parent then
                     local targetForShot = CurrentTarget
                     local herdId = tonumber(GetHerdId(targetForShot))
                     local replicatedStorage = game:GetService("ReplicatedStorage")
