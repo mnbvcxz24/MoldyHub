@@ -67,7 +67,7 @@ return function(Context)
             if type(decoded.Webhook) ~= "table" then
                 return nil, "Webhook settings must be an object"
             end
-            local cleanWebhook = {Enabled = true, WebhookUrl = "", RoleId = "", UserIds = "", RarityRoleIds = {}, BiomeRoleIds = {}}
+            local cleanWebhook = {Enabled = true, WebhookUrl = "", RoleId = "", UserIds = "", RarityRoleIds = {}, RarityUserIds = {}, BiomeRoleIds = {}, BiomeUserIds = {}}
             if decoded.Webhook.Enabled ~= nil then
                 if type(decoded.Webhook.Enabled) ~= "boolean" then return nil, "Webhook Enabled must be a boolean" end
                 cleanWebhook.Enabled = decoded.Webhook.Enabled
@@ -98,6 +98,16 @@ return function(Context)
                     end
                 end
             end
+            if decoded.Webhook.RarityUserIds ~= nil then
+                if type(decoded.Webhook.RarityUserIds) ~= "table" then
+                    return nil, "Rarity User IDs must be an object"
+                end
+                for rarity, userId in pairs(decoded.Webhook.RarityUserIds) do
+                    if type(rarity) == "string" and type(userId) == "string" then
+                        cleanWebhook.RarityUserIds[rarity] = userId:sub(1, 1000)
+                    end
+                end
+            end
             if decoded.Webhook.BiomeRoleIds ~= nil then
                 if type(decoded.Webhook.BiomeRoleIds) ~= "table" then
                     return nil, "Biome Role IDs must be an object"
@@ -105,6 +115,16 @@ return function(Context)
                 for biome, roleId in pairs(decoded.Webhook.BiomeRoleIds) do
                     if type(biome) == "string" and type(roleId) == "string" then
                         cleanWebhook.BiomeRoleIds[biome] = roleId:sub(1, 1000)
+                    end
+                end
+            end
+            if decoded.Webhook.BiomeUserIds ~= nil then
+                if type(decoded.Webhook.BiomeUserIds) ~= "table" then
+                    return nil, "Biome User IDs must be an object"
+                end
+                for biome, userId in pairs(decoded.Webhook.BiomeUserIds) do
+                    if type(biome) == "string" and type(userId) == "string" then
+                        cleanWebhook.BiomeUserIds[biome] = userId:sub(1, 1000)
                     end
                 end
             end
