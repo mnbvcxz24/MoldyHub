@@ -1620,8 +1620,16 @@ return function(Context)
                 end
 
                 local huntingStartedAt = AutoAimScanStartedAt
+                local eventPauseStartedAt = nil
                 while AutoAimEnabled and AutoAimCycleToken == thisCycleToken and not Runtime.Stopped do
-                    if os.clock() - huntingStartedAt >= HuntingDuration then
+                    -- Blizzard Event time does not consume the standalone hunting duration.
+                    if Context.BlizzardEventActive then
+                        eventPauseStartedAt = eventPauseStartedAt or os.clock()
+                    elseif eventPauseStartedAt then
+                        huntingStartedAt += os.clock() - eventPauseStartedAt
+                        eventPauseStartedAt = nil
+                    end
+                    if not Context.BlizzardEventActive and os.clock() - huntingStartedAt >= HuntingDuration then
                         -- End this hunting pass, respawn the player, then let StartAutoAim
                         -- run its normal ZoneGlow walking + arrival + scan sequence again.
                         local respawnToken = StandaloneRespawnToken + 1
@@ -1673,6 +1681,12 @@ return function(Context)
                 local camera = workspace.CurrentCamera
                 if not camera then
                     SetAutoAimStatus("Waiting for camera", false)
+                    return
+                end
+
+                -- Let the Blizzard Event worker own targeting while an event wave is active.
+                -- The existing Auto Aim state is retained and resumes when the event clears.
+                if Context.BlizzardEventActive then
                     return
                 end
 
