@@ -321,7 +321,8 @@ return function(Context)
 
             local knownTierRank = {
                 common = 1, uncommon = 2, rare = 3, epic = 4,
-                legendary = 5, mythic = 6, secret = 7, ancient = 8
+                legendary = 5, mythic = 6, secret = 7, ancient = 8,
+                ethereal = 9, eternal = 10
             }
             local rankA = knownTierRank[NormalizeKey(a)]
             local rankB = knownTierRank[NormalizeKey(b)]
