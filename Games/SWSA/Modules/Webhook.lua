@@ -485,8 +485,9 @@ return function(Context)
         end)
     end
 
+    if #cosmicPlusRarityNames > 0 then
     for biomeIndex, biomeName in ipairs(biomeNames) do
-        local sectionHeight = 22 + math.max(1, math.ceil(#cosmicPlusRarityNames / 2)) * 85
+        local sectionHeight = 22 + math.ceil(#cosmicPlusRarityNames / 2) * 85
         local section = Create("Frame", {
             Name = "BiomeRarity_" .. tostring(biomeIndex),
             Parent = biomeRarityContainer,
@@ -546,6 +547,7 @@ return function(Context)
                 end)
         end
         biomeRarityContainerHeight = biomeRarityContainerHeight + sectionHeight + 10
+    end
     end
     if #biomeNames == 0 then
         biomeRarityContainerHeight = 30
