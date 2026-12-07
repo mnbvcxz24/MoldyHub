@@ -14,7 +14,9 @@ return function(Context)
         RoleId = "",
         UserIds = "",
         RarityRoleIds = {},
+        RarityUserIds = {},
         BiomeRoleIds = {},
+        BiomeUserIds = {},
     }
     WebhookSettings.Enabled = type(WebhookSettings.Enabled) == "boolean" and WebhookSettings.Enabled or true
     WebhookSettings.WebhookUrl = type(WebhookSettings.WebhookUrl) == "string" and WebhookSettings.WebhookUrl or ""
@@ -22,8 +24,14 @@ return function(Context)
     WebhookSettings.UserIds = type(WebhookSettings.UserIds) == "string" and WebhookSettings.UserIds or ""
     WebhookSettings.RarityRoleIds = type(WebhookSettings.RarityRoleIds) == "table"
         and WebhookSettings.RarityRoleIds or {}
+    WebhookSettings.RarityUserIds = type(WebhookSettings.RarityUserIds) == "table"
+        and WebhookSettings.RarityUserIds or {}
     WebhookSettings.BiomeRoleIds = type(WebhookSettings.BiomeRoleIds) == "table"
         and WebhookSettings.BiomeRoleIds or {}
+    WebhookSettings.BiomeUserIds = type(WebhookSettings.BiomeUserIds) == "table"
+        and WebhookSettings.BiomeUserIds or {}
+    WebhookSettings.BiomeUserIds = type(WebhookSettings.BiomeUserIds) == "table"
+        and WebhookSettings.BiomeUserIds or {}
 
     local webhookStatus = Create("TextLabel", {
         Parent = Card,
@@ -155,7 +163,7 @@ return function(Context)
     })
     local gridLayout = Create("UIGridLayout", {
         Parent = rarityGrid,
-        CellSize = UDim2.new(0.5, -5, 0, 48),
+        CellSize = UDim2.new(0.5, -5, 0, 78),
         CellPadding = UDim2.fromOffset(8, 7),
         SortOrder = Enum.SortOrder.LayoutOrder
     })
@@ -200,40 +208,51 @@ return function(Context)
             BackgroundTransparency = 1,
             LayoutOrder = order
         })
-        Create("TextLabel", {
-            Parent = cell,
-            Size = UDim2.new(1, 0, 0, 15),
-            BackgroundTransparency = 1,
-            Text = tostring(rarityName) .. " Role ID",
-            TextColor3 = Theme.Gray,
-            Font = Enum.Font.Gotham,
-            TextSize = 8,
-            TextXAlignment = Enum.TextXAlignment.Left,
-            TextTruncate = Enum.TextTruncate.AtEnd
-        })
-        local input = Create("TextBox", {
-            Parent = cell,
-            Position = UDim2.fromOffset(0, 18),
-            Size = UDim2.new(1, 0, 0, 27),
-            BackgroundColor3 = Theme.SurfaceInput,
-            Text = tostring(WebhookSettings.RarityRoleIds[rarityName] or ""),
-            PlaceholderText = "Enter Role ID",
-            PlaceholderColor3 = Theme.Gray,
-            TextColor3 = Theme.Text,
-            Font = Enum.Font.Gotham,
-            TextSize = 9,
-            ClearTextOnFocus = false,
-            TextXAlignment = Enum.TextXAlignment.Left,
-            BorderSizePixel = 0,
-            ClipsDescendants = true
-        })
-        AddCorner(input, 6)
-        AddStroke(input, Theme.Border, 1)
-        input.FocusLost:Connect(function()
-            local value = tostring(input.Text or ""):gsub("^%s+", ""):gsub("%s+$", "")
-            input.Text = value
-            WebhookSettings.RarityRoleIds[rarityName] = value
-        end)
+        local function AddMentionField(labelText, y, value, placeholder, callback)
+            Create("TextLabel", {
+                Parent = cell,
+                Position = UDim2.fromOffset(0, y),
+                Size = UDim2.new(1, 0, 0, 12),
+                BackgroundTransparency = 1,
+                Text = labelText,
+                TextColor3 = Theme.Gray,
+                Font = Enum.Font.Gotham,
+                TextSize = 7,
+                TextXAlignment = Enum.TextXAlignment.Left,
+                TextTruncate = Enum.TextTruncate.AtEnd
+            })
+            local input = Create("TextBox", {
+                Parent = cell,
+                Position = UDim2.fromOffset(0, y + 12),
+                Size = UDim2.new(1, 0, 0, 23),
+                BackgroundColor3 = Theme.SurfaceInput,
+                Text = tostring(value or ""),
+                PlaceholderText = placeholder,
+                PlaceholderColor3 = Theme.Gray,
+                TextColor3 = Theme.Text,
+                Font = Enum.Font.Gotham,
+                TextSize = 8,
+                ClearTextOnFocus = false,
+                TextXAlignment = Enum.TextXAlignment.Left,
+                BorderSizePixel = 0,
+                ClipsDescendants = true
+            })
+            AddCorner(input, 6)
+            AddStroke(input, Theme.Border, 1)
+            input.FocusLost:Connect(function()
+                local clean = tostring(input.Text or ""):gsub("^%s+", ""):gsub("%s+$", "")
+                input.Text = clean
+                callback(clean)
+            end)
+        end
+        AddMentionField(tostring(rarityName) .. " • ROLE IDS", 0,
+            WebhookSettings.RarityRoleIds[rarityName], "Role IDs, comma-separated", function(value)
+                WebhookSettings.RarityRoleIds[rarityName] = value
+            end)
+        AddMentionField(tostring(rarityName) .. " • USER IDS", 39,
+            WebhookSettings.RarityUserIds[rarityName], "User IDs, comma-separated", function(value)
+                WebhookSettings.RarityUserIds[rarityName] = value
+            end)
     end
 
     for index, rarityName in ipairs(rarityNames) do
@@ -253,7 +272,7 @@ return function(Context)
         })
         rarityGrid.Size = UDim2.new(1, -22, 0, 30)
     else
-        rarityGrid.Size = UDim2.new(1, -22, 0, math.ceil(#rarityNames / 2) * 55 - 7)
+        rarityGrid.Size = UDim2.new(1, -22, 0, math.ceil(#rarityNames / 2) * 85 - 7)
     end
 
     local function FindBiomeSource()
@@ -305,7 +324,7 @@ return function(Context)
     })
     Create("UIGridLayout", {
         Parent = biomeGrid,
-        CellSize = UDim2.new(0.5, -5, 0, 48),
+        CellSize = UDim2.new(0.5, -5, 0, 78),
         CellPadding = UDim2.fromOffset(8, 7),
         SortOrder = Enum.SortOrder.LayoutOrder
     })
@@ -317,40 +336,51 @@ return function(Context)
             BackgroundTransparency = 1,
             LayoutOrder = index
         })
-        Create("TextLabel", {
-            Parent = cell,
-            Size = UDim2.new(1, 0, 0, 15),
-            BackgroundTransparency = 1,
-            Text = tostring(biomeName) .. " Role ID",
-            TextColor3 = Theme.Gray,
-            Font = Enum.Font.Gotham,
-            TextSize = 8,
-            TextXAlignment = Enum.TextXAlignment.Left,
-            TextTruncate = Enum.TextTruncate.AtEnd
-        })
-        local input = Create("TextBox", {
-            Parent = cell,
-            Position = UDim2.fromOffset(0, 18),
-            Size = UDim2.new(1, 0, 0, 27),
-            BackgroundColor3 = Theme.SurfaceInput,
-            Text = tostring(WebhookSettings.BiomeRoleIds[biomeName] or ""),
-            PlaceholderText = "Enter Role IDs (comma-separated)",
-            PlaceholderColor3 = Theme.Gray,
-            TextColor3 = Theme.Text,
-            Font = Enum.Font.Gotham,
-            TextSize = 9,
-            ClearTextOnFocus = false,
-            TextXAlignment = Enum.TextXAlignment.Left,
-            BorderSizePixel = 0,
-            ClipsDescendants = true
-        })
-        AddCorner(input, 6)
-        AddStroke(input, Theme.Border, 1)
-        input.FocusLost:Connect(function()
-            local value = tostring(input.Text or ""):gsub("^%s+", ""):gsub("%s+$", "")
-            input.Text = value
-            WebhookSettings.BiomeRoleIds[biomeName] = value
-        end)
+        local function AddBiomeMentionField(labelText, y, value, placeholder, callback)
+            Create("TextLabel", {
+                Parent = cell,
+                Position = UDim2.fromOffset(0, y),
+                Size = UDim2.new(1, 0, 0, 12),
+                BackgroundTransparency = 1,
+                Text = labelText,
+                TextColor3 = Theme.Gray,
+                Font = Enum.Font.Gotham,
+                TextSize = 7,
+                TextXAlignment = Enum.TextXAlignment.Left,
+                TextTruncate = Enum.TextTruncate.AtEnd
+            })
+            local input = Create("TextBox", {
+                Parent = cell,
+                Position = UDim2.fromOffset(0, y + 12),
+                Size = UDim2.new(1, 0, 0, 23),
+                BackgroundColor3 = Theme.SurfaceInput,
+                Text = tostring(value or ""),
+                PlaceholderText = placeholder,
+                PlaceholderColor3 = Theme.Gray,
+                TextColor3 = Theme.Text,
+                Font = Enum.Font.Gotham,
+                TextSize = 8,
+                ClearTextOnFocus = false,
+                TextXAlignment = Enum.TextXAlignment.Left,
+                BorderSizePixel = 0,
+                ClipsDescendants = true
+            })
+            AddCorner(input, 6)
+            AddStroke(input, Theme.Border, 1)
+            input.FocusLost:Connect(function()
+                local clean = tostring(input.Text or ""):gsub("^%s+", ""):gsub("%s+$", "")
+                input.Text = clean
+                callback(clean)
+            end)
+        end
+        AddBiomeMentionField(tostring(biomeName) .. " • ROLE IDS", 0,
+            WebhookSettings.BiomeRoleIds[biomeName], "Role IDs, comma-separated", function(value)
+                WebhookSettings.BiomeRoleIds[biomeName] = value
+            end)
+        AddBiomeMentionField(tostring(biomeName) .. " • USER IDS", 39,
+            WebhookSettings.BiomeUserIds[biomeName], "User IDs, comma-separated", function(value)
+                WebhookSettings.BiomeUserIds[biomeName] = value
+            end)
     end
 
     if #biomeNames == 0 then
@@ -366,7 +396,7 @@ return function(Context)
         })
         biomeGrid.Size = UDim2.new(1, -22, 0, 30)
     else
-        biomeGrid.Size = UDim2.new(1, -22, 0, math.ceil(#biomeNames / 2) * 55 - 7)
+        biomeGrid.Size = UDim2.new(1, -22, 0, math.ceil(#biomeNames / 2) * 85 - 7)
     end
 
     -- One EggSpawned callback is one batch and produces one Discord message.
@@ -481,7 +511,9 @@ return function(Context)
             local egg = ResolveEgg(entry, data)
             if egg then
                 AddRoles((WebhookSettings.RarityRoleIds or {})[egg.RarityName])
+                AddUsers((WebhookSettings.RarityUserIds or {})[egg.RarityName])
                 AddRoles((WebhookSettings.BiomeRoleIds or {})[egg.BiomeName])
+                AddUsers((WebhookSettings.BiomeUserIds or {})[egg.BiomeName])
                 table.insert(eggs, egg)
             end
         end
