@@ -81,9 +81,9 @@ return function(Context)
         Size = UDim2.new(1, -22, 0, 14),
         BackgroundTransparency = 1,
         Text = "DISCORD WEBHOOK URL",
-        TextColor3 = Theme.Gray,
+        TextColor3 = Theme.DarkGray,
         Font = Enum.Font.GothamMedium,
-        TextSize = 8,
+        TextSize = 9,
         TextXAlignment = Enum.TextXAlignment.Left
     })
     local urlInput = CreateRoleInput(Card, UDim2.fromOffset(11, 97), UDim2.new(1, -22, 0, 27),
@@ -96,9 +96,9 @@ return function(Context)
         Size = UDim2.new(1, -22, 0, 14),
         BackgroundTransparency = 1,
         Text = "ROLE IDS (OPTIONAL • SEPARATE WITH COMMAS)",
-        TextColor3 = Theme.Gray,
+        TextColor3 = Theme.DarkGray,
         Font = Enum.Font.GothamMedium,
-        TextSize = 8,
+        TextSize = 9,
         TextXAlignment = Enum.TextXAlignment.Left
     })
     local roleInput = CreateRoleInput(
@@ -117,10 +117,10 @@ return function(Context)
         Position = UDim2.fromOffset(11, 188),
         Size = UDim2.new(1, -22, 0, 14),
         BackgroundTransparency = 1,
-        Text = "USERNAME IDS (OPTIONAL • SEPARATE WITH COMMAS)",
-        TextColor3 = Theme.Gray,
+        Text = "USER IDS (OPTIONAL • SEPARATE WITH COMMAS)",
+        TextColor3 = Theme.DarkGray,
         Font = Enum.Font.GothamMedium,
-        TextSize = 8,
+        TextSize = 9,
         TextXAlignment = Enum.TextXAlignment.Left
     })
     local userInput = CreateRoleInput(
@@ -245,9 +245,9 @@ return function(Context)
             Size = UDim2.new(1, 0, 0, 12),
             BackgroundTransparency = 1,
             Text = labelText,
-            TextColor3 = Theme.Gray,
-            Font = Enum.Font.Gotham,
-            TextSize = 7,
+            TextColor3 = Theme.DarkGray,
+            Font = Enum.Font.GothamMedium,
+            TextSize = 9,
             TextXAlignment = Enum.TextXAlignment.Left,
             TextTruncate = Enum.TextTruncate.AtEnd
         })
@@ -261,7 +261,7 @@ return function(Context)
             PlaceholderColor3 = Theme.Gray,
             TextColor3 = Theme.Text,
             Font = Enum.Font.Gotham,
-            TextSize = 8,
+            TextSize = 9,
             ClearTextOnFocus = false,
             TextXAlignment = Enum.TextXAlignment.Left,
             BorderSizePixel = 0,
@@ -283,7 +283,7 @@ return function(Context)
             Name = "BiomeRarity_" .. tostring(biomeIndex),
             Parent = biomeRarityContainer,
             Size = UDim2.new(1, 0, 0, sectionHeight),
-            BackgroundColor3 = Theme.Surface,
+            BackgroundColor3 = Theme.Background,
             BorderSizePixel = 0,
             LayoutOrder = biomeIndex
         })
