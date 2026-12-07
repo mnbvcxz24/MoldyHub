@@ -74,9 +74,16 @@ return function(Context)
             return false, "model position unavailable"
         end
 
-        local hitInstance, hitCount, findError = FindFrostFlyerHit()
+        local hitInstance, hitCount, findError
+        local findDeadline = os.clock() + 5
+        repeat
+            hitInstance, hitCount, findError = FindFrostFlyerHit()
+            if hitInstance then break end
+            task.wait(0.25)
+        until os.clock() >= findDeadline or not Enabled or Runtime.Stopped
+
         if not hitInstance then
-            return false, findError or "FrostFlyerHit not found"
+            return false, findError or "FrostFlyerHit not found after waiting"
         end
 
         local remotes = game:GetService("ReplicatedStorage"):FindFirstChild("Remotes")
@@ -161,6 +168,11 @@ return function(Context)
                             SetStatus("Blizzard wave clear • hunting resumed", false)
                         end
                     end
+                elseif Context.BlizzardEventActive and #QueuedModels == 0
+                    and os.clock() - LastSpawnAt >= QUIET_TO_RESUME then
+                    -- The game may remove FrostFlyers itself after the event ends.
+                    Context.BlizzardEventActive = false
+                    SetStatus("Blizzard wave clear • hunting resumed", false)
                 end
                 task.wait(0.15)
             end
