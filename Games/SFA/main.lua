@@ -4,7 +4,7 @@ local BASE_URL = "https://raw.githubusercontent.com/mnbvcxz24/MoldyHub/main/Game
 local SharedEnv = type(getgenv) == "function" and getgenv() or _G
 local SFA_VERSION = "v1.0.0"
 SharedEnv.__MoldyHubSFAVersion = SFA_VERSION
-local MODULES = {"Core", "UI", "Main", "Farm", "Misc", "Settings", "Runtime"}
+local MODULES = {"Core", "UI", "Event", "Farm", "Misc", "Settings", "Runtime"}
 
 pcall(function()
     local old = CORE_GUI:FindFirstChild("MoldyHub_SFA_UI")
