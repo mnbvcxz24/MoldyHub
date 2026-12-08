@@ -111,10 +111,42 @@ return function(Context)
         return true
     end
 
+    local function AimAtPosition(position)
+        local camera = workspace.CurrentCamera
+        if not camera then
+            return false, "CurrentCamera unavailable"
+        end
+
+        local cameraPosition = camera.CFrame.Position
+        local aimed, aimError = pcall(function()
+            camera.CFrame = CFrame.lookAt(cameraPosition, position)
+        end)
+        if not aimed then
+            return false, "camera aim failed: " .. tostring(aimError)
+        end
+        return true
+    end
+
     local function FireAtModel(model)
         local position = GetModelPosition(model)
         if not position then
             return false, "model position unavailable"
+        end
+
+        -- Aim the camera at each detected flyer before triggering the shot.
+        local aimed, aimError = AimAtPosition(position)
+        if not aimed then
+            return false, aimError
+        end
+
+        -- Start the game's normal firing flow once per wave, after the first
+        -- target is already under the aim. Further targets use ShotTarget below.
+        if not HuntTriggered then
+            local triggered, triggerError = TriggerHuntFire()
+            if not triggered then
+                return false, triggerError
+            end
+            HuntTriggered = true
         end
 
         local hitInstance, hitCount, findError
@@ -179,23 +211,11 @@ return function(Context)
                     table.clear(ProcessedModels)
                     HuntTriggered = false
                 else
-                    -- The first model activates event priority immediately. Click
-                    -- Hunt.Fire once to start the normal firing flow, then use
-                    -- ShotTarget for every newly detected flyer in this wave.
+                    -- Aim at each new flyer, trigger Hunt.Fire once per wave,
+                    -- then send the target-specific ShotTarget firing request.
                     Context.BlizzardEventActive = true
                     for _, model in ipairs(currentChildren) do
                         if not ProcessedModels[model] then
-                            if not HuntTriggered then
-                                local triggered, triggerError = TriggerHuntFire()
-                                if not triggered then
-                                    SetStatus("Blizzard fire trigger failed: " .. tostring(triggerError), true)
-                                    warn("[SFA Blizzard] " .. tostring(triggerError))
-                                    break
-                                end
-                                HuntTriggered = true
-                                SetStatus("Hunt firing triggered • tracking flyers", true)
-                            end
-
                             ProcessedModels[model] = true
                             local fired, result = FireAtModel(model)
                             if fired then
