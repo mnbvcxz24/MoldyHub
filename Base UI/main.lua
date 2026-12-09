@@ -130,7 +130,7 @@ function MoldyBase.CreateWindow(config)
         Name = "Window",
         AnchorPoint = Vector2.new(0.5, 0.5),
         Position = UDim2.fromScale(0.5, 0.5),
-        Size = UDim2.fromOffset(config.Width or 760, config.Height or 485),
+        Size = UDim2.fromOffset(config.Width or 640, config.Height or 430),
         BackgroundColor3 = Theme.Background,
         BorderSizePixel = 0,
         ClipsDescendants = true
@@ -140,7 +140,7 @@ function MoldyBase.CreateWindow(config)
 
     local sidebar = create("Frame", {
         Name = "Sidebar",
-        Size = UDim2.new(0, 174, 1, 0),
+        Size = UDim2.new(0, 150, 1, 0),
         BackgroundColor3 = Theme.Sidebar,
         BorderSizePixel = 0
     }, main)
@@ -198,11 +198,11 @@ function MoldyBase.CreateWindow(config)
     local content = create("Frame", {
         Name = "Content",
         BackgroundTransparency = 1,
-        Position = UDim2.new(0, 175, 0, 0),
-        Size = UDim2.new(1, -175, 1, 0)
+        Position = UDim2.new(0, 151, 0, 0),
+        Size = UDim2.new(1, -151, 1, 0)
     }, main)
 
-    local top = create("Frame", {BackgroundTransparency = 1, Position = UDim2.fromOffset(22, 13), Size = UDim2.new(1, -44, 0, 52)}, content)
+    local top = create("Frame", {BackgroundTransparency = 1, Position = UDim2.fromOffset(18, 12), Size = UDim2.new(1, -36, 0, 52)}, content)
     local pageTitle = label(top, "Welcome", 18, Theme.Text, Enum.Font.GothamBold)
     pageTitle.Size = UDim2.new(1, -85, 0, 25)
     local pageSubtitle = label(top, "Choose a section to get started.", 10, Theme.Muted)
@@ -218,8 +218,8 @@ function MoldyBase.CreateWindow(config)
     local pageHolder = create("Frame", {
         Name = "Pages",
         BackgroundTransparency = 1,
-        Position = UDim2.fromOffset(20, 72),
-        Size = UDim2.new(1, -40, 1, -89)
+        Position = UDim2.fromOffset(18, 70),
+        Size = UDim2.new(1, -36, 1, -86)
     }, content)
 
     local window = {
@@ -239,10 +239,10 @@ function MoldyBase.CreateWindow(config)
     minimize.MouseButton1Click:Connect(function()
         minimized = not minimized
         if minimized then
-            tween(main, {Size = UDim2.fromOffset(config.Width or 760, 78)}, 0.2)
+            tween(main, {Size = UDim2.fromOffset(config.Width or 640, 78)}, 0.2)
             minimize.Text = "□"
         else
-            tween(main, {Size = UDim2.fromOffset(config.Width or 760, config.Height or 485)}, 0.2)
+            tween(main, {Size = UDim2.fromOffset(config.Width or 640, config.Height or 430)}, 0.2)
             minimize.Text = "—"
         end
     end)
@@ -538,8 +538,8 @@ end
 local Window = MoldyBase.CreateWindow({
     Title = "MoldyHub",
     Subtitle = "Base UI Preview",
-    Width = 780,
-    Height = 500,
+    Width = 640,
+    Height = 430,
     Scale = 1
 })
 
