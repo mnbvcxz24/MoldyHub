@@ -144,7 +144,25 @@ function MoldyBase.CreateWindow(config)
         BackgroundColor3 = Theme.Sidebar,
         BorderSizePixel = 0
     }, main)
-    create("Frame", {BackgroundColor3 = Theme.Border, BorderSizePixel = 0, Position = UDim2.new(1, -1, 0, 0), Size = UDim2.new(0, 1, 1, 0)}, sidebar)
+    corner(sidebar, 12)
+
+    -- Square off the sidebar's inner edge while preserving the window's
+    -- rounded outer-left corners.
+    local sidebarEdge = create("Frame", {
+        Name = "SidebarEdgeMask",
+        BackgroundColor3 = Theme.Sidebar,
+        BorderSizePixel = 0,
+        Position = UDim2.new(0, 138, 0, 0),
+        Size = UDim2.new(0, 12, 1, 0),
+        ZIndex = 2
+    }, main)
+    create("Frame", {
+        BackgroundColor3 = Theme.Border,
+        BorderSizePixel = 0,
+        Position = UDim2.new(1, -1, 0, 0),
+        Size = UDim2.new(0, 1, 1, 0),
+        ZIndex = 3
+    }, sidebarEdge)
 
     local brand = create("Frame", {BackgroundTransparency = 1, Position = UDim2.fromOffset(17, 15), Size = UDim2.new(1, -34, 0, 43)}, sidebar)
     local logo = create("Frame", {BackgroundColor3 = Theme.Accent, Size = UDim2.fromOffset(27, 27), Position = UDim2.fromOffset(0, 5), BorderSizePixel = 0}, brand)
@@ -248,21 +266,55 @@ function MoldyBase.CreateWindow(config)
     end)
     close.MouseButton1Click:Connect(function() gui:Destroy() end)
 
-    -- Drag from the header area.
+    -- Drag from any blank part of the window, including all four sides.
+    -- Interactive buttons and text fields keep their normal click behavior.
     local dragging, dragStart, startPos
-    top.InputBegan:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-            dragging, dragStart, startPos = true, input.Position, main.Position
+    local function isInteractiveAt(position)
+        local ok, objects = pcall(function()
+            return UserInputService:GetGuiObjectsAtPosition(position.X, position.Y)
+        end)
+        if not ok then return false end
+        for _, object in ipairs(objects) do
+            if object == main then break end
+            if object:IsA("TextButton") or object:IsA("TextBox") then
+                return true
+            end
+        end
+        return false
+    end
+
+    UserInputService.InputBegan:Connect(function(input, processed)
+        if processed then return end
+        if input.UserInputType ~= Enum.UserInputType.MouseButton1
+            and input.UserInputType ~= Enum.UserInputType.Touch then return end
+
+        local position = input.Position
+        local origin = main.AbsolutePosition
+        local size = main.AbsoluteSize
+        local inside = position.X >= origin.X and position.X <= origin.X + size.X
+            and position.Y >= origin.Y and position.Y <= origin.Y + size.Y
+
+        if inside and not isInteractiveAt(position) then
+            dragging, dragStart, startPos = true, position, main.Position
         end
     end)
+
     UserInputService.InputChanged:Connect(function(input)
-        if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+        if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement
+            or input.UserInputType == Enum.UserInputType.Touch) then
             local delta = input.Position - dragStart
-            main.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+            main.Position = UDim2.new(
+                startPos.X.Scale, startPos.X.Offset + delta.X,
+                startPos.Y.Scale, startPos.Y.Offset + delta.Y
+            )
         end
     end)
+
     UserInputService.InputEnded:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then dragging = false end
+        if input.UserInputType == Enum.UserInputType.MouseButton1
+            or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = false
+        end
     end)
 
     function window:Notify(title, message, duration)
