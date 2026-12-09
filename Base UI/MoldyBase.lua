@@ -470,6 +470,41 @@ function MoldyBase.CreateWindow(config)
                 return control
             end
 
+            function section:Keybind(options)
+                options = options or {}
+                local currentKey = options.Default or Enum.KeyCode.RightShift
+                local waiting = false
+                local row = makeRow(holder, 50)
+                local title = label(row, options.Name or "Keybind", 11, Theme.Text, Enum.Font.GothamMedium)
+                title.Position = UDim2.fromOffset(13, 0); title.Size = UDim2.new(1, -130, 1, 0)
+                local keyButton = button(row, currentKey.Name, 10)
+                keyButton.Position = UDim2.new(1, -104, 0.5, -14); keyButton.Size = UDim2.fromOffset(91, 28)
+                keyButton.MouseButton1Click:Connect(function()
+                    waiting = true
+                    keyButton.Text = "Press a key..."
+                end)
+                local connection = UserInputService.InputBegan:Connect(function(input, processed)
+                    if processed then return end
+                    if waiting and input.UserInputType == Enum.UserInputType.Keyboard then
+                        currentKey = input.KeyCode
+                        waiting = false
+                        keyButton.Text = currentKey.Name
+                    elseif not waiting and input.KeyCode == currentKey and not UserInputService:GetFocusedTextBox() then
+                        if options.Callback then task.spawn(options.Callback, currentKey) end
+                    end
+                end)
+                gui.Destroying:Connect(function() connection:Disconnect() end)
+                local control = register(row, options.Name)
+                function control:Set(keyCode)
+                    if typeof(keyCode) == "EnumItem" and keyCode.EnumType == Enum.KeyCode then
+                        currentKey = keyCode
+                        keyButton.Text = currentKey.Name
+                    end
+                end
+                function control:Get() return currentKey end
+                return control
+            end
+
             return section
         end
 
