@@ -240,6 +240,97 @@ function MoldyBase.CreateWindow(config)
         Size = UDim2.new(1, -36, 1, -86)
     }, content)
 
+    -- Floating restore circle: independent from the window, matching
+    -- the old MoldyHub behavior (drag to move, tap to hide/show the main UI).
+    local floatingToggle = create("TextButton", {
+        Name = "FloatingToggle",
+        Text = "M",
+        TextColor3 = Theme.Text,
+        TextSize = 14,
+        Font = Enum.Font.GothamBold,
+        AutoButtonColor = true,
+        BackgroundColor3 = Theme.Sidebar,
+        BorderSizePixel = 0,
+        Size = UDim2.fromOffset(36, 36),
+        Position = UDim2.new(1, -52, 0, 16),
+        Active = true,
+        ZIndex = 100
+    }, gui)
+    corner(floatingToggle, 18)
+    stroke(floatingToggle, Theme.Border, 0)
+    create("UIScale", {Scale = config.Scale or 1}, floatingToggle)
+
+    local function floatingBounds()
+        local camera = workspace.CurrentCamera
+        if not camera then return 0, 0 end
+        local viewport = camera.ViewportSize
+        local size = floatingToggle.AbsoluteSize
+        return math.max(0, viewport.X - size.X), math.max(0, viewport.Y - size.Y)
+    end
+
+    local function clampFloating(x, y)
+        local maxX, maxY = floatingBounds()
+        return math.clamp(x, 0, maxX), math.clamp(y, 0, maxY)
+    end
+
+    local function keepFloatingOnScreen()
+        local x, y = clampFloating(floatingToggle.Position.X.Offset, floatingToggle.Position.Y.Offset)
+        floatingToggle.Position = UDim2.fromOffset(x, y)
+    end
+
+    local viewportConnection
+    local function watchCamera(camera)
+        if viewportConnection then viewportConnection:Disconnect(); viewportConnection = nil end
+        if camera then
+            viewportConnection = camera:GetPropertyChangedSignal("ViewportSize"):Connect(keepFloatingOnScreen)
+        end
+    end
+    watchCamera(workspace.CurrentCamera)
+    workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(function()
+        watchCamera(workspace.CurrentCamera)
+        keepFloatingOnScreen()
+    end)
+
+    local circleDragging, circleDragInput, circleDragStart, circleStartPosition, circleMoved
+    local dragThreshold = 6
+    floatingToggle.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1
+            or input.UserInputType == Enum.UserInputType.Touch then
+            circleDragging = true
+            circleDragInput = input
+            circleDragStart = input.Position
+            circleStartPosition = floatingToggle.Position
+            circleMoved = false
+        end
+    end)
+
+    UserInputService.InputChanged:Connect(function(input)
+        if not circleDragging then return end
+        if input.UserInputType == Enum.UserInputType.MouseMovement
+            or (circleDragInput and input == circleDragInput) then
+            local delta = input.Position - circleDragStart
+            if delta.Magnitude > dragThreshold then circleMoved = true end
+            if circleMoved then
+                local x, y = clampFloating(
+                    circleStartPosition.X.Offset + delta.X,
+                    circleStartPosition.Y.Offset + delta.Y
+                )
+                floatingToggle.Position = UDim2.fromOffset(x, y)
+            end
+        end
+    end)
+
+    UserInputService.InputEnded:Connect(function(input)
+        if circleDragging and (input.UserInputType == Enum.UserInputType.MouseButton1
+            or input.UserInputType == Enum.UserInputType.Touch) then
+            local wasDragged = circleMoved
+            circleDragging, circleDragInput, circleMoved = false, nil, false
+            if not wasDragged then
+                main.Visible = not main.Visible
+            end
+        end
+    end)
+
     local window = {
         Gui = gui,
         Main = main,
@@ -253,18 +344,12 @@ function MoldyBase.CreateWindow(config)
         _nav = nav
     }
 
-    local minimized = false
     minimize.MouseButton1Click:Connect(function()
-        minimized = not minimized
-        if minimized then
-            tween(main, {Size = UDim2.fromOffset(config.Width or 640, 78)}, 0.2)
-            minimize.Text = "□"
-        else
-            tween(main, {Size = UDim2.fromOffset(config.Width or 640, config.Height or 430)}, 0.2)
-            minimize.Text = "—"
-        end
+        main.Visible = false
     end)
-    close.MouseButton1Click:Connect(function() gui:Destroy() end)
+    close.MouseButton1Click:Connect(function()
+        main.Visible = false
+    end)
 
     -- Drag from any blank part of the window, including all four sides.
     -- Interactive buttons and text fields keep their normal click behavior.
