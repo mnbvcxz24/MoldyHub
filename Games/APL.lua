@@ -645,22 +645,32 @@ Play:SetDescription("Raid")
 
 local Raid = Play:CreateSection("Raid")
 
-Raid:Toggle({
-    Name = "Auto Raid",
-    Default = false,
-    Callback = function(value)
-        -- Connect the raid automation here.
-        print("Auto Raid:", value)
-    end
-})
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local selectedBoss = nil
+local selectedDifficulty = nil
+local autoRaidEnabled = false
+local raidRunId = 0
+local autoRaidControl
+
+local bossValues = {
+    ["Arsenal horror"] = "raid_gun",
+    ["Siege golem"] = "rb_golem",
+    ["Twin Devils"] = "rb_twin"
+}
+
+local difficultyValues = {
+    ["Normal"] = 1,
+    ["Nightmare"] = 2,
+    ["Abyss"] = 3
+}
 
 Raid:Dropdown({
     Name = "Boss",
     Options = {"-", "Arsenal horror", "Siege golem", "Twin Devils"},
     Default = "-",
     Callback = function(value)
-        -- Connect the selected boss filter here.
-        print("Boss filter:", value)
+        selectedBoss = bossValues[value]
     end
 })
 
@@ -669,8 +679,94 @@ Raid:Dropdown({
     Options = {"-", "Normal", "Nightmare", "Abyss"},
     Default = "-",
     Callback = function(value)
-        -- Connect the selected difficulty filter here.
-        print("Difficulty filter:", value)
+        selectedDifficulty = difficultyValues[value]
+    end
+})
+
+local function waitForRaidResult(runId)
+    local player = Players.LocalPlayer
+    local playerGui = player:WaitForChild("PlayerGui")
+
+    while autoRaidEnabled and raidRunId == runId do
+        local rollBrawl = playerGui:FindFirstChild("RollBrawl")
+        local hud = rollBrawl and rollBrawl:FindFirstChild("HUD")
+        local result = hud and hud:FindFirstChild("RaidResult")
+
+        if result and result.Visible then
+            return true
+        end
+
+        task.wait(0.25)
+    end
+
+    return false
+end
+
+local function runAutoRaid(runId)
+    local remotes = ReplicatedStorage:WaitForChild("Remotes")
+    local settingRemote = remotes:WaitForChild("Setting")
+    local raidRemote = remotes:WaitForChild("Raid")
+
+    while autoRaidEnabled and raidRunId == runId do
+        if not selectedBoss or not selectedDifficulty then
+            Window:Notify("Auto Raid", "Select a boss and difficulty first.", 3)
+            autoRaidEnabled = false
+            if autoRaidControl then
+                autoRaidControl:Set(false)
+            end
+            return
+        end
+
+        local ok, err = pcall(function()
+            settingRemote:FireServer("raidAuto", false)
+            raidRemote:InvokeServer("create", selectedDifficulty, selectedBoss)
+            raidRemote:InvokeServer("start", nil, nil)
+        end)
+
+        if not ok then
+            warn("Auto Raid failed:", err)
+            task.wait(1)
+        else
+            local resultVisible = waitForRaidResult(runId)
+            if not resultVisible or not autoRaidEnabled or raidRunId ~= runId then
+                break
+            end
+
+            local backOk, backErr = pcall(function()
+                raidRemote:InvokeServer("back", nil, nil)
+            end)
+
+            if not backOk then
+                warn("Auto Raid return failed:", backErr)
+                task.wait(1)
+            else
+                task.wait(0.5)
+            end
+        end
+    end
+end
+
+autoRaidControl = Raid:Toggle({
+    Name = "Auto Raid",
+    Default = false,
+    Callback = function(value)
+        raidRunId += 1
+        local thisRun = raidRunId
+        autoRaidEnabled = value
+
+        if value then
+            if not selectedBoss or not selectedDifficulty then
+                Window:Notify("Auto Raid", "Choose a boss and difficulty first.", 3)
+                task.defer(function()
+                    if autoRaidControl then
+                        autoRaidControl:Set(false)
+                    end
+                end)
+                return
+            end
+
+            task.spawn(runAutoRaid, thisRun)
+        end
     end
 })
 
