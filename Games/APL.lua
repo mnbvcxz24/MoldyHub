@@ -656,8 +656,8 @@ Raid:Toggle({
 
 Raid:Dropdown({
     Name = "Boss",
-    Options = {"All", "Arsenal horror", "Siege golem", "Twin Devils"},
-    Default = "All",
+    Options = {"-", "Arsenal horror", "Siege golem", "Twin Devils"},
+    Default = "-",
     Callback = function(value)
         -- Connect the selected boss filter here.
         print("Boss filter:", value)
@@ -666,8 +666,8 @@ Raid:Dropdown({
 
 Raid:Dropdown({
     Name = "Difficulty",
-    Options = {"All", "Normal", "Nightmare", "Abyss"},
-    Default = "All",
+    Options = {"-", "Normal", "Nightmare", "Abyss"},
+    Default = "-",
     Callback = function(value)
         -- Connect the selected difficulty filter here.
         print("Difficulty filter:", value)
