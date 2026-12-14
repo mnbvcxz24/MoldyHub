@@ -7,7 +7,7 @@
     Reusable Roblox UI framework.
     Usage:
         local MoldyBase = loadstring(game:HttpGet("RAW_URL"))()
-        local Window = MoldyBase.CreateWindow({Title = "MoldyHub", Subtitle = "Base UI"})
+        local Window = MoldyBase.CreateWindow({Title = "MoldyHub", GameName = "Base UI",})
         local Tab = Window:CreateTab("Main", "home")
         local Section = Tab:CreateSection("General")
         Section:Toggle({Name = "Example", Description = "A reusable toggle.", Default = false, Callback = function(value) end})
@@ -164,18 +164,20 @@ function MoldyBase.CreateWindow(config)
         ZIndex = 3
     }, sidebarEdge)
 
-    local brand = create("Frame", {BackgroundTransparency = 1, Position = UDim2.fromOffset(17, 15), Size = UDim2.new(1, -34, 0, 43)}, sidebar)
+    local brand = create("Frame", {BackgroundTransparency = 1, Position = UDim2.fromOffset(10, 15), Size = UDim2.new(1, -20, 0, 43)}, sidebar)
     local logo = create("Frame", {BackgroundColor3 = Theme.Accent, Size = UDim2.fromOffset(27, 27), Position = UDim2.fromOffset(0, 5), BorderSizePixel = 0}, brand)
     corner(logo, 9)
     local logoText = label(logo, "M", 15, Theme.AccentText, Enum.Font.GothamBold)
     logoText.Size = UDim2.fromScale(1, 1)
     logoText.TextXAlignment = Enum.TextXAlignment.Center
     local brandText = label(brand, "MoldyHub", 15, Theme.Text, Enum.Font.GothamBold)
-    brandText.Position = UDim2.fromOffset(36, 1)
-    brandText.Size = UDim2.new(1, -36, 0, 21)
-    local brandSub = label(brand, config.Subtitle or "Universal interface", 10, Theme.Muted)
-    brandSub.Position = UDim2.fromOffset(36, 21)
-    brandSub.Size = UDim2.new(1, -36, 0, 16)
+    brandText.Position = UDim2.fromOffset(35, 1)
+    brandText.Size = UDim2.new(1, -35, 0, 21)
+    brandText.TextTruncate = Enum.TextTruncate.AtEnd
+    local brandSub = label(brand, config.GameName or config.Subtitle or "Universal interface", 10, Theme.Muted)
+    brandSub.Position = UDim2.fromOffset(35, 21)
+    brandSub.Size = UDim2.new(1, -35, 0, 16)
+    brandSub.TextTruncate = Enum.TextTruncate.AtEnd
 
     local search = create("TextBox", {
         Name = "Search",
@@ -223,15 +225,12 @@ function MoldyBase.CreateWindow(config)
     local top = create("Frame", {BackgroundTransparency = 1, Position = UDim2.fromOffset(18, 12), Size = UDim2.new(1, -36, 0, 52), Active = true}, content)
     local pageTitle = label(top, "Welcome", 18, Theme.Text, Enum.Font.GothamBold)
     pageTitle.Size = UDim2.new(1, -8, 0, 25)
-    local pageSubtitle = label(top, "Choose a section to get started.", 10, Theme.Muted)
-    pageSubtitle.Position = UDim2.fromOffset(0, 26)
-    pageSubtitle.Size = UDim2.new(1, -8, 0, 17)
 
     local pageHolder = create("Frame", {
         Name = "Pages",
         BackgroundTransparency = 1,
-        Position = UDim2.fromOffset(18, 70),
-        Size = UDim2.new(1, -36, 1, -86)
+        Position = UDim2.fromOffset(18, 48),
+        Size = UDim2.new(1, -36, 1, -64)
     }, content)
 
     -- Floating restore circle: independent from the window, matching
@@ -333,7 +332,6 @@ function MoldyBase.CreateWindow(config)
         ActiveTab = nil,
         _search = search,
         _pageTitle = pageTitle,
-        _pageSubtitle = pageSubtitle,
         _pageHolder = pageHolder,
         _nav = nav
     }
@@ -435,7 +433,6 @@ function MoldyBase.CreateWindow(config)
             end
             window.ActiveTab = tab
             pageTitle.Text = name
-            pageSubtitle.Text = tab.Description or "Configure options and features."
             search.Text = ""
             for _, section in ipairs(tab.Sections) do
                 for _, item in ipairs(section.Items) do item.Visible = true end
@@ -446,7 +443,6 @@ function MoldyBase.CreateWindow(config)
 
         function tab:SetDescription(description)
             self.Description = description
-            if window.ActiveTab == self then pageSubtitle.Text = description end
         end
 
         function tab:CreateSection(sectionName)
