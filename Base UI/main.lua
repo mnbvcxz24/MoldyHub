@@ -220,18 +220,12 @@ function MoldyBase.CreateWindow(config)
         Size = UDim2.new(1, -129, 1, 0)
     }, main)
 
-    local top = create("Frame", {BackgroundTransparency = 1, Position = UDim2.fromOffset(18, 12), Size = UDim2.new(1, -36, 0, 52)}, content)
+    local top = create("Frame", {BackgroundTransparency = 1, Position = UDim2.fromOffset(18, 12), Size = UDim2.new(1, -36, 0, 52), Active = true}, content)
     local pageTitle = label(top, "Welcome", 18, Theme.Text, Enum.Font.GothamBold)
-    pageTitle.Size = UDim2.new(1, -85, 0, 25)
+    pageTitle.Size = UDim2.new(1, -8, 0, 25)
     local pageSubtitle = label(top, "Choose a section to get started.", 10, Theme.Muted)
     pageSubtitle.Position = UDim2.fromOffset(0, 26)
-    pageSubtitle.Size = UDim2.new(1, -85, 0, 17)
-    local minimize = button(top, "—", 15)
-    minimize.Position = UDim2.new(1, -58, 0, 2)
-    minimize.Size = UDim2.fromOffset(26, 25)
-    local close = button(top, "×", 18)
-    close.Position = UDim2.new(1, -27, 0, 2)
-    close.Size = UDim2.fromOffset(26, 25)
+    pageSubtitle.Size = UDim2.new(1, -8, 0, 17)
 
     local pageHolder = create("Frame", {
         Name = "Pages",
@@ -344,49 +338,22 @@ function MoldyBase.CreateWindow(config)
         _nav = nav
     }
 
-    minimize.MouseButton1Click:Connect(function()
-        main.Visible = false
-    end)
-    close.MouseButton1Click:Connect(function()
-        main.Visible = false
-    end)
-
-    -- Drag from any blank part of the window, including all four sides.
-    -- Interactive buttons and text fields keep their normal click behavior.
-    local dragging, dragStart, startPos
-    local function isInteractiveAt(position)
-        local ok, objects = pcall(function()
-            return UserInputService:GetGuiObjectsAtPosition(position.X, position.Y)
-        end)
-        if not ok then return false end
-        for _, object in ipairs(objects) do
-            if object == main then break end
-            if object:IsA("TextButton") or object:IsA("TextBox") then
-                return true
-            end
-        end
-        return false
-    end
-
-    UserInputService.InputBegan:Connect(function(input, processed)
-        if processed then return end
-        if input.UserInputType ~= Enum.UserInputType.MouseButton1
-            and input.UserInputType ~= Enum.UserInputType.Touch then return end
-
-        local position = input.Position
-        local origin = main.AbsolutePosition
-        local size = main.AbsoluteSize
-        local inside = position.X >= origin.X and position.X <= origin.X + size.X
-            and position.Y >= origin.Y and position.Y <= origin.Y + size.Y
-
-        if inside and not isInteractiveAt(position) then
-            dragging, dragStart, startPos = true, position, main.Position
+    -- Drag the window by its top header. The floating M button remains
+    -- available to restore the window after hiding it.
+    local dragging, dragInput, dragStart, startPos
+    top.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1
+            or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            dragInput = input
+            dragStart = input.Position
+            startPos = main.Position
         end
     end)
 
     UserInputService.InputChanged:Connect(function(input)
         if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement
-            or input.UserInputType == Enum.UserInputType.Touch) then
+            or input == dragInput) then
             local delta = input.Position - dragStart
             main.Position = UDim2.new(
                 startPos.X.Scale, startPos.X.Offset + delta.X,
@@ -399,6 +366,7 @@ function MoldyBase.CreateWindow(config)
         if input.UserInputType == Enum.UserInputType.MouseButton1
             or input.UserInputType == Enum.UserInputType.Touch then
             dragging = false
+            dragInput = nil
         end
     end)
 
