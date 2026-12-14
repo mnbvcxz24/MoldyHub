@@ -66,7 +66,7 @@ local function label(parent, text, size, color, font)
         BackgroundTransparency = 1,
         Text = text or "",
         TextColor3 = color or Theme.Text,
-        TextSize = size or 13,
+        TextSize = math.floor((size or 13) * 1.12),
         Font = font or Enum.Font.Gotham,
         TextXAlignment = Enum.TextXAlignment.Left,
         TextYAlignment = Enum.TextYAlignment.Center,
@@ -78,7 +78,7 @@ local function button(parent, text, size)
     local object = create("TextButton", {
         AutoButtonColor = false,
         Text = text or "",
-        TextSize = size or 12,
+        TextSize = math.floor((size or 12) * 1.12),
         Font = Enum.Font.GothamMedium,
         TextColor3 = Theme.Text,
         BackgroundColor3 = Theme.Surface,
@@ -130,7 +130,7 @@ function MoldyBase.CreateWindow(config)
         Name = "Window",
         AnchorPoint = Vector2.new(0.5, 0.5),
         Position = UDim2.fromScale(0.5, 0.5),
-        Size = UDim2.fromOffset(config.Width or 640, config.Height or 430),
+        Size = UDim2.fromOffset(config.Width or 540, config.Height or 370),
         BackgroundColor3 = Theme.Background,
         BorderSizePixel = 0,
         ClipsDescendants = true
@@ -140,7 +140,7 @@ function MoldyBase.CreateWindow(config)
 
     local sidebar = create("Frame", {
         Name = "Sidebar",
-        Size = UDim2.new(0, 150, 1, 0),
+        Size = UDim2.new(0, 128, 1, 0),
         BackgroundColor3 = Theme.Sidebar,
         BorderSizePixel = 0
     }, main)
@@ -152,7 +152,7 @@ function MoldyBase.CreateWindow(config)
         Name = "SidebarEdgeMask",
         BackgroundColor3 = Theme.Sidebar,
         BorderSizePixel = 0,
-        Position = UDim2.new(0, 138, 0, 0),
+        Position = UDim2.new(0, 116, 0, 0),
         Size = UDim2.new(0, 12, 1, 0),
         ZIndex = 2
     }, main)
@@ -184,7 +184,7 @@ function MoldyBase.CreateWindow(config)
         Text = "",
         ClearTextOnFocus = false,
         TextColor3 = Theme.Text,
-        TextSize = 11,
+        TextSize = 12,
         Font = Enum.Font.Gotham,
         TextXAlignment = Enum.TextXAlignment.Left,
         BackgroundColor3 = Theme.Input,
@@ -216,8 +216,8 @@ function MoldyBase.CreateWindow(config)
     local content = create("Frame", {
         Name = "Content",
         BackgroundTransparency = 1,
-        Position = UDim2.new(0, 151, 0, 0),
-        Size = UDim2.new(1, -151, 1, 0)
+        Position = UDim2.new(0, 129, 0, 0),
+        Size = UDim2.new(1, -129, 1, 0)
     }, main)
 
     local top = create("Frame", {BackgroundTransparency = 1, Position = UDim2.fromOffset(18, 12), Size = UDim2.new(1, -36, 0, 52)}, content)
@@ -505,14 +505,10 @@ function MoldyBase.CreateWindow(config)
             function section:Toggle(options)
                 options = options or {}
                 local value = options.Default == true
-                local row = makeRow(holder, options.Description and 62 or 52)
+                local row = makeRow(holder, 46)
                 local title = label(row, options.Name or "Toggle", 12, Theme.Text, Enum.Font.GothamMedium)
-                title.Position = UDim2.fromOffset(13, options.Description and 10 or 0)
-                title.Size = UDim2.new(1, -85, 0, 20)
-                if options.Description then
-                    local desc = label(row, options.Description, 9, Theme.Muted)
-                    desc.Position = UDim2.fromOffset(13, 32); desc.Size = UDim2.new(1, -90, 0, 17)
-                end
+                title.Position = UDim2.fromOffset(13, 0)
+                title.Size = UDim2.new(1, -85, 1, 0)
                 local track = create("TextButton", {Text = "", AutoButtonColor = false, BackgroundColor3 = value and Theme.Accent or Theme.ToggleOff, BorderSizePixel = 0, Position = UDim2.new(1, -52, 0.5, -11), Size = UDim2.fromOffset(39, 22)}, row)
                 corner(track, 20)
                 local knob = create("Frame", {BackgroundColor3 = value and Theme.AccentText or Theme.Text, BorderSizePixel = 0, Position = value and UDim2.new(1, -19, 0, 3) or UDim2.fromOffset(3, 3), Size = UDim2.fromOffset(16, 16)}, track)
@@ -546,7 +542,7 @@ function MoldyBase.CreateWindow(config)
                 local row = makeRow(holder, 58)
                 local title = label(row, options.Name or "Text input", 11, Theme.Text, Enum.Font.GothamMedium)
                 title.Position = UDim2.fromOffset(13, 0); title.Size = UDim2.new(0.42, 0, 1, 0)
-                local box = create("TextBox", {Text = options.Default or "", PlaceholderText = options.Placeholder or "Enter text...", PlaceholderColor3 = Theme.Muted, TextColor3 = Theme.Text, TextSize = 10, Font = Enum.Font.Gotham, ClearTextOnFocus = false, BackgroundColor3 = Theme.Input, BorderSizePixel = 0, Position = UDim2.new(0.43, 0, 0.5, -15), Size = UDim2.new(0.54, -10, 0, 30)}, row)
+                local box = create("TextBox", {Text = options.Default or "", PlaceholderText = options.Placeholder or "Enter text...", PlaceholderColor3 = Theme.Muted, TextColor3 = Theme.Text, TextSize = 11, Font = Enum.Font.Gotham, ClearTextOnFocus = false, BackgroundColor3 = Theme.Input, BorderSizePixel = 0, Position = UDim2.new(0.43, 0, 0.5, -15), Size = UDim2.new(0.54, -10, 0, 30)}, row)
                 corner(box, 7); stroke(box, Theme.Border, 0.4)
                 create("UIPadding", {PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 6)}, box)
                 box.FocusLost:Connect(function() if options.Callback then task.spawn(options.Callback, box.Text) end end)
@@ -675,8 +671,8 @@ end
 local Window = MoldyBase.CreateWindow({
     Title = "MoldyHub",
     Subtitle = "Base UI Preview",
-    Width = 640,
-    Height = 430,
+    Width = 540,
+    Height = 370,
     Scale = 1
 })
 
@@ -693,7 +689,6 @@ Overview:Button({
 })
 Overview:Toggle({
     Name = "Example feature",
-    Description = "A compact toggle with a callback and animated switch.",
     Default = true,
     Callback = function(value)
         print("Example feature:", value)
