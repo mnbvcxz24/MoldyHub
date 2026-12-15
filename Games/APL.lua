@@ -665,23 +665,119 @@ local difficultyValues = {
     ["Abyss"] = 3
 }
 
-Raid:Dropdown({
-    Name = "Boss",
-    Options = {"-", "Arsenal horror", "Siege golem", "Twin Devils"},
-    Default = "-",
-    Callback = function(value)
-        selectedBoss = bossValues[value]
-    end
-})
+-- One combined Raid card with real selectable filters.
+local RaidCard = create("Frame", {
+    Name = "RaidCard",
+    BackgroundColor3 = Theme.Surface,
+    BorderSizePixel = 0,
+    Size = UDim2.new(1, 0, 0, 166),
+    ClipsDescendants = false
+}, Raid.Holder)
+corner(RaidCard, 9)
+stroke(RaidCard, Theme.Border, 0.25)
 
-Raid:Dropdown({
-    Name = "Difficulty",
-    Options = {"-", "Normal", "Nightmare", "Abyss"},
-    Default = "-",
-    Callback = function(value)
-        selectedDifficulty = difficultyValues[value]
+local bossLabel = label(RaidCard, "BOSS", 10, Theme.Muted, Enum.Font.GothamBold)
+bossLabel.Position = UDim2.fromOffset(12, 9)
+bossLabel.Size = UDim2.fromOffset(105, 22)
+
+local difficultyLabel = label(RaidCard, "DIFFICULTY", 10, Theme.Muted, Enum.Font.GothamBold)
+difficultyLabel.Position = UDim2.fromOffset(12, 53)
+difficultyLabel.Size = UDim2.fromOffset(105, 22)
+
+local bossPicker = button(RaidCard, "-", 10)
+bossPicker.Position = UDim2.new(0, 118, 0, 7)
+bossPicker.Size = UDim2.new(1, -130, 0, 28)
+bossPicker.TextXAlignment = Enum.TextXAlignment.Left
+create("UIPadding", {PaddingLeft = UDim.new(0, 10)}, bossPicker)
+
+local difficultyPicker = button(RaidCard, "-", 10)
+difficultyPicker.Position = UDim2.new(0, 118, 0, 51)
+difficultyPicker.Size = UDim2.new(1, -130, 0, 28)
+difficultyPicker.TextXAlignment = Enum.TextXAlignment.Left
+create("UIPadding", {PaddingLeft = UDim.new(0, 10)}, difficultyPicker)
+
+local function attachFilter(picker, options, onSelected, menuName)
+    local menu = create("Frame", {
+        Name = menuName,
+        BackgroundColor3 = Theme.Input,
+        BorderSizePixel = 0,
+        Position = UDim2.new(0, 118, 0, picker.Position.Y.Offset + 31),
+        Size = UDim2.new(1, -130, 0, #options * 27),
+        Visible = false,
+        ZIndex = 20
+    }, RaidCard)
+    corner(menu, 7)
+    stroke(menu, Theme.Border, 0.1)
+
+    local layout = create("UIListLayout", {
+        SortOrder = Enum.SortOrder.LayoutOrder,
+        Padding = UDim.new(0, 1)
+    }, menu)
+
+    for index, option in ipairs(options) do
+        local choice = create("TextButton", {
+            Name = "Choice" .. index,
+            Text = option,
+            TextColor3 = Theme.Text,
+            TextSize = 11,
+            Font = Enum.Font.Gotham,
+            TextXAlignment = Enum.TextXAlignment.Left,
+            BackgroundColor3 = Theme.Input,
+            BorderSizePixel = 0,
+            AutoButtonColor = false,
+            Size = UDim2.new(1, 0, 0, 26),
+            LayoutOrder = index,
+            ZIndex = 21
+        }, menu)
+        create("UIPadding", {PaddingLeft = UDim.new(0, 10)}, choice)
+        choice.MouseButton1Click:Connect(function()
+            picker.Text = option
+            menu.Visible = false
+            onSelected(option)
+        end)
     end
-})
+
+    picker.MouseButton1Click:Connect(function()
+        local opening = not menu.Visible
+        for _, child in ipairs(RaidCard:GetChildren()) do
+            if child:IsA("Frame") and child.Name:match("FilterMenu$") then
+                child.Visible = false
+            end
+        end
+        menu.Visible = opening
+    end)
+end
+
+attachFilter(bossPicker, {"-", "Arsenal horror", "Siege golem", "Twin Devils"}, function(value)
+    selectedBoss = bossValues[value]
+end, "BossFilterMenu")
+
+attachFilter(difficultyPicker, {"-", "Normal", "Nightmare", "Abyss"}, function(value)
+    selectedDifficulty = difficultyValues[value]
+end, "DifficultyFilterMenu")
+
+local autoRaidLabel = label(RaidCard, "Auto Raid", 12, Theme.Text, Enum.Font.GothamMedium)
+autoRaidLabel.Position = UDim2.fromOffset(12, 101)
+autoRaidLabel.Size = UDim2.new(1, -85, 0, 42)
+
+local autoRaidTrack = create("TextButton", {
+    Name = "AutoRaidToggle",
+    Text = "",
+    AutoButtonColor = false,
+    BackgroundColor3 = Theme.ToggleOff,
+    BorderSizePixel = 0,
+    Position = UDim2.new(1, -53, 0, 111),
+    Size = UDim2.fromOffset(39, 22)
+}, RaidCard)
+corner(autoRaidTrack, 20)
+
+local autoRaidKnob = create("Frame", {
+    BackgroundColor3 = Theme.Text,
+    BorderSizePixel = 0,
+    Position = UDim2.fromOffset(3, 3),
+    Size = UDim2.fromOffset(16, 16)
+}, autoRaidTrack)
+corner(autoRaidKnob, 20)
 
 local function waitForRaidResult(runId)
     local player = Players.LocalPlayer
@@ -746,28 +842,41 @@ local function runAutoRaid(runId)
     end
 end
 
-autoRaidControl = Raid:Toggle({
-    Name = "Auto Raid",
-    Default = false,
-    Callback = function(value)
-        raidRunId += 1
-        local thisRun = raidRunId
-        autoRaidEnabled = value
+local function setAutoRaid(value)
+    raidRunId += 1
+    local thisRun = raidRunId
+    autoRaidEnabled = value == true
 
-        if value then
-            if not selectedBoss or not selectedDifficulty then
-                Window:Notify("Auto Raid", "Choose a boss and difficulty first.", 3)
-                task.defer(function()
-                    if autoRaidControl then
-                        autoRaidControl:Set(false)
-                    end
-                end)
-                return
-            end
+    tween(autoRaidTrack, {
+        BackgroundColor3 = autoRaidEnabled and Theme.Accent or Theme.ToggleOff
+    })
+    tween(autoRaidKnob, {
+        Position = autoRaidEnabled and UDim2.new(1, -19, 0, 3) or UDim2.fromOffset(3, 3)
+    })
 
-            task.spawn(runAutoRaid, thisRun)
+    if autoRaidEnabled then
+        if not selectedBoss or not selectedDifficulty then
+            Window:Notify("Auto Raid", "Choose a boss and difficulty first.", 3)
+            autoRaidEnabled = false
+            tween(autoRaidTrack, {BackgroundColor3 = Theme.ToggleOff})
+            tween(autoRaidKnob, {Position = UDim2.fromOffset(3, 3)})
+            return
         end
+        task.spawn(runAutoRaid, thisRun)
     end
-})
+end
+
+autoRaidControl = {
+    Set = function(_, value)
+        setAutoRaid(value)
+    end,
+    Get = function()
+        return autoRaidEnabled
+    end
+}
+
+autoRaidTrack.MouseButton1Click:Connect(function()
+    setAutoRaid(not autoRaidEnabled)
+end)
 
 Window:Notify("MoldyHub", "Anime Pixel Legends UI loaded.", 4)
