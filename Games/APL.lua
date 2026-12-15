@@ -684,7 +684,6 @@ local Window = MoldyBase.CreateWindow({
 })
 
 local Play = Window:CreateTab("Play", "⚔")
-Play:SetDescription("Raid")
 
 local Raid = Play:CreateSection("Raid")
 
@@ -822,9 +821,14 @@ local autoRaidKnob = create("Frame", {
 }, autoRaidTrack)
 corner(autoRaidKnob, 20)
 
-local function waitForRaidResult(runId)
+local RAID_RESULT_TIMEOUT = 120
+local RAID_MAX_RETRIES = 3
+local RAID_RETRY_DELAY = 5
+
+local function waitForRaidResult(runId, timeoutSeconds)
     local player = Players.LocalPlayer
     local playerGui = player:WaitForChild("PlayerGui")
+    local startedAt = os.clock()
 
     while autoRaidEnabled and raidRunId == runId do
         local rollBrawl = playerGui:FindFirstChild("RollBrawl")
@@ -835,10 +839,24 @@ local function waitForRaidResult(runId)
             return true
         end
 
+        if os.clock() - startedAt >= timeoutSeconds then
+            return false
+        end
+
         task.wait(0.25)
     end
 
     return false
+end
+
+local function returnToRaidLobby(raidRemote)
+    local ok, err = pcall(function()
+        raidRemote:InvokeServer("back", nil, nil)
+    end)
+    if not ok then
+        warn("Auto Raid recovery return failed:", err)
+    end
+    return ok
 end
 
 local function runAutoRaid(runId)
@@ -856,31 +874,61 @@ local function runAutoRaid(runId)
             return
         end
 
-        local ok, err = pcall(function()
-            settingRemote:FireServer("raidAuto", false)
-            raidRemote:InvokeServer("create", selectedDifficulty, selectedBoss)
-            raidRemote:InvokeServer("start", nil, nil)
-        end)
+        local raidCompleted = false
 
-        if not ok then
-            warn("Auto Raid failed:", err)
-            task.wait(1)
-        else
-            local resultVisible = waitForRaidResult(runId)
-            if not resultVisible or not autoRaidEnabled or raidRunId ~= runId then
+        -- One initial attempt plus up to three silent retries.
+        for attempt = 1, RAID_MAX_RETRIES + 1 do
+            if not autoRaidEnabled or raidRunId ~= runId then
                 break
             end
 
-            local backOk, backErr = pcall(function()
-                raidRemote:InvokeServer("back", nil, nil)
+            local ok, err = pcall(function()
+                settingRemote:FireServer("raidAuto", false)
+                raidRemote:InvokeServer("create", selectedDifficulty, selectedBoss)
+                raidRemote:InvokeServer("start", nil, nil)
             end)
 
-            if not backOk then
-                warn("Auto Raid return failed:", backErr)
-                task.wait(1)
+            if ok then
+                local resultVisible = waitForRaidResult(runId, RAID_RESULT_TIMEOUT)
+                if not autoRaidEnabled or raidRunId ~= runId then
+                    break
+                end
+
+                if resultVisible then
+                    local backOk = returnToRaidLobby(raidRemote)
+                    if backOk then
+                        raidCompleted = true
+                        task.wait(0.5)
+                        break
+                    end
+                else
+                    warn("Auto Raid timed out; attempting recovery.")
+                end
             else
-                task.wait(0.5)
+                warn("Auto Raid failed:", err)
             end
+
+            if not autoRaidEnabled or raidRunId ~= runId then
+                break
+            end
+
+            -- Clear the current raid state before retrying.
+            returnToRaidLobby(raidRemote)
+
+            if attempt <= RAID_MAX_RETRIES then
+                task.wait(RAID_RETRY_DELAY)
+            end
+        end
+
+        if not autoRaidEnabled or raidRunId ~= runId then
+            break
+        end
+
+        if not raidCompleted then
+            -- All retries failed: reset to the lobby, pause, then restart
+            -- the normal loop with the currently selected boss/difficulty.
+            returnToRaidLobby(raidRemote)
+            task.wait(RAID_RETRY_DELAY)
         end
     end
 end
