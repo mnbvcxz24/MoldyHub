@@ -106,10 +106,11 @@ local function addList(parent, padding, gap)
         PaddingLeft = UDim.new(0, padding or 0),
         PaddingRight = UDim.new(0, padding or 0)
     }, parent)
-    create("UIListLayout", {
+    local layout = create("UIListLayout", {
         Padding = UDim.new(0, gap or 8),
         SortOrder = Enum.SortOrder.LayoutOrder
     }, parent)
+    return layout
 end
 
 local function normalizeName(value)
@@ -440,12 +441,17 @@ function MoldyBase.CreateWindow(config)
             BorderSizePixel = 0,
             Size = UDim2.fromScale(1, 1),
             CanvasSize = UDim2.new(),
-            AutomaticCanvasSize = Enum.AutomaticSize.Y,
+            AutomaticCanvasSize = Enum.AutomaticSize.None,
             ScrollBarThickness = 3,
             ScrollBarImageColor3 = Theme.Muted,
             Visible = false
         }, pageHolder)
-        addList(page, 0, 12)
+        local pageLayout = addList(page, 0, 12)
+        local function updatePageCanvas()
+            page.CanvasSize = UDim2.new(0, 0, 0, pageLayout.AbsoluteContentSize.Y + 12)
+        end
+        pageLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(updatePageCanvas)
+        updatePageCanvas()
 
         local tab = {Name = name, Button = tabButton, Page = page, Sections = {}}
         table.insert(window.Tabs, tab)
