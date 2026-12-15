@@ -713,7 +713,7 @@ local RaidCard = create("Frame", {
     Name = "RaidCard",
     BackgroundColor3 = Theme.Surface,
     BorderSizePixel = 0,
-    Size = UDim2.new(1, 0, 0, 136),
+    Size = UDim2.new(1, 0, 0, 110),
     ClipsDescendants = false
 }, Raid.Holder)
 corner(RaidCard, 9)
@@ -800,8 +800,8 @@ attachFilter(difficultyPicker, {"-", "Normal", "Nightmare", "Abyss"}, function(v
 end, "DifficultyFilterMenu")
 
 local autoRaidLabel = label(RaidCard, "Auto Raid", 12, Theme.Text, Enum.Font.GothamMedium)
-autoRaidLabel.Position = UDim2.fromOffset(12, 86)
-autoRaidLabel.Size = UDim2.new(1, -85, 0, 42)
+autoRaidLabel.Position = UDim2.fromOffset(12, 73)
+autoRaidLabel.Size = UDim2.new(1, -85, 0, 28)
 
 local autoRaidTrack = create("TextButton", {
     Name = "AutoRaidToggle",
@@ -809,7 +809,7 @@ local autoRaidTrack = create("TextButton", {
     AutoButtonColor = false,
     BackgroundColor3 = Theme.ToggleOff,
     BorderSizePixel = 0,
-    Position = UDim2.new(1, -53, 0, 96),
+    Position = UDim2.new(1, -53, 0, 76),
     Size = UDim2.fromOffset(39, 22)
 }, RaidCard)
 corner(autoRaidTrack, 20)
