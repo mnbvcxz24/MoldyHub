@@ -690,7 +690,7 @@ local RaidCard = create("Frame", {
     Name = "RaidCard",
     BackgroundColor3 = Theme.Surface,
     BorderSizePixel = 0,
-    Size = UDim2.new(1, 0, 0, 166),
+    Size = UDim2.new(1, 0, 0, 136),
     ClipsDescendants = false
 }, Raid.Holder)
 corner(RaidCard, 9)
@@ -701,7 +701,7 @@ bossLabel.Position = UDim2.fromOffset(12, 9)
 bossLabel.Size = UDim2.fromOffset(105, 22)
 
 local difficultyLabel = label(RaidCard, "DIFFICULTY", 10, Theme.Muted, Enum.Font.GothamBold)
-difficultyLabel.Position = UDim2.fromOffset(12, 53)
+difficultyLabel.Position = UDim2.fromOffset(12, 42)
 difficultyLabel.Size = UDim2.fromOffset(105, 22)
 
 local bossPicker = button(RaidCard, "-", 10)
@@ -711,7 +711,7 @@ bossPicker.TextXAlignment = Enum.TextXAlignment.Left
 create("UIPadding", {PaddingLeft = UDim.new(0, 10)}, bossPicker)
 
 local difficultyPicker = button(RaidCard, "-", 10)
-difficultyPicker.Position = UDim2.new(0, 118, 0, 51)
+difficultyPicker.Position = UDim2.new(0, 118, 0, 40)
 difficultyPicker.Size = UDim2.new(1, -130, 0, 28)
 difficultyPicker.TextXAlignment = Enum.TextXAlignment.Left
 create("UIPadding", {PaddingLeft = UDim.new(0, 10)}, difficultyPicker)
@@ -777,7 +777,7 @@ attachFilter(difficultyPicker, {"-", "Normal", "Nightmare", "Abyss"}, function(v
 end, "DifficultyFilterMenu")
 
 local autoRaidLabel = label(RaidCard, "Auto Raid", 12, Theme.Text, Enum.Font.GothamMedium)
-autoRaidLabel.Position = UDim2.fromOffset(12, 101)
+autoRaidLabel.Position = UDim2.fromOffset(12, 86)
 autoRaidLabel.Size = UDim2.new(1, -85, 0, 42)
 
 local autoRaidTrack = create("TextButton", {
@@ -786,7 +786,7 @@ local autoRaidTrack = create("TextButton", {
     AutoButtonColor = false,
     BackgroundColor3 = Theme.ToggleOff,
     BorderSizePixel = 0,
-    Position = UDim2.new(1, -53, 0, 111),
+    Position = UDim2.new(1, -53, 0, 96),
     Size = UDim2.fromOffset(39, 22)
 }, RaidCard)
 corner(autoRaidTrack, 20)
@@ -908,7 +908,6 @@ local Settings = Window:CreateTab("Settings", "⚙")
 Settings:SetDescription("Performance and convenience options.")
 
 local Utility = Settings:CreateSection("Utilities")
-local UnloadSection = Settings:CreateSection("Script")
 
 -- Anti-AFK follows Infinite Yield's Idled-event approach, but keeps
 -- the connection scoped to this toggle so it can be cleanly disabled.
@@ -1089,6 +1088,12 @@ Utility:Toggle({
         end)
     end
 })
+
+local UnloadSection = Settings:CreateSection("Script")
+local settingsLayout = Settings.Page:FindFirstChildOfClass("UIListLayout")
+if settingsLayout then settingsLayout.Padding = UDim.new(0, 6) end
+local utilityLayout = Utility.Holder:FindFirstChildOfClass("UIListLayout")
+if utilityLayout then utilityLayout.Padding = UDim.new(0, 5) end
 
 UnloadSection:Button({
     Name = "Unload Script",
