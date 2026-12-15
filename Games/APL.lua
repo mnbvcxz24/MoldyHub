@@ -879,4 +879,189 @@ autoRaidTrack.MouseButton1Click:Connect(function()
     setAutoRaid(not autoRaidEnabled)
 end)
 
+
+-- =========================
+-- SETTINGS
+-- =========================
+
+local Settings = Window:CreateTab("Settings", "⚙")
+Settings:SetDescription("Performance and convenience options.")
+
+local Utility = Settings:CreateSection("Utilities")
+
+-- Anti-AFK follows Infinite Yield's Idled-event approach, but keeps
+-- the connection scoped to this toggle so it can be cleanly disabled.
+local antiAfkConnection
+Utility:Toggle({
+    Name = "AntiAfk",
+    Default = false,
+    Callback = function(enabled)
+        if antiAfkConnection then
+            antiAfkConnection:Disconnect()
+            antiAfkConnection = nil
+        end
+
+        if enabled then
+            local Players = game:GetService("Players")
+            local player = Players.LocalPlayer
+            antiAfkConnection = player.Idled:Connect(function()
+                pcall(function()
+                    local VirtualInputManager = game:GetService("VirtualInputManager")
+                    VirtualInputManager:SendMouseButtonEvent(0, 0, 0, true, game, 0)
+                    VirtualInputManager:SendMouseButtonEvent(0, 0, 0, false, game, 0)
+                end)
+            end)
+        end
+    end
+})
+
+-- AntiLag is based on Infinite Yield's low-graphics routine. Unlike the
+-- original command, this version records changed properties and restores
+-- them when switched off. It disables visual effects instead of destroying
+-- game instances.
+local antiLagConnection
+local antiLagOriginals = {}
+local antiLagTerrainOriginals
+local antiLagLightingOriginals
+local antiLagQualityOriginal
+
+local function rememberProperty(instance, property)
+    if not instance or not instance.Parent then return end
+    local properties = antiLagOriginals[instance]
+    if not properties then
+        properties = {}
+        antiLagOriginals[instance] = properties
+    end
+    if properties[property] == nil then
+        local ok, value = pcall(function() return instance[property] end)
+        if ok then properties[property] = value end
+    end
+end
+
+local function applyLowGraphics(instance)
+    if not instance or not instance.Parent then return end
+
+    pcall(function()
+        if instance:IsA("BasePart") then
+            rememberProperty(instance, "CastShadow")
+            rememberProperty(instance, "Material")
+            rememberProperty(instance, "Reflectance")
+            instance.CastShadow = false
+            instance.Material = Enum.Material.Plastic
+            instance.Reflectance = 0
+        elseif instance:IsA("Decal") or instance:IsA("Texture") then
+            rememberProperty(instance, "Transparency")
+            instance.Transparency = 1
+        elseif instance:IsA("ParticleEmitter") or instance:IsA("Trail")
+            or instance:IsA("Beam") or instance:IsA("Sparkles")
+            or instance:IsA("Smoke") or instance:IsA("Fire")
+            or instance:IsA("ForceField") then
+            rememberProperty(instance, "Enabled")
+            instance.Enabled = false
+        elseif instance:IsA("PostEffect") then
+            rememberProperty(instance, "Enabled")
+            instance.Enabled = false
+        end
+    end)
+end
+
+local function restoreAntiLag()
+    if antiLagConnection then
+        antiLagConnection:Disconnect()
+        antiLagConnection = nil
+    end
+
+    for instance, properties in pairs(antiLagOriginals) do
+        if instance and instance.Parent then
+            for property, value in pairs(properties) do
+                pcall(function() instance[property] = value end)
+            end
+        end
+    end
+    antiLagOriginals = {}
+
+    local terrain = workspace:FindFirstChildWhichIsA("Terrain")
+    if terrain and antiLagTerrainOriginals then
+        for property, value in pairs(antiLagTerrainOriginals) do
+            pcall(function() terrain[property] = value end)
+        end
+    end
+    antiLagTerrainOriginals = nil
+
+    local Lighting = game:GetService("Lighting")
+    if antiLagLightingOriginals then
+        for property, value in pairs(antiLagLightingOriginals) do
+            pcall(function() Lighting[property] = value end)
+        end
+    end
+    antiLagLightingOriginals = nil
+
+    if antiLagQualityOriginal ~= nil then
+        pcall(function() settings().Rendering.QualityLevel = antiLagQualityOriginal end)
+        antiLagQualityOriginal = nil
+    end
+end
+
+Utility:Toggle({
+    Name = "Antilag",
+    Default = false,
+    Callback = function(enabled)
+        if not enabled then
+            restoreAntiLag()
+            return
+        end
+
+        restoreAntiLag()
+
+        local terrain = workspace:FindFirstChildWhichIsA("Terrain")
+        if terrain then
+            antiLagTerrainOriginals = {
+                WaterWaveSize = terrain.WaterWaveSize,
+                WaterWaveSpeed = terrain.WaterWaveSpeed,
+                WaterReflectance = terrain.WaterReflectance,
+                WaterTransparency = terrain.WaterTransparency
+            }
+            pcall(function()
+                terrain.WaterWaveSize = 0
+                terrain.WaterWaveSpeed = 0
+                terrain.WaterReflectance = 0
+                terrain.WaterTransparency = 1
+            end)
+        end
+
+        local Lighting = game:GetService("Lighting")
+        antiLagLightingOriginals = {
+            GlobalShadows = Lighting.GlobalShadows,
+            FogEnd = Lighting.FogEnd,
+            FogStart = Lighting.FogStart
+        }
+        pcall(function()
+            Lighting.GlobalShadows = false
+            Lighting.FogEnd = 9e9
+            Lighting.FogStart = 9e9
+        end)
+
+        pcall(function()
+            antiLagQualityOriginal = settings().Rendering.QualityLevel
+            settings().Rendering.QualityLevel = Enum.QualityLevel.Level01
+        end)
+
+        for _, instance in ipairs(workspace:GetDescendants()) do
+            applyLowGraphics(instance)
+        end
+        for _, instance in ipairs(Lighting:GetDescendants()) do
+            applyLowGraphics(instance)
+        end
+
+        antiLagConnection = workspace.DescendantAdded:Connect(function(instance)
+            task.defer(applyLowGraphics, instance)
+        end)
+        Lighting.DescendantAdded:Connect(function(instance)
+            if antiLagConnection then
+                task.defer(applyLowGraphics, instance)
+            end
+        end)
+    end
+})
+
 Window:Notify("MoldyHub", "Anime Pixel Legends UI loaded.", 4)
