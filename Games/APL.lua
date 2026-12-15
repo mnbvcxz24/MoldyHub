@@ -272,8 +272,16 @@ function MoldyBase.CreateWindow(config)
         return math.clamp(x, 0, maxX), math.clamp(y, 0, maxY)
     end
 
+    -- Use pixel offsets consistently. A scale-based right-edge position
+    -- combined with Offset-only drag math makes the bubble jump when moved.
+    do
+        local maxX = floatingBounds()
+        floatingToggle.Position = UDim2.fromOffset(math.max(0, maxX - 16), 16)
+    end
+
     local function keepFloatingOnScreen()
-        local x, y = clampFloating(floatingToggle.Position.X.Offset, floatingToggle.Position.Y.Offset)
+        local position = floatingToggle.AbsolutePosition
+        local x, y = clampFloating(position.X, position.Y)
         floatingToggle.Position = UDim2.fromOffset(x, y)
     end
 
