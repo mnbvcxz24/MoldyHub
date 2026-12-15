@@ -482,8 +482,13 @@ function MoldyBase.CreateWindow(config)
         function tab:CreateSection(sectionName)
             local sectionTitle = label(page, string.upper(sectionName), 10, Theme.Muted, Enum.Font.GothamBold)
             sectionTitle.Size = UDim2.new(1, 0, 0, 18)
-            local holder = create("Frame", {BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y}, page)
-            addList(holder, 0, 7)
+            local holder = create("Frame", {BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.None}, page)
+            local holderLayout = addList(holder, 0, 7)
+            local function updateHolderHeight()
+                holder.Size = UDim2.new(1, 0, 0, holderLayout.AbsoluteContentSize.Y)
+            end
+            holderLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(updateHolderHeight)
+            updateHolderHeight()
             local section = {Name = sectionName, Holder = holder, Items = {}}
             table.insert(tab.Sections, section)
 
