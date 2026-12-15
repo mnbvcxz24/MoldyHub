@@ -821,26 +821,26 @@ local autoRaidKnob = create("Frame", {
 }, autoRaidTrack)
 corner(autoRaidKnob, 20)
 
-local RAID_RESULT_TIMEOUT = 120
-local RAID_MAX_RETRIES = 3
-local RAID_RETRY_DELAY = 5
+local secretBossEndSerial = 0
+local secretBossLastWin = nil
 
-local function waitForRaidResult(runId, timeoutSeconds)
+local function waitForRaidResult(runId)
     local player = Players.LocalPlayer
     local playerGui = player:WaitForChild("PlayerGui")
-    local startedAt = os.clock()
 
     while autoRaidEnabled and raidRunId == runId do
+        -- A Secret Boss loss sends the player back to the lobby. Let the
+        -- Auto Raid worker recover only after the Secret Boss OnEnd callback.
+        if secretBossEndSerial > 0 and secretBossLastWin == false then
+            return "secret_loss"
+        end
+
         local rollBrawl = playerGui:FindFirstChild("RollBrawl")
         local hud = rollBrawl and rollBrawl:FindFirstChild("HUD")
         local result = hud and hud:FindFirstChild("RaidResult")
 
         if result and result.Visible then
-            return true
-        end
-
-        if os.clock() - startedAt >= timeoutSeconds then
-            return false
+            return "raid_result"
         end
 
         task.wait(0.25)
@@ -854,7 +854,7 @@ local function returnToRaidLobby(raidRemote)
         raidRemote:InvokeServer("back", nil, nil)
     end)
     if not ok then
-        warn("Auto Raid recovery return failed:", err)
+        warn("Auto Raid return failed:", err)
     end
     return ok
 end
@@ -874,61 +874,35 @@ local function runAutoRaid(runId)
             return
         end
 
-        local raidCompleted = false
+        local ok, err = pcall(function()
+            settingRemote:FireServer("raidAuto", false)
+            raidRemote:InvokeServer("create", selectedDifficulty, selectedBoss)
+            raidRemote:InvokeServer("start", nil, nil)
+        end)
 
-        -- One initial attempt plus up to three silent retries.
-        for attempt = 1, RAID_MAX_RETRIES + 1 do
+        if not ok then
+            warn("Auto Raid failed:", err)
+            task.wait(1)
+        else
+            local waitResult = waitForRaidResult(runId)
             if not autoRaidEnabled or raidRunId ~= runId then
                 break
             end
 
-            local ok, err = pcall(function()
-                settingRemote:FireServer("raidAuto", false)
-                raidRemote:InvokeServer("create", selectedDifficulty, selectedBoss)
-                raidRemote:InvokeServer("start", nil, nil)
-            end)
-
-            if ok then
-                local resultVisible = waitForRaidResult(runId, RAID_RESULT_TIMEOUT)
-                if not autoRaidEnabled or raidRunId ~= runId then
-                    break
-                end
-
-                if resultVisible then
-                    local backOk = returnToRaidLobby(raidRemote)
-                    if backOk then
-                        raidCompleted = true
-                        task.wait(0.5)
-                        break
-                    end
+            if waitResult == "secret_loss" then
+                -- Secret Boss loss already returned the player to the lobby.
+                -- Recreate the selected raid instead of waiting for RaidResult.
+                task.wait(0.5)
+            elseif waitResult == "raid_result" then
+                local backOk = returnToRaidLobby(raidRemote)
+                if backOk then
+                    task.wait(0.5)
                 else
-                    warn("Auto Raid timed out; attempting recovery.")
+                    task.wait(1)
                 end
             else
-                warn("Auto Raid failed:", err)
-            end
-
-            if not autoRaidEnabled or raidRunId ~= runId then
                 break
             end
-
-            -- Clear the current raid state before retrying.
-            returnToRaidLobby(raidRemote)
-
-            if attempt <= RAID_MAX_RETRIES then
-                task.wait(RAID_RETRY_DELAY)
-            end
-        end
-
-        if not autoRaidEnabled or raidRunId ~= runId then
-            break
-        end
-
-        if not raidCompleted then
-            -- All retries failed: reset to the lobby, pause, then restart
-            -- the normal loop with the currently selected boss/difficulty.
-            returnToRaidLobby(raidRemote)
-            task.wait(RAID_RETRY_DELAY)
         end
     end
 end
@@ -981,6 +955,32 @@ local secretOfferConnection
 local secretOfferVisibilityConnection
 local secretFightBusy = false
 local handledSecretOffers = {}
+
+-- Hook the game's Secret Boss completion callback. This is the authoritative
+-- completion signal; the offer overlay disappearing is not fight completion.
+local secretClientHooked = false
+do
+    local ok, secretModule = pcall(function()
+        return require(ReplicatedStorage:WaitForChild("Client"):WaitForChild("SecretUI"))
+    end)
+
+    if ok and type(secretModule) == "table" and type(secretModule.OnEnd) == "function" then
+        local originalOnEnd = secretModule.OnEnd
+        secretModule.OnEnd = function(result)
+            local callOk, callErr = pcall(originalOnEnd, result)
+            secretBossEndSerial += 1
+            secretBossLastWin = type(result) == "table" and result.win == true
+            if not callOk then
+                warn("Secret Boss original OnEnd failed:", callErr)
+            end
+            return nil
+        end
+        secretClientHooked = true
+    else
+        warn("Auto Secret Boss recovery: could not hook Client.SecretUI.OnEnd.")
+    end
+end
+
 
 local SecretBossCard = create("Frame", {
     Name = "SecretBossCard",
