@@ -118,6 +118,12 @@ end
 
 function MoldyBase.CreateWindow(config)
     config = config or {}
+    local globalConnections = {}
+    local function trackGlobal(connection)
+        table.insert(globalConnections, connection)
+        return connection
+    end
+
     local gui = create("ScreenGui", {
         Name = "MoldyBaseUI",
         ResetOnSpawn = false,
@@ -279,10 +285,10 @@ function MoldyBase.CreateWindow(config)
         end
     end
     watchCamera(workspace.CurrentCamera)
-    workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(function()
+    trackGlobal(workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(function()
         watchCamera(workspace.CurrentCamera)
         keepFloatingOnScreen()
-    end)
+    end))
 
     local circleDragging, circleDragInput, circleDragStart, circleStartPosition, circleMoved
     local dragThreshold = 6
@@ -297,7 +303,7 @@ function MoldyBase.CreateWindow(config)
         end
     end)
 
-    UserInputService.InputChanged:Connect(function(input)
+    trackGlobal(UserInputService.InputChanged:Connect(function(input)
         if not circleDragging then return end
         if input.UserInputType == Enum.UserInputType.MouseMovement
             or (circleDragInput and input == circleDragInput) then
@@ -311,9 +317,9 @@ function MoldyBase.CreateWindow(config)
                 floatingToggle.Position = UDim2.fromOffset(x, y)
             end
         end
-    end)
+    end))
 
-    UserInputService.InputEnded:Connect(function(input)
+    trackGlobal(UserInputService.InputEnded:Connect(function(input)
         if circleDragging and (input.UserInputType == Enum.UserInputType.MouseButton1
             or input.UserInputType == Enum.UserInputType.Touch) then
             local wasDragged = circleMoved
@@ -322,7 +328,7 @@ function MoldyBase.CreateWindow(config)
                 main.Visible = not main.Visible
             end
         end
-    end)
+    end))
 
     local window = {
         Gui = gui,
@@ -349,7 +355,7 @@ function MoldyBase.CreateWindow(config)
         end
     end)
 
-    UserInputService.InputChanged:Connect(function(input)
+    trackGlobal(UserInputService.InputChanged:Connect(function(input)
         if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement
             or input == dragInput) then
             local delta = input.Position - dragStart
@@ -358,15 +364,29 @@ function MoldyBase.CreateWindow(config)
                 startPos.Y.Scale, startPos.Y.Offset + delta.Y
             )
         end
-    end)
+    end))
 
-    UserInputService.InputEnded:Connect(function(input)
+    trackGlobal(UserInputService.InputEnded:Connect(function(input)
         if input.UserInputType == Enum.UserInputType.MouseButton1
             or input.UserInputType == Enum.UserInputType.Touch then
             dragging = false
             dragInput = nil
         end
-    end)
+    end))
+
+    function window:Unload()
+        for _, connection in ipairs(globalConnections) do
+            pcall(function() connection:Disconnect() end)
+        end
+        table.clear(globalConnections)
+        if viewportConnection then
+            viewportConnection:Disconnect()
+            viewportConnection = nil
+        end
+        if self.Gui and self.Gui.Parent then
+            self.Gui:Destroy()
+        end
+    end
 
     function window:Notify(title, message, duration)
         local toast = create("Frame", {
@@ -888,6 +908,7 @@ local Settings = Window:CreateTab("Settings", "⚙")
 Settings:SetDescription("Performance and convenience options.")
 
 local Utility = Settings:CreateSection("Utilities")
+local UnloadSection = Settings:CreateSection("Script")
 
 -- Anti-AFK follows Infinite Yield's Idled-event approach, but keeps
 -- the connection scoped to this toggle so it can be cleanly disabled.
@@ -1066,6 +1087,28 @@ Utility:Toggle({
                 task.defer(applyLowGraphics, instance)
             end
         end)
+    end
+})
+
+UnloadSection:Button({
+    Name = "Unload Script",
+    ButtonText = "Unload",
+    Callback = function()
+        -- Invalidate the raid worker first so any active automation exits
+        -- as soon as its current yielding game request returns.
+        autoRaidEnabled = false
+        raidRunId += 1
+        if autoRaidControl then
+            autoRaidControl:Set(false)
+        end
+
+        if antiAfkConnection then
+            antiAfkConnection:Disconnect()
+            antiAfkConnection = nil
+        end
+        restoreAntiLag()
+
+        Window:Unload()
     end
 })
 
