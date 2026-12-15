@@ -920,6 +920,7 @@ Utility:Toggle({
 -- them when switched off. It disables visual effects instead of destroying
 -- game instances.
 local antiLagConnection
+local antiLagLightingConnection
 local antiLagOriginals = {}
 local antiLagTerrainOriginals
 local antiLagLightingOriginals
@@ -969,6 +970,10 @@ local function restoreAntiLag()
     if antiLagConnection then
         antiLagConnection:Disconnect()
         antiLagConnection = nil
+    end
+    if antiLagLightingConnection then
+        antiLagLightingConnection:Disconnect()
+        antiLagLightingConnection = nil
     end
 
     for instance, properties in pairs(antiLagOriginals) do
@@ -1056,7 +1061,7 @@ Utility:Toggle({
         antiLagConnection = workspace.DescendantAdded:Connect(function(instance)
             task.defer(applyLowGraphics, instance)
         end)
-        Lighting.DescendantAdded:Connect(function(instance)
+        antiLagLightingConnection = Lighting.DescendantAdded:Connect(function(instance)
             if antiLagConnection then
                 task.defer(applyLowGraphics, instance)
             end
