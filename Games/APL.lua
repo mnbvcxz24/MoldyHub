@@ -523,7 +523,8 @@ function MoldyBase.CreateWindow(config)
                     if options.Callback then task.spawn(options.Callback, value) end
                 end
                 track.MouseButton1Click:Connect(function() set(not value) end)
-                local control = register(row, (options.Name or "") .. " " .. (options.Description or ""))
+                register(row, (options.Name or "") .. " " .. (options.Description or ""))
+                local control = {}
                 function control:Set(value) set(value) end
                 function control:Get() return value end
                 return control
@@ -569,7 +570,8 @@ function MoldyBase.CreateWindow(config)
                     picker.Text = tostring(selected)
                     if options.Callback then task.spawn(options.Callback, selected) end
                 end)
-                local control = register(row, options.Name .. " " .. table.concat(choices, " "))
+                register(row, options.Name .. " " .. table.concat(choices, " "))
+                local control = {}
                 function control:Set(value)
                     if table.find(choices, value) then selected = value; picker.Text = tostring(value) end
                 end
@@ -600,7 +602,8 @@ function MoldyBase.CreateWindow(config)
                 end
                 bar.MouseButton1Down:Connect(function(x) setFromX(x) end)
                 bar.MouseButton1Up:Connect(function(x) setFromX(x) end)
-                local control = register(row, options.Name)
+                register(row, options.Name)
+                local control = {}
                 function control:Set(nextValue)
                     value = math.clamp(tonumber(nextValue) or min, min, max)
                     local ratio = (value - min) / math.max(max - min, 1)
@@ -634,7 +637,8 @@ function MoldyBase.CreateWindow(config)
                     end
                 end)
                 gui.Destroying:Connect(function() connection:Disconnect() end)
-                local control = register(row, options.Name)
+                register(row, options.Name)
+                local control = {}
                 function control:Set(keyCode)
                     if typeof(keyCode) == "EnumItem" and keyCode.EnumType == Enum.KeyCode then
                         currentKey = keyCode
