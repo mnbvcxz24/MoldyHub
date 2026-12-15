@@ -874,6 +874,9 @@ local function runAutoRaid(runId)
             return
         end
 
+        -- Clear the previous Secret Boss outcome before starting this raid.
+        secretBossLastWin = nil
+
         local ok, err = pcall(function()
             settingRemote:FireServer("raidAuto", false)
             raidRemote:InvokeServer("create", selectedDifficulty, selectedBoss)
