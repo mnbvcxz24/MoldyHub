@@ -924,6 +924,129 @@ end)
 
 
 -- =========================
+-- SECRET BOSS
+-- =========================
+
+local SecretBoss = Play:CreateSection("Secret Boss")
+local autoSecretFight = false
+local secretOfferConnection
+local secretOfferVisibilityConnection
+local secretFightBusy = false
+local handledSecretOffers = {}
+
+local SecretBossCard = create("Frame", {
+    Name = "SecretBossCard",
+    BackgroundColor3 = Theme.Surface,
+    BorderSizePixel = 0,
+    Size = UDim2.new(1, 0, 0, 48)
+}, SecretBoss.Holder)
+corner(SecretBossCard, 9)
+stroke(SecretBossCard, Theme.Border, 0.25)
+
+local secretFightLabel = label(SecretBossCard, "Auto Fight", 12, Theme.Text, Enum.Font.GothamMedium)
+secretFightLabel.Position = UDim2.fromOffset(12, 0)
+secretFightLabel.Size = UDim2.new(1, -85, 1, 0)
+
+local secretFightTrack = create("TextButton", {
+    Name = "AutoSecretFightToggle",
+    Text = "",
+    AutoButtonColor = false,
+    BackgroundColor3 = Theme.ToggleOff,
+    BorderSizePixel = 0,
+    Position = UDim2.new(1, -53, 0.5, -11),
+    Size = UDim2.fromOffset(39, 22)
+}, SecretBossCard)
+corner(secretFightTrack, 20)
+
+local secretFightKnob = create("Frame", {
+    BackgroundColor3 = Theme.Text,
+    BorderSizePixel = 0,
+    Position = UDim2.fromOffset(3, 3),
+    Size = UDim2.fromOffset(16, 16)
+}, secretFightTrack)
+corner(secretFightKnob, 20)
+
+local function acceptSecretOffer(offer)
+    if not autoSecretFight or secretFightBusy or handledSecretOffers[offer] then
+        return
+    end
+    if not offer or not offer.Parent or not offer:IsA("TextButton") then
+        return
+    end
+
+    handledSecretOffers[offer] = true
+    secretFightBusy = true
+    task.spawn(function()
+        local ok, result = pcall(function()
+            local remote = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Secret")
+            return remote:InvokeServer("fight")
+        end)
+
+        if not ok then
+            warn("Auto Secret Boss failed:", result)
+        elseif type(result) == "table" and result.ok then
+            Window:Notify("Secret Boss", "Offer accepted. Fighting!", 3)
+        else
+            -- The offer may have expired or already been handled.
+            handledSecretOffers[offer] = nil
+        end
+        secretFightBusy = false
+    end)
+end
+
+local function watchSecretOffer(offer)
+    if not offer:IsA("TextButton") or offer.Name ~= "SecretOffer" then
+        return
+    end
+
+    if offer.Visible then
+        acceptSecretOffer(offer)
+    end
+
+    offer:GetPropertyChangedSignal("Visible"):Connect(function()
+        if offer.Visible then
+            acceptSecretOffer(offer)
+        else
+            handledSecretOffers[offer] = nil
+        end
+    end)
+end
+
+local function setAutoSecretFight(enabled)
+    autoSecretFight = enabled == true
+    tween(secretFightTrack, {
+        BackgroundColor3 = autoSecretFight and Theme.Accent or Theme.ToggleOff
+    })
+    tween(secretFightKnob, {
+        Position = autoSecretFight and UDim2.new(1, -19, 0, 3) or UDim2.fromOffset(3, 3)
+    })
+
+    if secretOfferConnection then
+        secretOfferConnection:Disconnect()
+        secretOfferConnection = nil
+    end
+
+    if autoSecretFight then
+        local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
+        for _, object in ipairs(playerGui:GetDescendants()) do
+            if object.Name == "SecretOffer" and object:IsA("TextButton") then
+                watchSecretOffer(object)
+            end
+        end
+        secretOfferConnection = playerGui.DescendantAdded:Connect(function(object)
+            if object.Name == "SecretOffer" and object:IsA("TextButton") then
+                watchSecretOffer(object)
+            end
+        end)
+    end
+end
+
+secretFightTrack.MouseButton1Click:Connect(function()
+    setAutoSecretFight(not autoSecretFight)
+end)
+
+
+-- =========================
 -- SETTINGS
 -- =========================
 
@@ -1135,6 +1258,7 @@ UnloadSection:Button({
             antiAfkConnection = nil
         end
         restoreAntiLag()
+        setAutoSecretFight(false)
 
         Window:Unload()
     end
