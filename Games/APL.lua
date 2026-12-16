@@ -468,6 +468,7 @@ function MoldyBase.CreateWindow(config)
             window.ActiveTab = tab
             pageTitle.Text = name
             search.Text = ""
+            -- Reset only the newly selected page; inactive pages are left untouched.
             for _, section in ipairs(tab.Sections) do
                 for _, item in ipairs(section.Items) do item.Visible = true end
             end
@@ -656,16 +657,25 @@ function MoldyBase.CreateWindow(config)
         return tab
     end
 
-    search:GetPropertyChangedSignal("Text"):Connect(function()
+    -- Search only the active page. Updating hidden pages on every keystroke
+    -- creates needless property writes when the UI contains many controls.
+    local function applySearch()
+        local activeTab = window.ActiveTab
+        if not activeTab then return end
+
         local query = normalizeName(search.Text)
-        for _, tab in ipairs(window.Tabs) do
-            for _, section in ipairs(tab.Sections) do
-                for _, item in ipairs(section.Items) do
-                    item.Visible = query == "" or string.find(item:GetAttribute("SearchText") or "", query, 1, true) ~= nil
+        for _, section in ipairs(activeTab.Sections) do
+            for _, item in ipairs(section.Items) do
+                local matches = query == ""
+                    or string.find(item:GetAttribute("SearchText") or "", query, 1, true) ~= nil
+                if item.Visible ~= matches then
+                    item.Visible = matches
                 end
             end
         end
-    end)
+    end
+
+    search:GetPropertyChangedSignal("Text"):Connect(applySearch)
 
     return window
 end
@@ -1138,7 +1148,8 @@ local function setBlackScreen(enabled)
         local stage = rollBrawl:FindFirstChild("Stage")
         local hud = rollBrawl:FindFirstChild("HUD")
         local cutLayer = rollBrawl:FindFirstChild("CutLayer")
-        if world then table.insert(targets, world) end
+        -- Keep World visible and interactive. Only hide the requested game
+        -- presentation layers while the centered MoldyHub text is shown.
         if stage then table.insert(targets, stage) end
         if hud then table.insert(targets, hud) end
         if cutLayer then table.insert(targets, cutLayer) end
@@ -1166,7 +1177,7 @@ end
 
 Performance:Toggle({
     Name = "Black screen",
-    Description = "Hide World, Stage, HUD, and CutLayer and show centered MoldyHub text.",
+    Description = "Hide Stage, HUD, and CutLayer; keep World visible and show centered MoldyHub text.",
     Default = false,
     Callback = setBlackScreen
 })
