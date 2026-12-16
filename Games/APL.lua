@@ -1098,6 +1098,87 @@ end)
 
 
 -- =========================
+-- MISC
+-- =========================
+
+local Misc = Window:CreateTab("Misc", "✦")
+local Performance = Misc:CreateSection("Performance")
+
+-- Black Screen hides the game's 3D world and stage UI while showing
+-- a lightweight full-screen MoldyHub label. Original visibility is restored.
+local blackScreenEnabled = false
+local blackScreenOriginals = {}
+
+local blackScreenOverlay = create("Frame", {
+    Name = "MoldyHubBlackScreen",
+    BackgroundColor3 = Color3.new(0, 0, 0),
+    BorderSizePixel = 0,
+    Position = UDim2.fromScale(0, 0),
+    Size = UDim2.fromScale(1, 1),
+    Visible = false,
+    Active = true,
+    ZIndex = 500
+}, Window.Gui)
+
+local blackScreenTitle = create("TextLabel", {
+    Name = "MoldyHubTitle",
+    BackgroundTransparency = 1,
+    AnchorPoint = Vector2.new(0.5, 0.5),
+    Position = UDim2.fromScale(0.5, 0.5),
+    Size = UDim2.new(1, -40, 0, 90),
+    Text = "MoldyHub",
+    TextColor3 = Color3.fromRGB(245, 245, 247),
+    TextSize = 48,
+    Font = Enum.Font.GothamBold,
+    TextXAlignment = Enum.TextXAlignment.Center,
+    TextYAlignment = Enum.TextYAlignment.Center,
+    ZIndex = 501
+}, blackScreenOverlay)
+
+local function setBlackScreen(enabled)
+    if blackScreenEnabled == (enabled == true) then return end
+    blackScreenEnabled = enabled == true
+
+    local playerGui = Players.LocalPlayer:FindFirstChildOfClass("PlayerGui")
+    local rollBrawl = playerGui and playerGui:FindFirstChild("RollBrawl")
+    local targets = {}
+
+    if rollBrawl then
+        local world = rollBrawl:FindFirstChild("World")
+        local stage = rollBrawl:FindFirstChild("Stage")
+        if world then table.insert(targets, world) end
+        if stage then table.insert(targets, stage) end
+    end
+
+    if blackScreenEnabled then
+        table.clear(blackScreenOriginals)
+        for _, target in ipairs(targets) do
+            if target:IsA("GuiObject") then
+                blackScreenOriginals[target] = target.Visible
+                target.Visible = false
+            end
+        end
+        blackScreenOverlay.Visible = true
+    else
+        for target, wasVisible in pairs(blackScreenOriginals) do
+            if target and target.Parent then
+                pcall(function() target.Visible = wasVisible end)
+            end
+        end
+        table.clear(blackScreenOriginals)
+        blackScreenOverlay.Visible = false
+    end
+end
+
+Performance:Toggle({
+    Name = "Black screen",
+    Description = "Hide World and Stage and show MoldyHub.",
+    Default = false,
+    Callback = setBlackScreen
+})
+
+
+-- =========================
 -- SETTINGS
 -- =========================
 
