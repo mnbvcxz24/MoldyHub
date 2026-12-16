@@ -1146,8 +1146,10 @@ local function setBlackScreen(enabled)
     if rollBrawl then
         local world = rollBrawl:FindFirstChild("World")
         local stage = rollBrawl:FindFirstChild("Stage")
+        local hud = rollBrawl:FindFirstChild("HUD")
         if world then table.insert(targets, world) end
         if stage then table.insert(targets, stage) end
+        if hud then table.insert(targets, hud) end
     end
 
     if blackScreenEnabled then
