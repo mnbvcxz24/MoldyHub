@@ -1116,8 +1116,8 @@ local blackScreenOverlay = create("Frame", {
     Position = UDim2.fromScale(0, 0),
     Size = UDim2.fromScale(1, 1),
     Visible = false,
-    Active = true,
-    ZIndex = 500
+    Active = false,
+    ZIndex = 5
 }, Window.Gui)
 
 local blackScreenTitle = create("TextLabel", {
@@ -1132,7 +1132,7 @@ local blackScreenTitle = create("TextLabel", {
     Font = Enum.Font.GothamBold,
     TextXAlignment = Enum.TextXAlignment.Center,
     TextYAlignment = Enum.TextYAlignment.Center,
-    ZIndex = 501
+    ZIndex = 6
 }, blackScreenOverlay)
 
 local function setBlackScreen(enabled)
