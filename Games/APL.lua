@@ -1134,8 +1134,10 @@ local function setBlackScreen(enabled)
     local targets = {}
 
     if rollBrawl then
+        local world = rollBrawl:FindFirstChild("World")
         local stage = rollBrawl:FindFirstChild("Stage")
         local hud = rollBrawl:FindFirstChild("HUD")
+        if world then table.insert(targets, world) end
         if stage then table.insert(targets, stage) end
         if hud then table.insert(targets, hud) end
     end
@@ -1162,7 +1164,7 @@ end
 
 Performance:Toggle({
     Name = "Black screen",
-    Description = "Hide Stage and HUD and show centered MoldyHub text.",
+    Description = "Hide World, Stage, and HUD and show centered MoldyHub text.",
     Default = false,
     Callback = setBlackScreen
 })
