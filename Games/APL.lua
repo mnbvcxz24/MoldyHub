@@ -1104,21 +1104,10 @@ end)
 local Misc = Window:CreateTab("Misc", "✦")
 local Performance = Misc:CreateSection("Performance")
 
--- Black Screen hides the game's 3D world and stage UI while showing
--- a lightweight full-screen MoldyHub label. Original visibility is restored.
+-- Black Screen hides Stage and HUD while showing only centered MoldyHub text.
+-- Original visibility is restored when the toggle is disabled.
 local blackScreenEnabled = false
 local blackScreenOriginals = {}
-
-local blackScreenOverlay = create("Frame", {
-    Name = "MoldyHubBlackScreen",
-    BackgroundColor3 = Color3.new(0, 0, 0),
-    BorderSizePixel = 0,
-    Position = UDim2.fromScale(0, 0),
-    Size = UDim2.fromScale(1, 1),
-    Visible = false,
-    Active = false,
-    ZIndex = 5
-}, Window.Gui)
 
 local blackScreenTitle = create("TextLabel", {
     Name = "MoldyHubTitle",
@@ -1132,8 +1121,9 @@ local blackScreenTitle = create("TextLabel", {
     Font = Enum.Font.GothamBold,
     TextXAlignment = Enum.TextXAlignment.Center,
     TextYAlignment = Enum.TextYAlignment.Center,
-    ZIndex = 6
-}, blackScreenOverlay)
+    Visible = false,
+    ZIndex = 5
+}, Window.Gui)
 
 local function setBlackScreen(enabled)
     if blackScreenEnabled == (enabled == true) then return end
@@ -1158,7 +1148,7 @@ local function setBlackScreen(enabled)
                 target.Visible = false
             end
         end
-        blackScreenOverlay.Visible = true
+        blackScreenTitle.Visible = true
     else
         for target, wasVisible in pairs(blackScreenOriginals) do
             if target and target.Parent then
@@ -1166,13 +1156,13 @@ local function setBlackScreen(enabled)
             end
         end
         table.clear(blackScreenOriginals)
-        blackScreenOverlay.Visible = false
+        blackScreenTitle.Visible = false
     end
 end
 
 Performance:Toggle({
     Name = "Black screen",
-    Description = "Hide World and Stage and show MoldyHub.",
+    Description = "Hide Stage and HUD and show centered MoldyHub text.",
     Default = false,
     Callback = setBlackScreen
 })
