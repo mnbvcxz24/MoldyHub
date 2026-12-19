@@ -1121,12 +1121,18 @@ local blackScreenTitle = create("TextLabel", {
     Text = "MoldyHub",
     TextColor3 = Color3.fromRGB(245, 245, 247),
     TextSize = 48,
+    TextScaled = true,
+    TextWrapped = false,
     Font = Enum.Font.GothamBold,
     TextXAlignment = Enum.TextXAlignment.Center,
     TextYAlignment = Enum.TextYAlignment.Center,
     Visible = false,
     ZIndex = 5
 }, Window.Gui)
+create("UITextSizeConstraint", {
+    MinTextSize = 20,
+    MaxTextSize = 48
+}, blackScreenTitle)
 
 local function setBlackScreen(enabled)
     if blackScreenEnabled == (enabled == true) then return end
