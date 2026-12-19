@@ -850,7 +850,6 @@ local secretBossEndSerial = 0
 local secretBossLastWin = nil
 local secretBossToastConnections = {}
 local secretBossFightRequested = false
-local secretBossFightRequestBusy = false
 local secretBossEndDetected = false
 
 local function disconnectSecretBossToastWatchers()
@@ -885,9 +884,7 @@ local function watchSecretBossToastLabel(object, checkInitialText)
     end
 
     table.insert(secretBossToastConnections, object:GetPropertyChangedSignal("Text"):Connect(checkText))
-    if checkInitialText then
-        checkText()
-    end
+    if checkInitialText then checkText() end
 end
 
 local function watchSecretBossToastFrame(frame)
@@ -919,30 +916,40 @@ local function startSecretBossToastWatch()
     table.insert(secretBossToastConnections, hud.DescendantAdded:Connect(attachIfToastFrame))
 end
 
-local function requestSecretBossFight()
-    if secretBossFightRequestBusy or secretBossFightRequested then return end
-    secretBossFightRequestBusy = true
+-- Observe the game's own Secret:InvokeServer("fight") call. The hook never
+-- sends a request; it only checks the result returned by the original call.
+local secretRemote = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Secret")
+local secretRemoteHookInstalled = false
 
-    task.spawn(function()
-        local remote = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Secret")
-        local ok, response = pcall(function()
-            return remote:InvokeServer("fight")
-        end)
+if type(hookmetamethod) == "function"
+    and type(getnamecallmethod) == "function"
+    and type(newcclosure) == "function" then
+    local hookOk, hookResult = pcall(function()
+        local oldNamecall
+        oldNamecall = hookmetamethod(game, "__namecall", newcclosure(function(self, ...)
+            local method = getnamecallmethod()
+            local args = table.pack(...)
 
-        if ok and type(response) == "table" and response.ok == true then
-            secretBossFightRequested = true
-            secretBossLastWin = nil
-            startSecretBossToastWatch()
-        end
+            if self == secretRemote and method == "InvokeServer" and args[1] == "fight" then
+                local results = table.pack(oldNamecall(self, ...))
+                if autoRaidEnabled and type(results[1]) == "table" and results[1].ok == true then
+                    secretBossFightRequested = true
+                    secretBossEndDetected = false
+                    secretBossLastWin = nil
+                    startSecretBossToastWatch()
+                end
+                return table.unpack(results, 1, results.n)
+            end
 
-        secretBossFightRequestBusy = false
+            return oldNamecall(self, ...)
+        end))
+        return true
     end)
+    secretRemoteHookInstalled = hookOk and hookResult == true
 end
 
-local function watchSecretBossOffer(object)
-    if object.Name == "SecretOffer" and autoRaidEnabled then
-        requestSecretBossFight()
-    end
+if not secretRemoteHookInstalled then
+    warn("Auto Raid: unable to observe the game's Secret fight response; Secret Boss toast monitoring is unavailable.")
 end
 
 local function waitForRaidResult(runId, startingSecretEndSerial)
@@ -958,10 +965,7 @@ local function waitForRaidResult(runId, startingSecretEndSerial)
         local hud = rollBrawl and rollBrawl:FindFirstChild("HUD")
         local result = hud and hud:FindFirstChild("RaidResult")
 
-        if result and result.Visible then
-            return "raid_result"
-        end
-
+        if result and result.Visible then return "raid_result" end
         task.wait(0.25)
     end
 
@@ -986,7 +990,6 @@ local function runAutoRaid(runId)
     local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
     local rollBrawl = playerGui:WaitForChild("RollBrawl")
     local hud = rollBrawl:WaitForChild("HUD")
-    local offerConnection = hud.DescendantAdded:Connect(watchSecretBossOffer)
 
     while autoRaidEnabled and raidRunId == runId do
         if not selectedBoss or not selectedDifficulty then
@@ -996,14 +999,11 @@ local function runAutoRaid(runId)
                 autoRaidControl:Set(false)
             end
             disconnectSecretBossToastWatchers()
-            if offerConnection then
-                offerConnection:Disconnect()
-            end
             return
         end
 
-        -- Reset Secret Boss state for this raid. Toast listeners are only
-        -- attached after the fight remote confirms { ok = true }.
+        -- Reset Secret Boss state for this raid. The toast listeners are
+        -- attached only when the game's own fight request returns { ok = true }.
         secretBossLastWin = nil
         secretBossFightRequested = false
         secretBossEndDetected = false
@@ -1045,9 +1045,6 @@ local function runAutoRaid(runId)
     end
 
     disconnectSecretBossToastWatchers()
-    if offerConnection then
-        offerConnection:Disconnect()
-    end
     secretBossFightRequested = false
 end
 
