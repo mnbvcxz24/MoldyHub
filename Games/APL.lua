@@ -218,10 +218,6 @@ function MoldyBase.CreateWindow(config)
     }, sidebar)
     addList(nav, 0, 5)
 
-    local sidebarFoot = label(sidebar, "MOLDYHUB  •  BASE UI", 9, Theme.Muted)
-    sidebarFoot.Position = UDim2.new(0, 14, 1, -27)
-    sidebarFoot.Size = UDim2.new(1, -28, 0, 15)
-
     local content = create("Frame", {
         Name = "Content",
         BackgroundTransparency = 1,
@@ -397,6 +393,19 @@ function MoldyBase.CreateWindow(config)
         end
     end
 
+    local notificationToasts = {}
+
+    local function layoutNotifications()
+        for index, toast in ipairs(notificationToasts) do
+            if toast and toast.Parent then
+                local bottomOffset = 18 + (index - 1) * 70
+                tween(toast, {
+                    Position = UDim2.new(1, -18, 1, -bottomOffset)
+                }, 0.2)
+            end
+        end
+    end
+
     function window:Notify(title, message, duration)
         local toast = create("Frame", {
             AnchorPoint = Vector2.new(1, 1),
@@ -411,12 +420,18 @@ function MoldyBase.CreateWindow(config)
         t.Position = UDim2.fromOffset(12, 8); t.Size = UDim2.new(1, -24, 0, 18); t.ZIndex = 21
         local m = label(toast, message or "", 10, Theme.Muted)
         m.Position = UDim2.fromOffset(12, 29); m.Size = UDim2.new(1, -24, 0, 20); m.ZIndex = 21
-        tween(toast, {Position = UDim2.new(1, -18, 1, -18)}, 0.2)
+
+        table.insert(notificationToasts, toast)
+        layoutNotifications()
+
         task.delay(duration or 3, function()
-            if toast.Parent then
+            local index = table.find(notificationToasts, toast)
+            if index then
+                table.remove(notificationToasts, index)
                 tween(toast, {Position = UDim2.new(1, -18, 1, 18)}, 0.2)
                 task.wait(0.22)
-                toast:Destroy()
+                if toast.Parent then toast:Destroy() end
+                layoutNotifications()
             end
         end)
     end
@@ -1379,4 +1394,4 @@ UnloadSection:Button({
     end
 })
 
-Window:Notify("MoldyHub", "Anime Pixel Legends UI loaded.", 4)
+Window:Notify("MoldyHub", "Anime Pixel Legends loaded.", 4)
