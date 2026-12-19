@@ -995,6 +995,10 @@ local function runAutoRaid(runId)
             if autoRaidControl then
                 autoRaidControl:Set(false)
             end
+            disconnectSecretBossToastWatchers()
+            if offerConnection then
+                offerConnection:Disconnect()
+            end
             return
         end
 
