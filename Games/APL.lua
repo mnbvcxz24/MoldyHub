@@ -1147,34 +1147,27 @@ local function setAutoSecretFight(enabled)
         Position = autoSecretFight and UDim2.new(1, -19, 0, 3) or UDim2.fromOffset(3, 3)
     })
 
-    local ok, err = pcall(function()
-        local remote = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Setting")
-        remote:FireServer("opt", {
-            "sbAuto",
-            autoSecretFight
-        })
-    end)
+    -- When our Auto Fight toggle is enabled, disable the game's built-in
+    -- Auto Secret Boss option. Do not change the game setting at script load.
+    if autoSecretFight then
+        local ok, err = pcall(function()
+            local remote = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Setting")
+            remote:FireServer("opt", {
+                "sbAuto",
+                false
+            })
+        end)
 
-    if not ok then
-        warn("Auto Secret Boss setting failed:", err)
-        Window:Notify("Secret Boss", "Could not update Auto Fight setting.", 3)
+        if not ok then
+            warn("Auto Secret Boss setting failed:", err)
+            Window:Notify("Secret Boss", "Could not disable the game's Auto Secret Boss setting.", 3)
+        end
     end
 end
 
 
 secretFightTrack.MouseButton1Click:Connect(function()
     setAutoSecretFight(not autoSecretFight)
-end)
-
--- Keep the game's built-in Auto Secret Boss option disabled; Auto Raid
--- handles the encounter explicitly through SecretOffer instead.
-task.spawn(function()
-    pcall(function()
-        ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Setting"):FireServer("opt", {
-            "sbAuto",
-            false
-        })
-    end)
 end)
 
 
