@@ -1036,7 +1036,61 @@ end)
 -- =========================
 
 local Misc = Window:CreateTab("Misc", "✦")
-local Performance = Misc:CreateSection("Performance")
+local CodeSection = Misc:CreateSection("Code")
+
+local redeemCodes = {
+    "CONTRACTQUEEN",
+    "310KCCU",
+    "200KCCU",
+    "150KCCU",
+    "100KCCU",
+    "50KCCU"
+}
+
+local redeemingCodes = false
+CodeSection:Button({
+    Name = "Redeem all codes",
+    ButtonText = "Redeem",
+    Callback = function()
+        if redeemingCodes then return end
+        redeemingCodes = true
+
+        task.spawn(function()
+            local codeRemote = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Code")
+
+            for _, code in ipairs(redeemCodes) do
+                local ok, response = pcall(function()
+                    return codeRemote:InvokeServer(code)
+                end)
+
+                local message
+                if not ok then
+                    message = "Request failed: " .. tostring(response)
+                elseif type(response) == "table" then
+                    local parts = {}
+                    for _, value in pairs(response) do
+                        table.insert(parts, tostring(value))
+                    end
+                    message = #parts > 0 and table.concat(parts, " ") or "Request sent."
+                elseif response == nil then
+                    message = "Request sent."
+                else
+                    message = tostring(response)
+                end
+
+                Window:Notify(code, message, 4)
+                task.wait(0.45)
+            end
+
+            redeemingCodes = false
+            Window:Notify("Redeem all codes", "Finished attempting all listed codes.", 4)
+        end)
+    end
+})
+
+-- =========================
+-- BLACK SCREEN
+-- =========================
 
 -- Black Screen hides Stage and HUD while showing only centered MoldyHub text.
 -- Original visibility is restored when the toggle is disabled.
@@ -1099,20 +1153,20 @@ local function setBlackScreen(enabled)
     end
 end
 
-Performance:Toggle({
-    Name = "Black screen",
-    Description = "Hide Stage, HUD, and CutLayer; keep World visible and show centered MoldyHub text.",
-    Default = false,
-    Callback = setBlackScreen
-})
-
-
 -- =========================
 -- SETTINGS
 -- =========================
 
 local Settings = Window:CreateTab("Settings", "⚙")
 Settings:SetDescription("Performance and convenience options.")
+
+local Performance = Settings:CreateSection("Performance")
+Performance:Toggle({
+    Name = "Black screen",
+    Description = "Hide Stage, HUD, and CutLayer; keep World visible and show centered MoldyHub text.",
+    Default = false,
+    Callback = setBlackScreen
+})
 
 local Utility = Settings:CreateSection("Utilities")
 
