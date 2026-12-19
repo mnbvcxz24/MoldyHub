@@ -177,10 +177,10 @@ function MoldyBase.CreateWindow(config)
     local logoText = label(logo, "M", 15, Theme.AccentText, Enum.Font.GothamBold)
     logoText.Size = UDim2.fromScale(1, 1)
     logoText.TextXAlignment = Enum.TextXAlignment.Center
-    local brandText = label(brand, "MoldyHub", 15, Theme.Text, Enum.Font.GothamBold)
+    local brandText = label(brand, "MoldyHub", 13, Theme.Text, Enum.Font.GothamBold)
     brandText.Position = UDim2.fromOffset(35, 1)
     brandText.Size = UDim2.new(1, -35, 0, 21)
-    brandText.TextTruncate = Enum.TextTruncate.AtEnd
+    brandText.TextTruncate = Enum.TextTruncate.None
     local brandSub = label(brand, config.GameName or config.Subtitle or "Universal interface", 10, Theme.Muted)
     brandSub.Position = UDim2.fromOffset(35, 21)
     brandSub.Size = UDim2.new(1, -35, 0, 16)
@@ -1175,7 +1175,7 @@ end)
 -- MISC
 -- =========================
 
-local Misc = Window:CreateTab("Misc", "✦")
+local Misc = Window:CreateTab("Misc", "≡")
 local CodeSection = Misc:CreateSection("Code")
 
 local redeemCodes = {
