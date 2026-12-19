@@ -849,9 +849,9 @@ corner(autoRaidKnob, 20)
 local secretBossEndSerial = 0
 local secretBossLastWin = nil
 local secretBossToastConnections = {}
-local secretBossOfferConnection = nil
 local secretBossFightRequested = false
 local secretBossFightRequestBusy = false
+local secretBossEndDetected = false
 
 local function disconnectSecretBossToastWatchers()
     for _, connection in ipairs(secretBossToastConnections) do
@@ -861,21 +861,23 @@ local function disconnectSecretBossToastWatchers()
 end
 
 local function recordSecretBossToast(text)
-    if not secretBossFightRequested or type(text) ~= "string" then return end
+    if not secretBossFightRequested or secretBossEndDetected or type(text) ~= "string" then return end
     local message = string.upper(text)
 
     if message:find("SECRET BOSS DEFEATED!", 1, true)
         or message:find("THE WAVE CARRIES ON", 1, true) then
         secretBossLastWin = true
+        secretBossEndDetected = true
         secretBossEndSerial += 1
     elseif message:find("DEFEATED BY THE SECRET BOSS...", 1, true)
         or message:find("BACK TO THE LOBBY", 1, true) then
         secretBossLastWin = false
+        secretBossEndDetected = true
         secretBossEndSerial += 1
     end
 end
 
-local function watchSecretBossToastLabel(object)
+local function watchSecretBossToastLabel(object, checkInitialText)
     if not object:IsA("TextLabel") then return end
 
     local function checkText()
@@ -883,14 +885,18 @@ local function watchSecretBossToastLabel(object)
     end
 
     table.insert(secretBossToastConnections, object:GetPropertyChangedSignal("Text"):Connect(checkText))
-    checkText()
+    if checkInitialText then
+        checkText()
+    end
 end
 
 local function watchSecretBossToastFrame(frame)
     for _, descendant in ipairs(frame:GetDescendants()) do
-        watchSecretBossToastLabel(descendant)
+        watchSecretBossToastLabel(descendant, false)
     end
-    table.insert(secretBossToastConnections, frame.DescendantAdded:Connect(watchSecretBossToastLabel))
+    table.insert(secretBossToastConnections, frame.DescendantAdded:Connect(function(object)
+        watchSecretBossToastLabel(object, true)
+    end))
 end
 
 local function startSecretBossToastWatch()
@@ -980,10 +986,7 @@ local function runAutoRaid(runId)
     local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
     local rollBrawl = playerGui:WaitForChild("RollBrawl")
     local hud = rollBrawl:WaitForChild("HUD")
-    secretBossOfferConnection = hud.DescendantAdded:Connect(watchSecretBossOffer)
-    for _, descendant in ipairs(hud:GetDescendants()) do
-        watchSecretBossOffer(descendant)
-    end
+    local offerConnection = hud.DescendantAdded:Connect(watchSecretBossOffer)
 
     while autoRaidEnabled and raidRunId == runId do
         if not selectedBoss or not selectedDifficulty then
@@ -999,6 +1002,7 @@ local function runAutoRaid(runId)
         -- attached after the fight remote confirms { ok = true }.
         secretBossLastWin = nil
         secretBossFightRequested = false
+        secretBossEndDetected = false
         local startingSecretEndSerial = secretBossEndSerial
         disconnectSecretBossToastWatchers()
 
@@ -1037,9 +1041,8 @@ local function runAutoRaid(runId)
     end
 
     disconnectSecretBossToastWatchers()
-    if secretBossOfferConnection then
-        secretBossOfferConnection:Disconnect()
-        secretBossOfferConnection = nil
+    if offerConnection then
+        offerConnection:Disconnect()
     end
     secretBossFightRequested = false
 end
