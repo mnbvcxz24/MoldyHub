@@ -1079,7 +1079,7 @@ CodeSection:Button({
                 end
 
                 Window:Notify(code, message, 4)
-                task.wait(0.45)
+                task.wait(2)
             end
 
             redeemingCodes = false
