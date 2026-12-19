@@ -1394,4 +1394,4 @@ UnloadSection:Button({
     end
 })
 
-Window:Notify("MoldyHub", "Anime Pixel Legends loaded.", 4)
+Window:Notify("MoldyHub", "Script loaded.", 4)
