@@ -916,40 +916,44 @@ local function startSecretBossToastWatch()
     table.insert(secretBossToastConnections, hud.DescendantAdded:Connect(attachIfToastFrame))
 end
 
--- Observe the game's own Secret:InvokeServer("fight") call. The hook never
--- sends a request; it only checks the result returned by the original call.
+-- The game shows SecretOffer when the Secret Boss can be started.
+-- Use that UI signal to send the fight request, then watch result toasts.
 local secretRemote = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Secret")
-local secretRemoteHookInstalled = false
 
-if type(hookmetamethod) == "function"
-    and type(getnamecallmethod) == "function"
-    and type(newcclosure) == "function" then
-    local hookOk, hookResult = pcall(function()
-        local oldNamecall
-        oldNamecall = hookmetamethod(game, "__namecall", newcclosure(function(self, ...)
-            local method = getnamecallmethod()
-            local args = table.pack(...)
+local function requestSecretBossFight()
+    if not autoRaidEnabled or secretBossFightRequested then return end
+    secretBossFightRequested = true
 
-            if self == secretRemote and method == "InvokeServer" and args[1] == "fight" then
-                local results = table.pack(oldNamecall(self, ...))
-                if autoRaidEnabled and type(results[1]) == "table" and results[1].ok == true then
-                    secretBossFightRequested = true
-                    secretBossEndDetected = false
-                    secretBossLastWin = nil
-                    startSecretBossToastWatch()
-                end
-                return table.unpack(results, 1, results.n)
+    task.spawn(function()
+        local ok, result = pcall(function()
+            return secretRemote:InvokeServer("fight")
+        end)
+
+        if ok and type(result) == "table" and result.ok == true then
+            secretBossEndDetected = false
+            secretBossLastWin = nil
+            startSecretBossToastWatch()
+        else
+            secretBossFightRequested = false
+            if not ok then
+                warn("Auto Raid: Secret Boss fight request failed:", result)
             end
-
-            return oldNamecall(self, ...)
-        end))
-        return true
+        end
     end)
-    secretRemoteHookInstalled = hookOk and hookResult == true
 end
 
-if not secretRemoteHookInstalled then
-    warn("Auto Raid: unable to observe the game's Secret fight response; Secret Boss toast monitoring is unavailable.")
+local function watchSecretBossOffer(hud)
+    local function checkOffer(object)
+        if object and object.Name == "SecretOffer" then
+            requestSecretBossFight()
+        end
+    end
+
+    for _, descendant in ipairs(hud:GetDescendants()) do
+        checkOffer(descendant)
+    end
+
+    return hud.DescendantAdded:Connect(checkOffer)
 end
 
 local function waitForRaidResult(runId, startingSecretEndSerial)
@@ -1009,6 +1013,7 @@ local function runAutoRaid(runId)
         secretBossEndDetected = false
         local startingSecretEndSerial = secretBossEndSerial
         disconnectSecretBossToastWatchers()
+        local offerConnection = watchSecretBossOffer(hud)
 
         local ok, err = pcall(function()
             settingRemote:FireServer("raidAuto", false)
@@ -1024,6 +1029,8 @@ local function runAutoRaid(runId)
             if not autoRaidEnabled or raidRunId ~= runId then
                 break
             end
+
+            if offerConnection then offerConnection:Disconnect() end
 
             if waitResult == "secret_end" then
                 -- The Secret Boss result toast confirms the encounter ended.
@@ -1042,6 +1049,7 @@ local function runAutoRaid(runId)
                 break
             end
         end
+        if offerConnection then offerConnection:Disconnect() end
     end
 
     disconnectSecretBossToastWatchers()
@@ -1156,6 +1164,17 @@ end
 
 secretFightTrack.MouseButton1Click:Connect(function()
     setAutoSecretFight(not autoSecretFight)
+end)
+
+-- Keep the game's built-in Auto Secret Boss option disabled; Auto Raid
+-- handles the encounter explicitly through SecretOffer instead.
+task.spawn(function()
+    pcall(function()
+        ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Setting"):FireServer("opt", {
+            "sbAuto",
+            false
+        })
+    end)
 end)
 
 
