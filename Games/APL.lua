@@ -2100,4 +2100,21 @@ UnloadSection:Button({
     end
 })
 
+-- Ensure every Settings section contributes its full height to the scrollable page.
+-- The custom scale card is created manually, so refresh section and page sizing
+-- after all Settings controls have been added.
+for _, section in ipairs(Settings.Sections) do
+    local holder = section.Holder
+    local holderLayout = holder and holder:FindFirstChildOfClass("UIListLayout")
+    if holderLayout then
+        holder.Size = UDim2.new(1, 0, 0, holderLayout.AbsoluteContentSize.Y)
+    end
+end
+
+-- Use Roblox's automatic canvas sizing so lower Settings sections remain
+-- reachable even when UI scale changes the measured content height.
+Settings.Page.AutomaticCanvasSize = Enum.AutomaticSize.Y
+Settings.Page.CanvasSize = UDim2.new(0, 0, 0, 12)
+Settings.Page.ScrollingEnabled = true
+
 Window:Notify("MoldyHub", "Script loaded.", 4)
