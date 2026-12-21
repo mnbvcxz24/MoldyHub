@@ -1130,7 +1130,7 @@ local autoElementalBossTrack = create("TextButton", {
     AutoButtonColor = false,
     BackgroundColor3 = Theme.ToggleOff,
     BorderSizePixel = 0,
-    Position = UDim2.new(1, -53, 0, 47),
+    Position = UDim2.new(1, -53, 0, 71),
     Size = UDim2.fromOffset(39, 22)
 }, ElementalBossCard)
 corner(autoElementalBossTrack, 20)
@@ -1409,18 +1409,51 @@ local AutoEatFoodCard = create("Frame", {
     Name = "AutoEatFoodCard",
     BackgroundColor3 = Theme.Surface,
     BorderSizePixel = 0,
-    Size = UDim2.new(1, 0, 0, 82),
+    Size = UDim2.new(1, 0, 0, 106),
     ClipsDescendants = false
 }, Kitchen.Holder)
 corner(AutoEatFoodCard, 9)
 stroke(AutoEatFoodCard, Theme.Border, 0.25)
 
+-- Live status from the game's NowEating label (may show a timer or text).
+local nowEatingStatus = create("TextLabel", {
+    Name = "NowEatingStatus",
+    BackgroundTransparency = 1,
+    Position = UDim2.new(0, 12, 0, 2),
+    Size = UDim2.new(1, -24, 0, 20),
+    Font = Enum.Font.GothamMedium,
+    Text = "-",
+    TextColor3 = Theme.Muted,
+    TextSize = 10,
+    TextXAlignment = Enum.TextXAlignment.Right,
+    TextYAlignment = Enum.TextYAlignment.Center,
+    TextTruncate = Enum.TextTruncate.AtEnd
+}, AutoEatFoodCard)
+
+task.spawn(function()
+    local playerGui = LocalPlayer:WaitForChild("PlayerGui")
+    local rollBrawl = playerGui:WaitForChild("RollBrawl")
+    local hud = rollBrawl:WaitForChild("HUD")
+    local inventory = hud:WaitForChild("Inventory")
+    local panel = inventory:WaitForChild("panel")
+    local pageLayout = panel:WaitForChild("PageLayout")
+    local kitchenPage = pageLayout:WaitForChild("KitchenPage")
+    local sourceLabel = kitchenPage:WaitForChild("NowEating")
+
+    local function refreshNowEating()
+        nowEatingStatus.Text = sourceLabel.Text ~= "" and sourceLabel.Text or "-"
+    end
+
+    refreshNowEating()
+    sourceLabel:GetPropertyChangedSignal("Text"):Connect(refreshNowEating)
+end)
+
 local autoEatFoodFilterLabel = label(AutoEatFoodCard, "FOOD", 10, Theme.Muted, Enum.Font.GothamBold)
-autoEatFoodFilterLabel.Position = UDim2.fromOffset(12, 7)
+autoEatFoodFilterLabel.Position = UDim2.fromOffset(12, 27)
 autoEatFoodFilterLabel.Size = UDim2.fromOffset(105, 28)
 
 local autoEatFoodPicker = button(AutoEatFoodCard, "-", 10)
-autoEatFoodPicker.Position = UDim2.new(0, 118, 0, 7)
+autoEatFoodPicker.Position = UDim2.new(0, 118, 0, 27)
 autoEatFoodPicker.Size = UDim2.new(1, -130, 0, 28)
 autoEatFoodPicker.TextXAlignment = Enum.TextXAlignment.Left
 autoEatFoodPicker.TextColor3 = Theme.Muted
@@ -1429,7 +1462,7 @@ autoEatFoodPicker.AutoButtonColor = false
 create("UIPadding", {PaddingLeft = UDim.new(0, 10)}, autoEatFoodPicker)
 
 local autoEatFoodLabel = label(AutoEatFoodCard, "Auto eat food", 12, Theme.Text, Enum.Font.GothamMedium)
-autoEatFoodLabel.Position = UDim2.fromOffset(12, 43)
+autoEatFoodLabel.Position = UDim2.fromOffset(12, 67)
 autoEatFoodLabel.Size = UDim2.new(1, -85, 0, 30)
 
 local autoEatFoodEnabled = false
