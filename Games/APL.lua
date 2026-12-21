@@ -112,7 +112,7 @@ local function makeRow(parent, height)
     local row = create("Frame", {
         BackgroundColor3 = Theme.Surface,
         BorderSizePixel = 0,
-        Size = UDim2.new(1, 0, 0, height or 58)
+        Size = UDim2.new(0.97, 0, 0, height or 58)
     }, parent)
     corner(row, 9)
     stroke(row, Theme.Border, 0.25)
@@ -554,6 +554,7 @@ function MoldyBase.CreateWindow(config)
             sectionTitle.Size = UDim2.new(1, 0, 0, 18)
             local holder = create("Frame", {BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.None}, page)
             local holderLayout = addList(holder, 0, 5)
+            holderLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
             holderLayout:SetAttribute("MoldyBaseGap", 5)
             local function updateHolderHeight()
                 holder.Size = UDim2.new(1, 0, 0, holderLayout.AbsoluteContentSize.Y)
