@@ -1015,9 +1015,25 @@ end)
 local SecretBoss = Play:CreateSection("Secret Boss")
 local autoSecretFight = false
 
--- The game exposes Auto Secret Boss through its Setting remote.
--- No PlayerGui scans, SecretOffer listeners, or per-offer invoke calls are needed.
+-- The game's own sbAuto label is the source of truth:
+-- OFF = false, ON = true.
+local function getAutoSecretFightLabel()
+    local playerGui = Players.LocalPlayer:FindFirstChildOfClass("PlayerGui")
+    local rollBrawl = playerGui and playerGui:FindFirstChild("RollBrawl")
+    local hud = rollBrawl and rollBrawl:FindFirstChild("HUD")
+    local settings = hud and hud:FindFirstChild("Settings")
+    local panel = settings and settings:FindFirstChild("panel")
+    local gamePage = panel and panel:FindFirstChild("GamePage")
+    local rows = gamePage and gamePage:FindFirstChild("Rows")
+    local settingRow = rows and rows:FindFirstChild("Set_sbAuto")
+    local toggle = settingRow and settingRow:FindFirstChild("Toggle_sbAuto")
+    local stateLabel = toggle and toggle:FindFirstChild("Label")
 
+    if stateLabel and stateLabel:IsA("TextLabel") then
+        return stateLabel
+    end
+    return nil
+end
 
 local SecretBossCard = create("Frame", {
     Name = "SecretBossCard",
@@ -1051,7 +1067,7 @@ local secretFightKnob = create("Frame", {
 }, secretFightTrack)
 corner(secretFightKnob, 20)
 
-local function setAutoSecretFight(enabled)
+local function setAutoSecretFight(enabled, sendToGame)
     autoSecretFight = enabled == true
 
     tween(secretFightTrack, {
@@ -1061,29 +1077,66 @@ local function setAutoSecretFight(enabled)
         Position = autoSecretFight and UDim2.new(1, -19, 0, 3) or UDim2.fromOffset(3, 3)
     })
 
-    -- When our Auto Fight toggle is enabled, disable the game's built-in
-    -- Auto Secret Boss option. Do not change the game setting at script load.
-    if autoSecretFight then
+    if sendToGame then
         local ok, err = pcall(function()
             local remote = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Setting")
             remote:FireServer("opt", {
                 "sbAuto",
-                true
+                autoSecretFight
             })
         end)
 
         if not ok then
             warn("Auto Secret Boss setting failed:", err)
-            Window:Notify("Secret Boss", "Could not disable the game's Auto Secret Boss setting.", 3)
+            Window:Notify("Secret Boss", "Could not update the game's Auto Secret Boss setting.", 3)
         end
     end
 end
 
+local function syncAutoSecretFightFromGame()
+    local stateLabel = getAutoSecretFightLabel()
+    if not stateLabel then
+        return false
+    end
 
-secretFightTrack.MouseButton1Click:Connect(function()
-    setAutoSecretFight(not autoSecretFight)
+    local stateText = string.upper(string.gsub(stateLabel.Text or "", "%s+", ""))
+    if stateText == "ON" then
+        setAutoSecretFight(true, false)
+        return true
+    elseif stateText == "OFF" then
+        setAutoSecretFight(false, false)
+        return true
+    end
+    return false
+end
+
+-- Read the current game setting and keep our toggle synchronized with it.
+task.spawn(function()
+    local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
+    local rollBrawl = playerGui:WaitForChild("RollBrawl", 15)
+    local hud = rollBrawl and rollBrawl:WaitForChild("HUD", 15)
+    local settings = hud and hud:WaitForChild("Settings", 15)
+    local panel = settings and settings:WaitForChild("panel", 15)
+    local gamePage = panel and panel:WaitForChild("GamePage", 15)
+    local rows = gamePage and gamePage:WaitForChild("Rows", 15)
+    local settingRow = rows and rows:WaitForChild("Set_sbAuto", 15)
+    local toggle = settingRow and settingRow:WaitForChild("Toggle_sbAuto", 15)
+    local stateLabel = toggle and toggle:WaitForChild("Label", 15)
+
+    if stateLabel and stateLabel:IsA("TextLabel") then
+        syncAutoSecretFightFromGame()
+        stateLabel:GetPropertyChangedSignal("Text"):Connect(syncAutoSecretFightFromGame)
+    end
 end)
 
+secretFightTrack.MouseButton1Click:Connect(function()
+    -- Prefer the game's displayed state so the action never relies on a stale local value.
+    syncAutoSecretFightFromGame()
+    setAutoSecretFight(not autoSecretFight, true)
+end)
+
+-- Apply the current game state once the UI has loaded, without sending a remote.
+task.defer(syncAutoSecretFightFromGame)
 
 -- =========================
 -- MISC
