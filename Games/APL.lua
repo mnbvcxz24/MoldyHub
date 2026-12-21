@@ -900,10 +900,14 @@ local function runAutoRaid(runId)
             warn("Auto Raid create failed:", createErr)
             task.wait(1)
         else
-            -- Retry the start request every 20 seconds until the server confirms
-            -- { ok = true }. Stop recovery immediately once the raid starts.
+            -- Retry the start request once per second for up to 20 seconds.
+            -- Stop immediately when the server confirms { ok = true }.
             local raidStarted = false
-            while autoRaidEnabled and raidRunId == runId and not raidStarted do
+            for attempt = 1, 20 do
+                if not autoRaidEnabled or raidRunId ~= runId then
+                    break
+                end
+
                 local startOk, startResult = pcall(function()
                     return raidRemote:InvokeServer("start", nil, nil)
                 end)
@@ -917,11 +921,8 @@ local function runAutoRaid(runId)
                     warn("Auto Raid start request failed:", startResult)
                 end
 
-                local recoveryElapsed = 0
-                while autoRaidEnabled and raidRunId == runId and recoveryElapsed < 20 do
-                    local step = math.min(0.25, 20 - recoveryElapsed)
-                    task.wait(step)
-                    recoveryElapsed += step
+                if attempt < 20 and autoRaidEnabled and raidRunId == runId then
+                    task.wait(1)
                 end
             end
 
