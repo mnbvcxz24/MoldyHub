@@ -2226,26 +2226,28 @@ local function getEatingHour(value)
     value = tostring(value or "")
     local normalized = value:lower()
 
-    -- HH:MM:SS: use only the hour component.
-    local hours = normalized:match("^(%d+):%d%d:%d%d")
+    -- HH:MM:SS: the first field is the hour.
+    local hours = normalized:match("(%d+):%d%d:%d%d")
     if hours then return tonumber(hours) end
 
-    -- Hour-based labels, including "4 hours" and "4h".
+    -- MM:SS: the first field is minutes, so it is always below 4 hours.
+    -- Do not anchor this match; the game's label may include surrounding text.
+    if normalized:match("%d+:%d%d") then return 0 end
+
+    -- Text-based hour formats, if the game uses them.
     hours = normalized:match("(%d+)%s*hours?")
         or normalized:match("(%d+)%s*h%f[%W]")
     if hours then return tonumber(hours) end
 
-    -- Minute-only labels (e.g. "59 minutes" or "59m") are below 4 hours.
+    -- Minute-only text is also below 4 hours.
     if normalized:match("%d+%s*minutes?")
         or normalized:match("%d+%s*mins?%f[%W]")
-        or normalized:match("%d+%s*m%f[%W]")
-        or normalized:match("^%d+:%d%d$") then
+        or normalized:match("%d+%s*m%f[%W]") then
         return 0
     end
 
     return nil
 end
-
 local function isFoodAvailableOrRefillNeeded(value)
     value = tostring(value or "")
     local normalized = value:lower()
