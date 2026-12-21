@@ -1711,9 +1711,50 @@ do
     local rushCancelEvent = Instance.new("BindableEvent")
     local watchedSubtitle = nil
     local subtitleConnection = nil
+    local watchedSubtitleText = nil
+    local cooldownDeadline = nil
     -- After a successful leave, the Play tile can temporarily keep its old
     -- "Beat 10 bosses in a row" text. Do not start another rush from stale UI.
     local awaitingRushCooldownRefresh = false
+
+    local function parseRushDuration(text)
+        local upperText = string.upper(tostring(text or ""))
+        local hours, minutes, seconds = upperText:match("(%d+):(%d%d):(%d%d)")
+        if hours then
+            return tonumber(hours) * 3600 + tonumber(minutes) * 60 + tonumber(seconds)
+        end
+
+        minutes, seconds = upperText:match("(%d+):(%d%d)")
+        if minutes then
+            return tonumber(minutes) * 60 + tonumber(seconds)
+        end
+
+        local totalSeconds = 0
+        local foundUnit = false
+        for amount, unit in upperText:gmatch("(%d+)%s*([HMS])") do
+            amount = tonumber(amount)
+            if unit == "H" then
+                totalSeconds += amount * 3600
+            elseif unit == "M" then
+                totalSeconds += amount * 60
+            elseif unit == "S" then
+                totalSeconds += amount
+            end
+            foundUnit = true
+        end
+        return foundUnit and totalSeconds or nil
+    end
+
+    local function formatRushDuration(totalSeconds)
+        totalSeconds = math.max(0, math.ceil(totalSeconds))
+        local hours = math.floor(totalSeconds / 3600)
+        local minutes = math.floor((totalSeconds % 3600) / 60)
+        local seconds = totalSeconds % 60
+        if hours > 0 then
+            return string.format("%d:%02d:%02d", hours, minutes, seconds)
+        end
+        return string.format("%d:%02d", minutes, seconds)
+    end
 
     local function getRushHud()
         local rollBrawl = playerGui and playerGui:FindFirstChild("RollBrawl")
@@ -1736,24 +1777,27 @@ do
         end
 
         local upperText = string.upper(tostring(subtitle.Text or ""))
+        if cooldownDeadline then
+            local remaining = cooldownDeadline - os.clock()
+            if remaining > 0 then
+                return "cooldown", formatRushDuration(remaining)
+            end
+            cooldownDeadline = nil
+            -- The local countdown has expired. Treat the rush as available
+            -- even if the Play tile has not repainted its old cooldown text.
+            return "available", nil
+        end
+
         if upperText:find("BEAT%s+10%s+BOSSES%s+IN%s+A%s+ROW") then
             return "available", nil
         end
 
         if upperText:find("CLEARED", 1, true) then
-            local timeText = upperText:match("IN%s+(%d+%s*[HMS])")
-                or upperText:match("IN%s+([%d:]+)")
-                or upperText:match("(%d+:%d%d:%d%d)")
-                or upperText:match("(%d+:%d%d)")
-            return "cooldown", timeText and timeText:gsub("%s+", "") or "Cleared"
+            return "cooldown", "Cleared"
         end
 
-        -- Any explicit countdown is a cooldown; unknown non-countdown text
-        -- is not treated as available.
-        local timeText = upperText:match("IN%s+(%d+%s*[HMS])")
-            or upperText:match("IN%s+([%d:]+)")
-        if timeText then
-            return "cooldown", timeText:gsub("%s+", "")
+        if parseRushDuration(upperText) then
+            return "cooldown", "Cooldown"
         end
         return "unknown", nil
     end
@@ -1763,10 +1807,23 @@ do
         if subtitle ~= watchedSubtitle then
             if subtitleConnection then subtitleConnection:Disconnect(); subtitleConnection = nil end
             watchedSubtitle = subtitle
+            watchedSubtitleText = nil
+            cooldownDeadline = nil
             if watchedSubtitle then
                 subtitleConnection = watchedSubtitle:GetPropertyChangedSignal("Text"):Connect(function()
                     if not Runtime.Stopped then refreshBossRushStatus() end
                 end)
+            end
+        end
+
+        local currentText = watchedSubtitle and tostring(watchedSubtitle.Text or "") or nil
+        if currentText ~= watchedSubtitleText then
+            watchedSubtitleText = currentText
+            local duration = currentText and parseRushDuration(currentText)
+            if duration and duration > 0 then
+                cooldownDeadline = os.clock() + duration
+            else
+                cooldownDeadline = nil
             end
         end
 
@@ -1865,7 +1922,7 @@ do
             if awaitingRushCooldownRefresh then
                 -- Keep the Boss Rush worker out of the shared automation lock
                 -- until the UI confirms that the completed run is on cooldown.
-                if state == "cooldown" then
+                if state == "cooldown" or state == "available" then
                     awaitingRushCooldownRefresh = false
                 else
                     task.wait(2)
