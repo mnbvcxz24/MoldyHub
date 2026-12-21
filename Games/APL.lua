@@ -487,8 +487,8 @@ function MoldyBase.CreateWindow(config)
             ScrollBarImageColor3 = Theme.Muted,
             Visible = false
         }, pageHolder)
-        local pageLayout = addList(page, 0, 12)
-        pageLayout:SetAttribute("MoldyBaseGap", 12)
+        local pageLayout = addList(page, 0, 6)
+        pageLayout:SetAttribute("MoldyBaseGap", 6)
         local function updatePageCanvas()
             page.CanvasSize = UDim2.new(0, 0, 0, pageLayout.AbsoluteContentSize.Y + 12)
         end
@@ -533,8 +533,8 @@ function MoldyBase.CreateWindow(config)
             local sectionTitle = label(page, string.upper(sectionName), 10, Theme.Muted, Enum.Font.GothamBold)
             sectionTitle.Size = UDim2.new(1, 0, 0, 18)
             local holder = create("Frame", {BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.None}, page)
-            local holderLayout = addList(holder, 0, 7)
-            holderLayout:SetAttribute("MoldyBaseGap", 7)
+            local holderLayout = addList(holder, 0, 5)
+            holderLayout:SetAttribute("MoldyBaseGap", 5)
             local function updateHolderHeight()
                 holder.Size = UDim2.new(1, 0, 0, holderLayout.AbsoluteContentSize.Y)
             end
@@ -2100,22 +2100,5 @@ UnloadSection:Button({
         Window:Unload()
     end
 })
-
--- Ensure every Settings section contributes its full height to the scrollable page.
--- The custom scale card is created manually, so refresh section and page sizing
--- after all Settings controls have been added.
-for _, section in ipairs(Settings.Sections) do
-    local holder = section.Holder
-    local holderLayout = holder and holder:FindFirstChildOfClass("UIListLayout")
-    if holderLayout then
-        holder.Size = UDim2.new(1, 0, 0, holderLayout.AbsoluteContentSize.Y)
-    end
-end
-
--- Use Roblox's automatic canvas sizing so lower Settings sections remain
--- reachable even when UI scale changes the measured content height.
-Settings.Page.AutomaticCanvasSize = Enum.AutomaticSize.Y
-Settings.Page.CanvasSize = UDim2.new(0, 0, 0, 12)
-Settings.Page.ScrollingEnabled = true
 
 Window:Notify("MoldyHub", "Script loaded.", 4)
