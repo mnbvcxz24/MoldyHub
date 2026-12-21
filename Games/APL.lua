@@ -1723,15 +1723,23 @@ local nowEatingStatus = create("TextLabel", {
 }, AutoEatFoodCard)
 
 task.spawn(function()
-    local playerGui = LocalPlayer:WaitForChild("PlayerGui")
     local function waitForUiChild(parent, childName)
-        while not Runtime.Stopped and parent do
-            local child = parent:FindFirstChild(childName)
-            if child then return child end
-            task.wait(0.5)
-        end
-        return nil
+        if not parent then return nil end
+        local found = parent:FindFirstChild(childName)
+        if found then return found end
+        local signal = Instance.new("BindableEvent")
+        local connection
+        connection = parent.ChildAdded:Connect(function(child)
+            if child.Name == childName then signal:Fire(child) end
+        end)
+        found = parent:FindFirstChild(childName)
+        if not found and not Runtime.Stopped then found = signal.Event:Wait() end
+        connection:Disconnect()
+        signal:Destroy()
+        return found
     end
+
+    local playerGui = LocalPlayer:FindFirstChildOfClass("PlayerGui")
     local rollBrawl = waitForUiChild(playerGui, "RollBrawl")
     local hud = waitForUiChild(rollBrawl, "HUD")
     local inventory = waitForUiChild(hud, "Inventory")
@@ -1766,6 +1774,7 @@ create("UIPadding", {PaddingLeft = UDim.new(0, 10)}, autoEatFoodPicker)
 
 local selectedFoodName = nil
 local selectedFoodBuff = nil
+local requestAutoEatCheck = nil
 
 local function readFoodField(object)
     if not object then return "" end
@@ -1786,16 +1795,22 @@ end
 autoEatFoodPicker.Text = "No inventory - open Bag first"
 
 task.spawn(function()
-    local playerGui = LocalPlayer:WaitForChild("PlayerGui")
     local function waitForChild(parent, childName)
-        while not Runtime.Stopped and parent do
-            local child = parent:FindFirstChild(childName)
-            if child then return child end
-            task.wait(1)
-        end
-        return nil
+        if not parent then return nil end
+        local found = parent:FindFirstChild(childName)
+        if found then return found end
+        local signal = Instance.new("BindableEvent")
+        local connection = parent.ChildAdded:Connect(function(child)
+            if child.Name == childName then signal:Fire(child) end
+        end)
+        found = parent:FindFirstChild(childName)
+        if not found and not Runtime.Stopped then found = signal.Event:Wait() end
+        connection:Disconnect()
+        signal:Destroy()
+        return found
     end
 
+    local playerGui = LocalPlayer:FindFirstChildOfClass("PlayerGui")
     local rollBrawl = waitForChild(playerGui, "RollBrawl")
     local hud = waitForChild(rollBrawl, "HUD")
     local inventory = waitForChild(hud, "Inventory")
@@ -1807,10 +1822,9 @@ task.spawn(function()
     local bagGrid = waitForChild(foodBag, "BagGrid")
     if Runtime.Stopped or not bagGrid then return end
 
-    -- The game creates the BagGrid before it fills it. Wait for the actual
-    -- food entries instead of building a permanent, empty filter at startup.
+    -- Wait on inventory events rather than periodically scanning the grid.
     local foodEntries = {}
-    while not Runtime.Stopped and #foodEntries == 0 do
+    local function collectFoodEntries()
         table.clear(foodEntries)
         for _, foodItem in ipairs(bagGrid:GetChildren()) do
             local labelObject = foodItem:FindFirstChild("Label")
@@ -1820,8 +1834,27 @@ task.spawn(function()
                 table.insert(foodEntries, foodItem)
             end
         end
-        if #foodEntries == 0 then task.wait(0.5) end
+        return #foodEntries > 0
     end
+
+    if not collectFoodEntries() then
+        local signal = Instance.new("BindableEvent")
+        local function checkInventory()
+            if collectFoodEntries() then signal:Fire() end
+        end
+        local addedConnection = bagGrid.DescendantAdded:Connect(function()
+            task.defer(checkInventory)
+        end)
+        local childConnection = bagGrid.ChildAdded:Connect(function()
+            task.defer(checkInventory)
+        end)
+        checkInventory()
+        if #foodEntries == 0 and not Runtime.Stopped then signal.Event:Wait() end
+        addedConnection:Disconnect()
+        childConnection:Disconnect()
+        signal:Destroy()
+    end
+    if Runtime.Stopped then return end
 
     local options = {"-"}
     local foodByOption = {}
@@ -1849,6 +1882,7 @@ task.spawn(function()
         local selected = foodByOption[value]
         selectedFoodName = selected and selected.name or nil
         selectedFoodBuff = selected and selected.buff or nil
+        if requestAutoEatCheck then requestAutoEatCheck() end
     end, "FoodBagFilterMenu")
 end)
 
@@ -1884,6 +1918,7 @@ autoEatFoodTrack.MouseButton1Click:Connect(function()
     tween(autoEatFoodKnob, {
         Position = autoEatFoodEnabled and UDim2.new(1, -19, 0, 3) or UDim2.fromOffset(3, 3)
     })
+    if requestAutoEatCheck then requestAutoEatCheck() end
 end)
 
 -- Keep eating the selected food until the active-food timer is full.
@@ -1921,36 +1956,68 @@ end
 
 local foodEatBusy = false
 local foodEatRetryAt = 0
+local foodEatScheduleId = 0
 local foodEatFullThreshold = 3 * 3600 + 59 * 60 + 55 -- refill below 3:59:55 (timer cap is 4:59:55)
+local ramenRemote = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Ramen")
 
-task.spawn(function()
-    local ramenRemote = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Ramen")
-    while not Runtime.Stopped do
-        task.wait(1)
-        if Runtime.Stopped then break end
-        if autoEatFoodEnabled and selectedFoodName and selectedFoodName ~= "" and nowEatingSourceLabel
-            and not foodEatBusy and os.clock() >= foodEatRetryAt then
-            local remaining = parseEatingTimer(nowEatingSourceLabel.Text)
-            if remaining and remaining < foodEatFullThreshold then
-                foodEatBusy = true
-                local foodId = string.lower(selectedFoodName)
-                local ok, result = pcall(function()
-                    return ramenRemote:InvokeServer("eat", foodId, false)
-                end)
-                foodEatBusy = false
-
-                local rejected = result == false
-                    or (type(result) == "table" and result.ok == false)
-                if not ok or rejected then
-                    foodEatRetryAt = os.clock() + 10
-                    warn("[MoldyHub] Auto eat failed:", result)
-                else
-                    -- Continue feeding until the timer reaches the 4-hour cap.
-                    foodEatRetryAt = os.clock() + 3
-                end
-            end
+local function scheduleAutoEatCheck(delaySeconds)
+    foodEatScheduleId += 1
+    local scheduleId = foodEatScheduleId
+    task.delay(math.max(delaySeconds or 0, 0), function()
+        if not Runtime.Stopped and scheduleId == foodEatScheduleId and requestAutoEatCheck then
+            requestAutoEatCheck()
         end
+    end)
+end
+
+requestAutoEatCheck = function()
+    if Runtime.Stopped or not autoEatFoodEnabled or not selectedFoodName
+        or selectedFoodName == "" or not nowEatingSourceLabel or foodEatBusy then
+        return
     end
+
+    local remaining = parseEatingTimer(nowEatingSourceLabel.Text)
+    if not remaining or remaining >= foodEatFullThreshold then return end
+
+    local waitRemaining = foodEatRetryAt - os.clock()
+    if waitRemaining > 0 then
+        scheduleAutoEatCheck(waitRemaining)
+        return
+    end
+
+    foodEatBusy = true
+    local foodId = string.lower(selectedFoodName)
+    task.spawn(function()
+        local ok, result = pcall(function()
+            return ramenRemote:InvokeServer("eat", foodId, false)
+        end)
+        foodEatBusy = false
+
+        local rejected = result == false
+            or (type(result) == "table" and result.ok == false)
+        if not ok or rejected then
+            foodEatRetryAt = os.clock() + 10
+            warn("[MoldyHub] Auto eat failed:", result)
+        else
+            foodEatRetryAt = os.clock() + 3
+        end
+
+        if autoEatFoodEnabled and not Runtime.Stopped then
+            scheduleAutoEatCheck(foodEatRetryAt - os.clock())
+        end
+    end)
+end
+
+if nowEatingSourceLabel then
+    local autoEatTimerConnection = nowEatingSourceLabel:GetPropertyChangedSignal("Text"):Connect(function()
+        if requestAutoEatCheck then requestAutoEatCheck() end
+    end)
+    table.insert(Runtime.Cleanup, function() autoEatTimerConnection:Disconnect() end)
+end
+
+table.insert(Runtime.Cleanup, function()
+    foodEatScheduleId += 1
+    autoEatFoodEnabled = false
 end)
 
 -- =========================
