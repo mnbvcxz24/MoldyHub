@@ -1515,17 +1515,10 @@ task.spawn(function()
         if timeText then
             bossRushStatusValue.Text = timeText:gsub("%s+", "")
             bossRushStatusValue.TextColor3 = Theme.Muted
-        elseif rawText ~= "" and (upperText:find("AVAILABLE", 1, true)
-            or upperText:find("READY", 1, true)
-            or upperText:find("BACK", 1, true)) then
+        else
+            -- No countdown means Boss Rush is available.
             bossRushStatusValue.Text = "Available"
             bossRushStatusValue.TextColor3 = Theme.Accent
-        elseif rawText ~= "" then
-            bossRushStatusValue.Text = rawText
-            bossRushStatusValue.TextColor3 = Theme.Muted
-        else
-            bossRushStatusValue.Text = "Unavailable"
-            bossRushStatusValue.TextColor3 = Theme.Muted
         end
         task.wait(2)
     end
