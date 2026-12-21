@@ -1159,6 +1159,11 @@ local function runAutoRaid(runId)
                 task.wait(1)
             end
         end
+
+        -- Give the lobby/server two seconds before creating the next raid.
+        if not Runtime.Stopped and autoRaidEnabled and raidRunId == runId then
+            task.wait(2)
+        end
     end
 end
 
