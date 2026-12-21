@@ -880,7 +880,7 @@ local function attachFilter(picker, options, onSelected, menuName)
 
     RunService.RenderStepped:Connect(updateMenuAnchor)
 
-    picker.MouseButton1Click:Connect(function()
+    picker.Activated:Connect(function()
         local opening = not menu.Visible
         for _, child in ipairs(Window.Main:GetChildren()) do
             if child:IsA("Frame") and child.Name:match("FilterMenu$") then
