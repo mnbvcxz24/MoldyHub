@@ -2224,14 +2224,25 @@ end)
 -- checked again. Failed/rejected requests use a longer retry delay.
 local function getEatingHour(value)
     value = tostring(value or "")
-    local hours = value:match("^(%d+):%d%d:%d%d")
+    local normalized = value:lower()
+
+    -- HH:MM:SS: use only the hour component.
+    local hours = normalized:match("^(%d+):%d%d:%d%d")
     if hours then return tonumber(hours) end
 
-    hours = value:match("(%d+)%s*h")
+    -- Hour-based labels, including "4 hours" and "4h".
+    hours = normalized:match("(%d+)%s*hours?")
+        or normalized:match("(%d+)%s*h%f[%W]")
     if hours then return tonumber(hours) end
 
-    -- MM:SS means the remaining time is below one hour.
-    if value:match("^%d+:%d%d$") then return 0 end
+    -- Minute-only labels (e.g. "59 minutes" or "59m") are below 4 hours.
+    if normalized:match("%d+%s*minutes?")
+        or normalized:match("%d+%s*mins?%f[%W]")
+        or normalized:match("%d+%s*m%f[%W]")
+        or normalized:match("^%d+:%d%d$") then
+        return 0
+    end
+
     return nil
 end
 
