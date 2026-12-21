@@ -1445,25 +1445,46 @@ local function syncAutoSecretFightFromGame()
     return false
 end
 
--- Read the current game setting and keep our toggle synchronized with it.
+-- Keep looking for the game's setting label because the Settings UI may
+-- only be created after the player opens the game's Play/Settings screens.
 task.spawn(function()
-    local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
-    if Runtime.Stopped then return end
-    local rollBrawl = playerGui:WaitForChild("RollBrawl", 15)
-    local hud = rollBrawl and rollBrawl:WaitForChild("HUD", 15)
-    local settings = hud and hud:WaitForChild("Settings", 15)
-    local panel = settings and settings:WaitForChild("panel", 15)
-    local gamePage = panel and panel:WaitForChild("GamePage", 15)
-    local rows = gamePage and gamePage:WaitForChild("Rows", 15)
-    local settingRow = rows and rows:WaitForChild("Set_sbAuto", 15)
-    local toggle = settingRow and settingRow:WaitForChild("Toggle_sbAuto", 15)
-    local stateLabel = toggle and toggle:WaitForChild("Label", 15)
+    local watchedLabel = nil
+    local stateConnection = nil
 
-    if Runtime.Stopped then return end
-    if stateLabel and stateLabel:IsA("TextLabel") then
-        syncAutoSecretFightFromGame()
-        local stateConnection = stateLabel:GetPropertyChangedSignal("Text"):Connect(syncAutoSecretFightFromGame)
-        table.insert(Runtime.Cleanup, function() stateConnection:Disconnect() end)
+    while not Runtime.Stopped and SecretBossCard.Parent do
+        local stateLabel = getAutoSecretFightLabel()
+
+        if stateLabel ~= watchedLabel then
+            if stateConnection then
+                stateConnection:Disconnect()
+                stateConnection = nil
+            end
+
+            watchedLabel = stateLabel
+            if watchedLabel then
+                syncAutoSecretFightFromGame()
+                stateConnection = watchedLabel:GetPropertyChangedSignal("Text"):Connect(function()
+                    if not Runtime.Stopped then
+                        syncAutoSecretFightFromGame()
+                    end
+                end)
+                local connectionToClean = stateConnection
+                table.insert(Runtime.Cleanup, function()
+                    if connectionToClean.Connected then
+                        connectionToClean:Disconnect()
+                    end
+                end)
+            end
+        elseif watchedLabel then
+            -- Re-sync periodically in case the game's UI updates without a text signal.
+            syncAutoSecretFightFromGame()
+        end
+
+        task.wait(1)
+    end
+
+    if stateConnection then
+        stateConnection:Disconnect()
     end
 end)
 
