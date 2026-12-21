@@ -1617,6 +1617,7 @@ corner(autoBossRushKnob, 20)
 do
     local playerGui = LocalPlayer:FindFirstChildOfClass("PlayerGui")
     local rushRunId = 0
+    local rushCancelEvent = Instance.new("BindableEvent")
     local watchedSubtitle = nil
     local subtitleConnection = nil
 
@@ -1721,10 +1722,6 @@ do
             local candidate = hud:FindFirstChild(panelName)
             if candidate and candidate.Visible then
                 finish(true)
-            elseif candidate and not table.find(connections, candidate:GetPropertyChangedSignal("Visible")) then
-                table.insert(connections, candidate:GetPropertyChangedSignal("Visible"):Connect(function()
-                    if candidate.Visible then finish(true) end
-                end))
             end
         end
 
@@ -1739,6 +1736,9 @@ do
             end
         end)
         table.insert(connections, addedConnection)
+        table.insert(connections, rushCancelEvent.Event:Connect(function()
+            finish(false)
+        end))
 
         local candidate = hud:FindFirstChild(panelName)
         if candidate and candidate:IsA("GuiObject") then
@@ -1828,6 +1828,8 @@ do
         table.insert(Runtime.Cleanup, function()
             autoBossRushEnabled = false
             rushRunId += 1
+            rushCancelEvent:Fire()
+            rushCancelEvent:Destroy()
             addedConnection:Disconnect()
             removingConnection:Disconnect()
             if subtitleConnection then subtitleConnection:Disconnect() end
@@ -1840,6 +1842,9 @@ do
     autoBossRushTrack.MouseButton1Click:Connect(function()
         autoBossRushEnabled = not autoBossRushEnabled
         rushRunId += 1
+        if not autoBossRushEnabled then
+            rushCancelEvent:Fire()
+        end
         local thisRun = rushRunId
         tween(autoBossRushTrack, {
             BackgroundColor3 = autoBossRushEnabled and Theme.Accent or Theme.ToggleOff
