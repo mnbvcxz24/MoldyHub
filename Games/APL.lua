@@ -1416,11 +1416,11 @@ corner(AutoEatFoodCard, 9)
 stroke(AutoEatFoodCard, Theme.Border, 0.25)
 
 local autoEatFoodFilterLabel = label(AutoEatFoodCard, "FOOD", 10, Theme.Muted, Enum.Font.GothamBold)
-autoEatFoodFilterLabel.Position = UDim2.fromOffset(12, 43)
+autoEatFoodFilterLabel.Position = UDim2.fromOffset(12, 7)
 autoEatFoodFilterLabel.Size = UDim2.fromOffset(105, 28)
 
 local autoEatFoodPicker = button(AutoEatFoodCard, "-", 10)
-autoEatFoodPicker.Position = UDim2.new(0, 118, 0, 43)
+autoEatFoodPicker.Position = UDim2.new(0, 118, 0, 7)
 autoEatFoodPicker.Size = UDim2.new(1, -130, 0, 28)
 autoEatFoodPicker.TextXAlignment = Enum.TextXAlignment.Left
 autoEatFoodPicker.TextColor3 = Theme.Muted
@@ -1429,7 +1429,7 @@ autoEatFoodPicker.AutoButtonColor = false
 create("UIPadding", {PaddingLeft = UDim.new(0, 10)}, autoEatFoodPicker)
 
 local autoEatFoodLabel = label(AutoEatFoodCard, "Auto eat food", 12, Theme.Text, Enum.Font.GothamMedium)
-autoEatFoodLabel.Position = UDim2.fromOffset(12, 7)
+autoEatFoodLabel.Position = UDim2.fromOffset(12, 43)
 autoEatFoodLabel.Size = UDim2.new(1, -85, 0, 30)
 
 local autoEatFoodEnabled = false
