@@ -1160,15 +1160,8 @@ local function setAutoElementalBoss(enabled)
                         break
                     end
 
-                    -- Wait for the result panel to close before starting the
-                    -- next run, preventing repeated requests while it is open.
-                    while autoElementalBossEnabled and elementalBossRunId == thisRun do
-                        resultGui = hud:FindFirstChild("ElemResult")
-                        if not resultGui or not resultGui.Visible then
-                            break
-                        end
-                        task.wait(0.25)
-                    end
+                    -- As soon as the result panel becomes visible, the next
+                    -- loop cycle can start the selected boss again.
                 else
                     -- The 20-second recovery window expired; retry the cycle.
                     task.wait(1)
