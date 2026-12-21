@@ -1483,16 +1483,47 @@ task.defer(syncAutoSecretFightFromGame)
 local BossRush = Play:CreateSection("Boss Rush")
 local autoBossRushEnabled = false
 
--- Live Boss Rush availability from the game's mode tile subtitle.
-local BossRushStatusCard = makeRow(BossRush.Holder, 42)
-BossRushStatusCard.Name = "BossRushStatusCard"
-local bossRushStatusTitle = label(BossRushStatusCard, "Status", 11, Theme.Text, Enum.Font.GothamMedium)
-bossRushStatusTitle.Position = UDim2.fromOffset(12, 0)
-bossRushStatusTitle.Size = UDim2.new(0.5, -12, 1, 0)
-local bossRushStatusValue = label(BossRushStatusCard, "Checking...", 11, Theme.Muted, Enum.Font.GothamMedium)
+-- One combined card for live status and the Auto Boss Rush toggle.
+local BossRushCard = create("Frame", {
+    Name = "BossRushCard",
+    BackgroundColor3 = Theme.Surface,
+    BorderSizePixel = 0,
+    Size = UDim2.new(0.97, 0, 0, 84),
+    ClipsDescendants = false
+}, BossRush.Holder)
+corner(BossRushCard, 9)
+stroke(BossRushCard, Theme.Border, 0.25)
+
+local bossRushStatusTitle = label(BossRushCard, "Status", 11, Theme.Text, Enum.Font.GothamMedium)
+bossRushStatusTitle.Position = UDim2.new(0, 12, 0, 0)
+bossRushStatusTitle.Size = UDim2.new(0.5, -12, 0, 38)
+local bossRushStatusValue = label(BossRushCard, "Checking...", 11, Theme.Muted, Enum.Font.GothamMedium)
 bossRushStatusValue.Position = UDim2.new(0.5, 0, 0, 0)
-bossRushStatusValue.Size = UDim2.new(0.5, -12, 1, 0)
+bossRushStatusValue.Size = UDim2.new(0.5, -12, 0, 38)
 bossRushStatusValue.TextXAlignment = Enum.TextXAlignment.Right
+
+local autoBossRushLabel = label(BossRushCard, "Auto Boss Rush", 12, Theme.Text, Enum.Font.GothamMedium)
+autoBossRushLabel.Position = UDim2.new(0, 12, 0, 38)
+autoBossRushLabel.Size = UDim2.new(1, -85, 0, 42)
+
+local autoBossRushTrack = create("TextButton", {
+    Name = "AutoBossRushToggle",
+    Text = "",
+    AutoButtonColor = false,
+    BackgroundColor3 = Theme.ToggleOff,
+    BorderSizePixel = 0,
+    Position = UDim2.new(1, -53, 0, 48),
+    Size = UDim2.fromOffset(39, 22)
+}, BossRushCard)
+corner(autoBossRushTrack, 20)
+
+local autoBossRushKnob = create("Frame", {
+    BackgroundColor3 = Theme.Text,
+    BorderSizePixel = 0,
+    Position = UDim2.fromOffset(3, 3),
+    Size = UDim2.fromOffset(16, 16)
+}, autoBossRushTrack)
+corner(autoBossRushKnob, 20)
 
 task.spawn(function()
     local playerGui = LocalPlayer:WaitForChild("PlayerGui")
@@ -1506,7 +1537,7 @@ task.spawn(function()
         return tile and tile:FindFirstChild("TileSub")
     end
 
-    while not Runtime.Stopped and BossRushStatusCard.Parent do
+    while not Runtime.Stopped and BossRushCard.Parent do
         local subtitle = findBossRushSubtitle()
         local rawText = subtitle and tostring(subtitle.Text or "") or ""
         local upperText = string.upper(rawText)
@@ -1523,38 +1554,6 @@ task.spawn(function()
         task.wait(2)
     end
 end)
-
-local AutoBossRushCard = create("Frame", {
-    Name = "AutoBossRushCard",
-    BackgroundColor3 = Theme.Surface,
-    BorderSizePixel = 0,
-    Size = UDim2.new(0.97, 0, 0, 48)
-}, BossRush.Holder)
-corner(AutoBossRushCard, 9)
-stroke(AutoBossRushCard, Theme.Border, 0.25)
-
-local autoBossRushLabel = label(AutoBossRushCard, "Auto Boss Rush", 12, Theme.Text, Enum.Font.GothamMedium)
-autoBossRushLabel.Position = UDim2.fromOffset(12, 0)
-autoBossRushLabel.Size = UDim2.new(1, -85, 1, 0)
-
-local autoBossRushTrack = create("TextButton", {
-    Name = "AutoBossRushToggle",
-    Text = "",
-    AutoButtonColor = false,
-    BackgroundColor3 = Theme.ToggleOff,
-    BorderSizePixel = 0,
-    Position = UDim2.new(1, -53, 0.5, -11),
-    Size = UDim2.fromOffset(39, 22)
-}, AutoBossRushCard)
-corner(autoBossRushTrack, 20)
-
-local autoBossRushKnob = create("Frame", {
-    BackgroundColor3 = Theme.Text,
-    BorderSizePixel = 0,
-    Position = UDim2.fromOffset(3, 3),
-    Size = UDim2.fromOffset(16, 16)
-}, autoBossRushTrack)
-corner(autoBossRushKnob, 20)
 
 -- UI-only for now. Automation will be connected after the Boss Rush
 -- remote and expected server response are identified.
