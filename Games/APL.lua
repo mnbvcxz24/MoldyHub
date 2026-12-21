@@ -2014,7 +2014,7 @@ task.spawn(function()
         return found
     end
 
-    local playerGui = LocalPlayer:FindFirstChildOfClass("PlayerGui")
+    local playerGui = LocalPlayer:WaitForChild("PlayerGui")
     local rollBrawl = waitForUiChild(playerGui, "RollBrawl")
     local hud = waitForUiChild(rollBrawl, "HUD")
     local inventory = waitForUiChild(hud, "Inventory")
@@ -2088,7 +2088,7 @@ task.spawn(function()
         return found
     end
 
-    local playerGui = LocalPlayer:FindFirstChildOfClass("PlayerGui")
+    local playerGui = LocalPlayer:WaitForChild("PlayerGui")
     local rollBrawl = waitForChild(playerGui, "RollBrawl")
     local hud = waitForChild(rollBrawl, "HUD")
     local inventory = waitForChild(hud, "Inventory")
@@ -2105,8 +2105,8 @@ task.spawn(function()
     local function collectFoodEntries()
         table.clear(foodEntries)
         for _, foodItem in ipairs(bagGrid:GetChildren()) do
-            local labelObject = foodItem:FindFirstChild("Label")
-            local buffObject = foodItem:FindFirstChild("Buff")
+            local labelObject = foodItem:FindFirstChild("Label", true)
+            local buffObject = foodItem:FindFirstChild("Buff", true)
             local foodName = readFoodField(labelObject)
             if labelObject and buffObject and foodName ~= "" then
                 table.insert(foodEntries, foodItem)
@@ -2157,8 +2157,8 @@ task.spawn(function()
     local options = {"-"}
     local foodByOption = {}
     for _, foodItem in ipairs(foodEntries) do
-        local labelObject = foodItem:FindFirstChild("Label")
-        local buffObject = foodItem:FindFirstChild("Buff")
+        local labelObject = foodItem:FindFirstChild("Label", true)
+        local buffObject = foodItem:FindFirstChild("Buff", true)
         local foodName = readFoodField(labelObject)
         local buffText = readFoodField(buffObject)
         local displayName = foodName
@@ -2275,7 +2275,7 @@ requestAutoEatCheck = function()
     end
 
     local remaining = parseEatingTimer(nowEatingSourceLabel.Text)
-    if not remaining or remaining >= foodEatFullThreshold then return end
+    if not remaining or remaining > foodEatFullThreshold then return end
 
     local waitRemaining = foodEatRetryAt - os.clock()
     if waitRemaining > 0 then
