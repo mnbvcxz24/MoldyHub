@@ -16,6 +16,7 @@
 local MoldyBase = {}
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
+local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local CoreGui = game:GetService("CoreGui")
 
@@ -806,6 +807,38 @@ local function attachFilter(picker, options, onSelected, menuName)
         end)
     end
 
+    local function updateMenuAnchor()
+        if not menu.Visible then return end
+
+        -- Recalculate continuously so the popup follows its picker while
+        -- the containing ScrollingFrame moves.
+        local pickerPosition = picker.AbsolutePosition
+        local windowPosition = Window.Main.AbsolutePosition
+        local pickerSize = picker.AbsoluteSize
+        local uiScaleObject = Window.Gui:FindFirstChildOfClass("UIScale")
+        local uiScale = math.max(uiScaleObject and uiScaleObject.Scale or 1, 0.01)
+
+        menu.Position = UDim2.fromOffset(
+            (pickerPosition.X - windowPosition.X) / uiScale,
+            (pickerPosition.Y - windowPosition.Y + pickerSize.Y + 3) / uiScale
+        )
+        menu.Size = UDim2.fromOffset(pickerSize.X / uiScale, #options * 27)
+
+        -- Hide the menu if its picker has been scrolled completely outside
+        -- the visible window area.
+        local windowSize = Window.Main.AbsoluteSize
+        local outsideWindow =
+            pickerPosition.X + pickerSize.X <= windowPosition.X
+            or pickerPosition.X >= windowPosition.X + windowSize.X
+            or pickerPosition.Y + pickerSize.Y <= windowPosition.Y
+            or pickerPosition.Y >= windowPosition.Y + windowSize.Y
+        if outsideWindow then
+            menu.Visible = false
+        end
+    end
+
+    RunService.RenderStepped:Connect(updateMenuAnchor)
+
     picker.MouseButton1Click:Connect(function()
         local opening = not menu.Visible
         for _, child in ipairs(Window.Main:GetChildren()) do
@@ -815,21 +848,8 @@ local function attachFilter(picker, options, onSelected, menuName)
         end
 
         if opening then
-            -- Both picker and menu are descendants of Window.Main, so use
-            -- their relative screen-space offset. Divide by UIScale once
-            -- because the menu's local offset is scaled with the window.
-            local pickerPosition = picker.AbsolutePosition
-            local windowPosition = Window.Main.AbsolutePosition
-            local pickerSize = picker.AbsoluteSize
-            local uiScaleObject = Window.Gui:FindFirstChildOfClass("UIScale")
-            local uiScale = math.max(uiScaleObject and uiScaleObject.Scale or 1, 0.01)
-
-            menu.Position = UDim2.fromOffset(
-                (pickerPosition.X - windowPosition.X) / uiScale,
-                (pickerPosition.Y - windowPosition.Y + pickerSize.Y + 3) / uiScale
-            )
-            menu.Size = UDim2.fromOffset(pickerSize.X / uiScale, #options * 27)
             menu.Visible = true
+            updateMenuAnchor()
         end
     end)
 end
