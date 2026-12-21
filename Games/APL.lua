@@ -1068,7 +1068,7 @@ local function setAutoSecretFight(enabled)
             local remote = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Setting")
             remote:FireServer("opt", {
                 "sbAuto",
-                false
+                true
             })
         end)
 
