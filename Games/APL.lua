@@ -776,6 +776,66 @@ local autoRaidEnabled = false
 local raidRunId = 0
 local autoRaidControl
 
+-- Shared lock for the three automations that control the same game modes/UI.
+-- Auto Eat intentionally stays independent and never requests this lock.
+local autoElementalBossEnabled = false
+local elementalBossRunId = 0
+local autoBossRushEnabled = false
+local rushRunId = 0
+
+local AutomationManager = {
+    Owner = nil,
+    Queue = {},
+    Changed = Instance.new("BindableEvent")
+}
+local automationPriority = {
+    ["Auto Raid"] = 1,
+    ["Auto Boss Rush"] = 2,
+    ["Auto Elemental Boss"] = 3
+}
+local function automationIsActive(name, runId)
+    if Runtime.Stopped then return false end
+    if name == "Auto Raid" then return autoRaidEnabled and raidRunId == runId end
+    if name == "Auto Boss Rush" then return autoBossRushEnabled and rushRunId == runId end
+    if name == "Auto Elemental Boss" then return autoElementalBossEnabled and elementalBossRunId == runId end
+    return false
+end
+local function acquireAutomation(name, runId)
+    local request = {Name = name, RunId = runId, Priority = automationPriority[name] or 99}
+    table.insert(AutomationManager.Queue, request)
+    while automationIsActive(name, runId) do
+        table.sort(AutomationManager.Queue, function(a, b)
+            return a.Priority < b.Priority
+        end)
+        if not AutomationManager.Owner and AutomationManager.Queue[1] == request then
+            table.remove(AutomationManager.Queue, 1)
+            AutomationManager.Owner = request
+            return true
+        end
+        AutomationManager.Changed.Event:Wait()
+    end
+    local index = table.find(AutomationManager.Queue, request)
+    if index then table.remove(AutomationManager.Queue, index) end
+    AutomationManager.Changed:Fire()
+    return false
+end
+local function releaseAutomation(name, runId)
+    local owner = AutomationManager.Owner
+    if owner and owner.Name == name and owner.RunId == runId then
+        AutomationManager.Owner = nil
+        AutomationManager.Changed:Fire()
+    end
+end
+local function wakeAutomationManager()
+    AutomationManager.Changed:Fire()
+end
+table.insert(Runtime.Cleanup, function()
+    table.clear(AutomationManager.Queue)
+    AutomationManager.Owner = nil
+    AutomationManager.Changed:Fire()
+    AutomationManager.Changed:Destroy()
+end)
+
 local bossValues = {
     ["Arsenal horror"] = "raid_gun",
     ["Siege golem"] = "rb_golem",
@@ -1060,6 +1120,7 @@ local function runAutoRaid(runId)
     local hud = rollBrawl:WaitForChild("HUD")
 
     while not Runtime.Stopped and autoRaidEnabled and raidRunId == runId do
+        if not acquireAutomation("Auto Raid", runId) then break end
         if not selectedBoss or not selectedDifficulty then
             Window:Notify("Auto Raid", "Select a boss and difficulty first.", 3)
             autoRaidEnabled = false
@@ -1149,6 +1210,7 @@ local function runAutoRaid(runId)
                     end
                     task.wait(1)
                 else
+                    releaseAutomation("Auto Raid", runId)
                     break
                 end
             else
@@ -1159,6 +1221,8 @@ local function runAutoRaid(runId)
                 task.wait(1)
             end
         end
+
+        releaseAutomation("Auto Raid", runId)
 
         -- Give the lobby/server two seconds before creating the next raid.
         if not Runtime.Stopped and autoRaidEnabled and raidRunId == runId then
@@ -1171,6 +1235,7 @@ local function setAutoRaid(value)
     raidRunId += 1
     local thisRun = raidRunId
     autoRaidEnabled = value == true
+    wakeAutomationManager()
 
     tween(autoRaidTrack, {
         BackgroundColor3 = autoRaidEnabled and Theme.Accent or Theme.ToggleOff
@@ -1228,9 +1293,6 @@ end)
 
 local ElementalBoss = Play:CreateSection("Elemental Boss")
 local selectedElementalBossId = nil
-local autoElementalBossEnabled = false
-local elementalBossRunId = 0
-
 local ElementalBossCard = create("Frame", {
     Name = "ElementalBossCard",
     BackgroundColor3 = Theme.Surface,
@@ -1278,6 +1340,7 @@ local function setAutoElementalBoss(enabled)
     elementalBossRunId += 1
     local thisRun = elementalBossRunId
     autoElementalBossEnabled = enabled == true
+    wakeAutomationManager()
     tween(autoElementalBossTrack, {
         BackgroundColor3 = autoElementalBossEnabled and Theme.Accent or Theme.ToggleOff
     })
@@ -1302,9 +1365,11 @@ local function setAutoElementalBoss(enabled)
             local hud = rollBrawl:WaitForChild("HUD")
 
             while not Runtime.Stopped and autoElementalBossEnabled and elementalBossRunId == thisRun do
+                if not acquireAutomation("Auto Elemental Boss", thisRun) then break end
                 local bossId = selectedElementalBossId
                 if not bossId then
                     Window:Notify("Elemental Boss", "Select a boss first.", 3)
+                    releaseAutomation("Auto Elemental Boss", thisRun)
                     setAutoElementalBoss(false)
                     break
                 end
@@ -1314,6 +1379,7 @@ local function setAutoElementalBoss(enabled)
                 local bossStarted = false
                 for attempt = 1, 20 do
                     if Runtime.Stopped or not autoElementalBossEnabled or elementalBossRunId ~= thisRun then
+                        releaseAutomation("Auto Elemental Boss", thisRun)
                         break
                     end
 
@@ -1336,6 +1402,7 @@ local function setAutoElementalBoss(enabled)
                 end
 
                 if Runtime.Stopped or not autoElementalBossEnabled or elementalBossRunId ~= thisRun then
+                    releaseAutomation("Auto Elemental Boss", thisRun)
                     break
                 end
 
@@ -1355,6 +1422,7 @@ local function setAutoElementalBoss(enabled)
                     -- The 20-second recovery window expired; retry the cycle.
                     task.wait(1)
                 end
+                releaseAutomation("Auto Elemental Boss", thisRun)
             end
         end)
     end
@@ -1570,7 +1638,6 @@ task.defer(syncAutoSecretFightFromGame)
 -- =========================
 
 local BossRush = Play:CreateSection("Boss Rush")
-local autoBossRushEnabled = false
 
 -- One combined card for live status and the Auto Boss Rush toggle.
 local BossRushCard = create("Frame", {
@@ -1616,7 +1683,7 @@ corner(autoBossRushKnob, 20)
 
 do
     local playerGui = LocalPlayer:FindFirstChildOfClass("PlayerGui")
-    local rushRunId = 0
+    rushRunId = 0
     local rushCancelEvent = Instance.new("BindableEvent")
     local watchedSubtitle = nil
     local subtitleConnection = nil
@@ -1769,6 +1836,7 @@ do
         while rushWorkerActive(runId) do
             local state = refreshBossRushStatus()
             if state == "available" then
+                if not acquireAutomation("Auto Boss Rush", runId) then break end
                 local startOk, startResult = pcall(function()
                     return rushRemote:InvokeServer("start", "bijuu")
                 end)
@@ -1809,6 +1877,7 @@ do
                         task.wait(2)
                     end
                 end
+                releaseAutomation("Auto Boss Rush", runId)
             else
                 -- Only poll availability while this toggle is enabled.
                 task.wait(2)
@@ -1847,6 +1916,7 @@ do
     autoBossRushTrack.MouseButton1Click:Connect(function()
         autoBossRushEnabled = not autoBossRushEnabled
         rushRunId += 1
+        wakeAutomationManager()
         if not autoBossRushEnabled then
             rushCancelEvent:Fire()
         end
