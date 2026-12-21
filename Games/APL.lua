@@ -133,7 +133,6 @@ function MoldyBase.CreateWindow(config)
         ZIndexBehavior = Enum.ZIndexBehavior.Sibling
     }, RuntimeParent)
 
-    local scale = create("UIScale", {Scale = config.Scale or 1}, gui)
     local main = create("Frame", {
         Name = "Window",
         AnchorPoint = Vector2.new(0.5, 0.5),
@@ -143,6 +142,8 @@ function MoldyBase.CreateWindow(config)
         BorderSizePixel = 0,
         ClipsDescendants = true
     }, gui)
+    -- UIScale must be parented to a GuiObject; ScreenGui does not apply it.
+    local scale = create("UIScale", {Scale = config.Scale or 1}, main)
     corner(main, 12)
     stroke(main, Theme.Border, 0)
 
@@ -1541,7 +1542,6 @@ task.spawn(function()
         local selected = foodByOption[value]
         selectedFoodName = selected and selected.name or nil
         selectedFoodBuff = selected and selected.buff or nil
-        foodEatArmed = true
     end, "FoodBagFilterMenu")
 end)
 
@@ -1579,9 +1579,9 @@ autoEatFoodTrack.MouseButton1Click:Connect(function()
     })
 end)
 
--- Eat the selected food once the active-food timer has dropped by one hour.
--- The server call is retried only after a failed request; successful eating
--- rearms after the timer rises above the threshold again.
+-- Keep eating the selected food until the active-food timer is full.
+-- A successful request is followed by a short cooldown, then the timer is
+-- checked again. Failed/rejected requests use a longer retry delay.
 local function parseEatingTimer(value)
     local hours, minutes, seconds = tostring(value):match("(%d+):(%d%d):(%d%d)")
     if not hours then return nil end
@@ -1590,36 +1590,33 @@ local function parseEatingTimer(value)
     return hours * 3600 + minutes * 60 + seconds
 end
 
-local foodEatArmed = true
 local foodEatBusy = false
 local foodEatRetryAt = 0
-local foodEatThreshold = 3 * 3600 + 59 * 60 + 55
+local foodEatFullThreshold = 4 * 3600 - 2
 
 task.spawn(function()
     local ramenRemote = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Ramen")
     while true do
         task.wait(1)
-        if autoEatFoodEnabled and selectedFoodName and selectedFoodName ~= "" and nowEatingSourceLabel then
+        if autoEatFoodEnabled and selectedFoodName and selectedFoodName ~= "" and nowEatingSourceLabel
+            and not foodEatBusy and os.clock() >= foodEatRetryAt then
             local remaining = parseEatingTimer(nowEatingSourceLabel.Text)
-            if remaining then
-                if remaining > foodEatThreshold then
-                    foodEatArmed = true
-                elseif foodEatArmed and not foodEatBusy and os.clock() >= foodEatRetryAt then
-                    foodEatBusy = true
-                    foodEatArmed = false
-                    local foodId = string.lower(selectedFoodName)
-                    local ok, result = pcall(function()
-                        return ramenRemote:InvokeServer("eat", foodId, false)
-                    end)
-                    foodEatBusy = false
+            if remaining and remaining < foodEatFullThreshold then
+                foodEatBusy = true
+                local foodId = string.lower(selectedFoodName)
+                local ok, result = pcall(function()
+                    return ramenRemote:InvokeServer("eat", foodId, false)
+                end)
+                foodEatBusy = false
 
-                    local rejected = result == false
-                        or (type(result) == "table" and result.ok == false)
-                    if not ok or rejected then
-                        foodEatArmed = true
-                        foodEatRetryAt = os.clock() + 10
-                        warn("[MoldyHub] Auto eat failed:", result)
-                    end
+                local rejected = result == false
+                    or (type(result) == "table" and result.ok == false)
+                if not ok or rejected then
+                    foodEatRetryAt = os.clock() + 10
+                    warn("[MoldyHub] Auto eat failed:", result)
+                else
+                    -- Continue feeding until the timer reaches the 4-hour cap.
+                    foodEatRetryAt = os.clock() + 3
                 end
             end
         end
