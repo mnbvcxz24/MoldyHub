@@ -793,7 +793,7 @@ local RaidCard = create("Frame", {
     Name = "RaidCard",
     BackgroundColor3 = Theme.Surface,
     BorderSizePixel = 0,
-    Size = UDim2.new(1, 0, 0, 110),
+    Size = UDim2.new(0.97, 0, 0, 110),
     ClipsDescendants = false
 }, Raid.Holder)
 corner(RaidCard, 9)
@@ -1181,7 +1181,7 @@ local ElementalBossCard = create("Frame", {
     Name = "ElementalBossCard",
     BackgroundColor3 = Theme.Surface,
     BorderSizePixel = 0,
-    Size = UDim2.new(1, 0, 0, 82),
+    Size = UDim2.new(0.97, 0, 0, 82),
     ClipsDescendants = false
 }, ElementalBoss.Holder)
 corner(ElementalBossCard, 9)
@@ -1374,7 +1374,7 @@ local SecretBossCard = create("Frame", {
     Name = "SecretBossCard",
     BackgroundColor3 = Theme.Surface,
     BorderSizePixel = 0,
-    Size = UDim2.new(1, 0, 0, 48)
+    Size = UDim2.new(0.97, 0, 0, 48)
 }, SecretBoss.Holder)
 corner(SecretBossCard, 9)
 stroke(SecretBossCard, Theme.Border, 0.25)
@@ -1528,7 +1528,7 @@ local AutoBossRushCard = create("Frame", {
     Name = "AutoBossRushCard",
     BackgroundColor3 = Theme.Surface,
     BorderSizePixel = 0,
-    Size = UDim2.new(1, 0, 0, 48)
+    Size = UDim2.new(0.97, 0, 0, 48)
 }, BossRush.Holder)
 corner(AutoBossRushCard, 9)
 stroke(AutoBossRushCard, Theme.Border, 0.25)
@@ -1581,7 +1581,7 @@ local AutoEatFoodCard = create("Frame", {
     Name = "AutoEatFoodCard",
     BackgroundColor3 = Theme.Surface,
     BorderSizePixel = 0,
-    Size = UDim2.new(1, 0, 0, 106),
+    Size = UDim2.new(0.97, 0, 0, 106),
     ClipsDescendants = false
 }, Kitchen.Holder)
 corner(AutoEatFoodCard, 9)
