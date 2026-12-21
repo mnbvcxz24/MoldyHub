@@ -913,8 +913,23 @@ local function attachFilter(picker, options, onSelected, menuName)
         end
     end
 
-    local renderConnection = RunService.RenderStepped:Connect(updateMenuAnchor)
-    table.insert(Runtime.Cleanup, function() renderConnection:Disconnect() end)
+    local renderConnection = nil
+    local function stopMenuTracking()
+        if renderConnection then
+            renderConnection:Disconnect()
+            renderConnection = nil
+        end
+    end
+    local function startMenuTracking()
+        if not renderConnection then
+            renderConnection = RunService.RenderStepped:Connect(updateMenuAnchor)
+        end
+        updateMenuAnchor()
+    end
+    menu:GetPropertyChangedSignal("Visible"):Connect(function()
+        if menu.Visible then startMenuTracking() else stopMenuTracking() end
+    end)
+    table.insert(Runtime.Cleanup, stopMenuTracking)
 
     picker.Activated:Connect(function()
         local opening = not menu.Visible
@@ -926,7 +941,9 @@ local function attachFilter(picker, options, onSelected, menuName)
 
         if opening then
             menu.Visible = true
-            updateMenuAnchor()
+            startMenuTracking()
+        else
+            stopMenuTracking()
         end
     end)
 end
@@ -962,26 +979,53 @@ local autoRaidKnob = create("Frame", {
 }, autoRaidTrack)
 corner(autoRaidKnob, 20)
 
-local function waitForRaidResult(runId, timeoutSeconds)
-    local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
-    local startedAt = os.clock()
+local function waitForVisibleResult(parent, childName, isActive, timeoutSeconds)
+    local result = parent:FindFirstChild(childName)
+    if result and result.Visible then return "raid_result" end
 
-    while not Runtime.Stopped and autoRaidEnabled and raidRunId == runId do
-        local rollBrawl = playerGui:FindFirstChild("RollBrawl")
-        local hud = rollBrawl and rollBrawl:FindFirstChild("HUD")
-        local result = hud and hud:FindFirstChild("RaidResult")
-
-        if result and result.Visible then
-            return "raid_result"
-        end
-
-        if os.clock() - startedAt >= timeoutSeconds then
-            return "timeout"
-        end
-        task.wait(0.25)
+    local signal = Instance.new("BindableEvent")
+    local connections = {}
+    local finished = false
+    local outcome = false
+    local function finish(value)
+        if finished then return end
+        finished = true
+        outcome = value
+        signal:Fire()
     end
 
-    return false
+    if result then
+        table.insert(connections, result:GetPropertyChangedSignal("Visible"):Connect(function()
+            if result.Visible then finish("raid_result") end
+        end))
+    end
+    table.insert(connections, parent.ChildAdded:Connect(function(child)
+        if child.Name ~= childName then return end
+        result = child
+        table.insert(connections, result:GetPropertyChangedSignal("Visible"):Connect(function()
+            if result.Visible then finish("raid_result") end
+        end))
+        if result.Visible then finish("raid_result") end
+    end))
+
+    task.delay(timeoutSeconds, function() finish("timeout") end)
+    while not finished and not Runtime.Stopped and isActive() do
+        signal.Event:Wait()
+    end
+    if not finished then outcome = false end
+    for _, connection in ipairs(connections) do connection:Disconnect() end
+    signal:Destroy()
+    return outcome
+end
+
+local function waitForRaidResult(runId, timeoutSeconds)
+    local playerGui = Players.LocalPlayer:FindFirstChildOfClass("PlayerGui")
+    local rollBrawl = playerGui and playerGui:FindFirstChild("RollBrawl")
+    local hud = rollBrawl and rollBrawl:FindFirstChild("HUD")
+    if not hud then return "timeout" end
+    return waitForVisibleResult(hud, "RaidResult", function()
+        return not Runtime.Stopped and autoRaidEnabled and raidRunId == runId
+    end, timeoutSeconds)
 end
 
 local function returnToRaidLobby(raidRemote)
@@ -1286,15 +1330,10 @@ local function setAutoElementalBoss(enabled)
                 end
 
                 if bossStarted then
-                    local resultGui = hud:FindFirstChild("ElemResult")
-                    -- Wait for the completion/defeat result to appear.
-                    while not Runtime.Stopped and autoElementalBossEnabled and elementalBossRunId == thisRun do
-                        resultGui = hud:FindFirstChild("ElemResult")
-                        if resultGui and resultGui.Visible then
-                            break
-                        end
-                        task.wait(0.25)
-                    end
+                    -- Wait for the result panel through UI events, not polling.
+                    waitForVisibleResult(hud, "ElemResult", function()
+                        return not Runtime.Stopped and autoElementalBossEnabled and elementalBossRunId == thisRun
+                    end, 300)
 
                     if Runtime.Stopped or not autoElementalBossEnabled or elementalBossRunId ~= thisRun then
                         break
@@ -1565,10 +1604,13 @@ local autoBossRushKnob = create("Frame", {
 }, autoBossRushTrack)
 corner(autoBossRushKnob, 20)
 
-task.spawn(function()
-    local playerGui = LocalPlayer:WaitForChild("PlayerGui")
+do
+    local playerGui = LocalPlayer:FindFirstChildOfClass("PlayerGui")
+    local watchedSubtitle = nil
+    local subtitleConnection = nil
+
     local function findBossRushSubtitle()
-        local rollBrawl = playerGui:FindFirstChild("RollBrawl")
+        local rollBrawl = playerGui and playerGui:FindFirstChild("RollBrawl")
         local hud = rollBrawl and rollBrawl:FindFirstChild("HUD")
         local hubPlay = hud and hud:FindFirstChild("Hub_play")
         local panel = hubPlay and hubPlay:FindFirstChild("panel")
@@ -1577,28 +1619,60 @@ task.spawn(function()
         return tile and tile:FindFirstChild("TileSub")
     end
 
-    while not Runtime.Stopped and BossRushCard.Parent do
+    local function refreshBossRushStatus()
         local subtitle = findBossRushSubtitle()
+        if subtitle ~= watchedSubtitle then
+            if subtitleConnection then subtitleConnection:Disconnect(); subtitleConnection = nil end
+            watchedSubtitle = subtitle
+            if watchedSubtitle then
+                subtitleConnection = watchedSubtitle:GetPropertyChangedSignal("Text"):Connect(function()
+                    if not Runtime.Stopped then refreshBossRushStatus() end
+                end)
+            end
+        end
+
         if not subtitle then
             bossRushStatusValue.Text = "Open Play first"
             bossRushStatusValue.TextColor3 = Theme.Muted
-        else
-            local rawText = tostring(subtitle.Text or "")
-            local upperText = string.upper(rawText)
-            local timeText = upperText:match("IN%s+(%d+%s*[HMS])")
-                or upperText:match("IN%s+([%d:]+)")
-            if timeText then
-                bossRushStatusValue.Text = timeText:gsub("%s+", "")
-                bossRushStatusValue.TextColor3 = Theme.Muted
-            else
-                -- An existing Boss Rush tile without a countdown is available.
-                bossRushStatusValue.Text = "Available"
-                bossRushStatusValue.TextColor3 = Theme.Accent
-            end
+            return
         end
-        task.wait(2)
+
+        local upperText = string.upper(tostring(subtitle.Text or ""))
+        local timeText = upperText:match("IN%s+(%d+%s*[HMS])")
+            or upperText:match("IN%s+([%d:]+)")
+        if timeText then
+            bossRushStatusValue.Text = timeText:gsub("%s+", "")
+            bossRushStatusValue.TextColor3 = Theme.Muted
+        else
+            bossRushStatusValue.Text = "Available"
+            bossRushStatusValue.TextColor3 = Theme.Accent
+        end
     end
-end)
+
+    if playerGui then
+        refreshBossRushStatus()
+        local addedConnection = playerGui.DescendantAdded:Connect(function(descendant)
+            if descendant.Name == "TileSub" or descendant.Name == "Tile_rush"
+                or descendant.Name == "Hub_play" or descendant.Name == "RollBrawl" then
+                task.defer(refreshBossRushStatus)
+            end
+        end)
+        local removingConnection = playerGui.DescendantRemoving:Connect(function(descendant)
+            if descendant == watchedSubtitle or descendant.Name == "Tile_rush"
+                or descendant.Name == "Hub_play" then
+                task.defer(refreshBossRushStatus)
+            end
+        end)
+        table.insert(Runtime.Cleanup, function()
+            addedConnection:Disconnect()
+            removingConnection:Disconnect()
+            if subtitleConnection then subtitleConnection:Disconnect() end
+        end)
+    else
+        bossRushStatusValue.Text = "Open Play first"
+        bossRushStatusValue.TextColor3 = Theme.Muted
+    end
+end
 
 -- UI-only for now. Automation will be connected after the Boss Rush
 -- remote and expected server response are identified.
