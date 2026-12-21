@@ -142,7 +142,7 @@ function MoldyBase.CreateWindow(config)
         Size = UDim2.fromOffset(baseWidth, baseHeight),
         BackgroundColor3 = Theme.Background,
         BorderSizePixel = 0,
-        ClipsDescendants = true
+        ClipsDescendants = false
     }, gui)
     -- UIScale must be parented to a GuiObject; ScreenGui does not apply it.
     local scale = create("UIScale", {Scale = config.Scale or 1}, main)
@@ -600,7 +600,7 @@ function MoldyBase.CreateWindow(config)
                 local picker = button(row, tostring(selected or "Select"), 10)
                 picker.Position = UDim2.new(0.43, 0, 0.5, -15); picker.Size = UDim2.new(0.54, -10, 0, 30)
                 picker.TextColor3 = Theme.Muted
-                picker.MouseButton1Click:Connect(function()
+                picker.Activated:Connect(function()
                     if #choices == 0 then return end
                     local index = table.find(choices, selected) or 0
                     selected = choices[index % #choices + 1]
@@ -785,8 +785,7 @@ difficultyPicker.TextXAlignment = Enum.TextXAlignment.Left
 create("UIPadding", {PaddingLeft = UDim.new(0, 10)}, difficultyPicker)
 
 local function attachFilter(picker, options, onSelected, menuName)
-    -- Parent the popup to the main window, not ScreenGui. This keeps its
-    -- coordinates in the same scaled coordinate space as the picker.
+    -- Parent the popup to the window so it shares the same UIScale as its picker.
     local menu = create("Frame", {
         Name = menuName,
         BackgroundColor3 = Theme.Input,
@@ -794,10 +793,10 @@ local function attachFilter(picker, options, onSelected, menuName)
         Position = UDim2.fromOffset(0, 0),
         Size = UDim2.fromOffset(180, math.min(#options * 27, 216)),
         Visible = false,
-        ZIndex = 100,
+        ZIndex = 1000,
         ClipsDescendants = true
-    }, Window.Gui)
-    menu.Active = true
+    }, Window.Main)
+    create("UIScale", {Scale = 1}, menu)
     corner(menu, 7)
     stroke(menu, Theme.Border, 0.1)
 
@@ -813,7 +812,7 @@ local function attachFilter(picker, options, onSelected, menuName)
         ScrollingDirection = Enum.ScrollingDirection.Y,
         AutomaticCanvasSize = Enum.AutomaticSize.None,
         Active = true,
-        ZIndex = 101
+        ZIndex = 1001
     }, menu)
 
     local layout = create("UIListLayout", {
@@ -836,10 +835,10 @@ local function attachFilter(picker, options, onSelected, menuName)
             LayoutOrder = index,
             Active = true,
             Selectable = true,
-            ZIndex = 102
+            ZIndex = 1002
         }, list)
         create("UIPadding", {PaddingLeft = UDim.new(0, 10)}, choice)
-        choice.MouseButton1Click:Connect(function()
+        choice.Activated:Connect(function()
             picker.Text = option
             menu.Visible = false
             onSelected(option)
@@ -856,18 +855,18 @@ local function attachFilter(picker, options, onSelected, menuName)
         local uiScaleObject = Window.Main:FindFirstChildOfClass("UIScale")
         local uiScale = math.max(uiScaleObject and uiScaleObject.Scale or 1, 0.01)
 
-        -- ScreenGui coordinates use the already-scaled absolute picker bounds.
+        -- Convert screen-space bounds into the window's scaled local space.
+        local windowPosition = Window.Main.AbsolutePosition
         menu.Position = UDim2.fromOffset(
-            pickerPosition.X,
-            pickerPosition.Y + pickerSize.Y + 3
+            (pickerPosition.X - windowPosition.X) / uiScale,
+            (pickerPosition.Y - windowPosition.Y + pickerSize.Y + 3) / uiScale
         )
         menu.Size = UDim2.fromOffset(
-            pickerSize.X,
-            math.min(#options * 27 * uiScale, 216 * uiScale)
+            pickerSize.X / uiScale,
+            math.min(#options * 27, 216)
         )
 
         -- Hide the menu if its picker has moved outside the visible window.
-        local windowPosition = Window.Main.AbsolutePosition
         local windowSize = Window.Main.AbsoluteSize
         local outsideWindow =
             pickerPosition.X + pickerSize.X <= windowPosition.X
@@ -883,7 +882,7 @@ local function attachFilter(picker, options, onSelected, menuName)
 
     picker.MouseButton1Click:Connect(function()
         local opening = not menu.Visible
-        for _, child in ipairs(Window.Gui:GetChildren()) do
+        for _, child in ipairs(Window.Main:GetChildren()) do
             if child:IsA("Frame") and child.Name:match("FilterMenu$") then
                 child.Visible = false
             end
