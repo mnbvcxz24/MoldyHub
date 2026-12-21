@@ -438,7 +438,10 @@ function MoldyBase.CreateWindow(config)
     end
 
     function window:SetScale(value)
-        scale.Scale = math.clamp(tonumber(value) or 1, 0.7, 1.2)
+        local nextScale = math.clamp(tonumber(value) or 1, 0.67, 1.34)
+        scale.Scale = nextScale
+        local floatingScale = floatingToggle:FindFirstChildOfClass("UIScale")
+        if floatingScale then floatingScale.Scale = nextScale end
     end
 
     function window:CreateTab(name, icon)
@@ -1753,6 +1756,21 @@ end
 
 local Settings = Window:CreateTab("Settings", "⚙")
 Settings:SetDescription("Performance and convenience options.")
+
+-- Match the legacy MoldyHub scale presets. The window uses a centered
+-- anchor point, so UIScale keeps it centered without manual position shifts.
+local Interface = Settings:CreateSection("Interface Scale")
+Interface:Dropdown({
+    Name = "UI Scale",
+    Options = {"50%", "75%", "100%"},
+    Default = "75%",
+    Callback = function(scaleOption)
+        local scalePercent = tonumber(string.gsub(scaleOption, "%%", ""))
+        if scalePercent then
+            Window:SetScale(scalePercent / 75)
+        end
+    end
+})
 
 local Performance = Settings:CreateSection("Performance")
 Performance:Toggle({
