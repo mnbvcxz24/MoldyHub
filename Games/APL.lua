@@ -1015,6 +1015,7 @@ end)
 local ElementalBoss = Play:CreateSection("Elemental Boss")
 local selectedElementalBossId = nil
 local autoElementalBossEnabled = false
+local elementalBossRunId = 0
 
 local ElementalBossCard = create("Frame", {
     Name = "ElementalBossCard",
@@ -1060,6 +1061,8 @@ local autoElementalBossKnob = create("Frame", {
 corner(autoElementalBossKnob, 20)
 
 local function setAutoElementalBoss(enabled)
+    elementalBossRunId += 1
+    local thisRun = elementalBossRunId
     autoElementalBossEnabled = enabled == true
     tween(autoElementalBossTrack, {
         BackgroundColor3 = autoElementalBossEnabled and Theme.Accent or Theme.ToggleOff
@@ -1067,6 +1070,92 @@ local function setAutoElementalBoss(enabled)
     tween(autoElementalBossKnob, {
         Position = autoElementalBossEnabled and UDim2.new(1, -19, 0, 3) or UDim2.fromOffset(3, 3)
     })
+
+    if autoElementalBossEnabled then
+        if not selectedElementalBossId then
+            Window:Notify("Elemental Boss", "Select a boss first.", 3)
+            autoElementalBossEnabled = false
+            tween(autoElementalBossTrack, {BackgroundColor3 = Theme.ToggleOff})
+            tween(autoElementalBossKnob, {Position = UDim2.fromOffset(3, 3)})
+            return
+        end
+
+        task.spawn(function()
+            local remotes = ReplicatedStorage:WaitForChild("Remotes")
+            local elemRemote = remotes:WaitForChild("Elem")
+            local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
+            local rollBrawl = playerGui:WaitForChild("RollBrawl")
+            local hud = rollBrawl:WaitForChild("HUD")
+
+            while autoElementalBossEnabled and elementalBossRunId == thisRun do
+                local bossId = selectedElementalBossId
+                if not bossId then
+                    Window:Notify("Elemental Boss", "Select a boss first.", 3)
+                    setAutoElementalBoss(false)
+                    break
+                end
+
+                -- Retry the start request once per second for up to 20 seconds.
+                -- Continue only after the server returns { ok = true }.
+                local bossStarted = false
+                for attempt = 1, 20 do
+                    if not autoElementalBossEnabled or elementalBossRunId ~= thisRun then
+                        break
+                    end
+
+                    local startOk, startResult = pcall(function()
+                        return elemRemote:InvokeServer("start", bossId)
+                    end)
+
+                    if startOk and type(startResult) == "table" and startResult.ok == true then
+                        bossStarted = true
+                        break
+                    end
+
+                    if not startOk then
+                        warn("Auto Elemental Boss start request failed:", startResult)
+                    end
+
+                    if attempt < 20 and autoElementalBossEnabled and elementalBossRunId == thisRun then
+                        task.wait(1)
+                    end
+                end
+
+                if not autoElementalBossEnabled or elementalBossRunId ~= thisRun then
+                    break
+                end
+
+                if bossStarted then
+                    local resultGui = hud:FindFirstChild("ElemResult")
+                    -- Wait for the completion/defeat result to appear.
+                    while autoElementalBossEnabled and elementalBossRunId == thisRun do
+                        resultGui = hud:FindFirstChild("ElemResult")
+                        if resultGui and resultGui.Visible then
+                            break
+                        end
+                        task.wait(0.25)
+                    end
+
+                    if not autoElementalBossEnabled or elementalBossRunId ~= thisRun then
+                        break
+                    end
+
+                    -- Wait for the result panel to close before starting the
+                    -- next run, preventing repeated requests while it is open.
+                    while autoElementalBossEnabled and elementalBossRunId == thisRun do
+                        resultGui = hud:FindFirstChild("ElemResult")
+                        if not resultGui or not resultGui.Visible then
+                            break
+                        end
+                        task.wait(0.25)
+                    end
+                else
+                    -- The 20-second recovery window expired; retry the cycle.
+                    task.wait(1)
+                end
+            end
+        end)
+    end
 end
 
 autoElementalBossTrack.MouseButton1Click:Connect(function()
@@ -1584,6 +1673,8 @@ UnloadSection:Button({
         -- as soon as its current yielding game request returns.
         autoRaidEnabled = false
         raidRunId += 1
+        autoElementalBossEnabled = false
+        elementalBossRunId += 1
         if autoRaidControl then
             autoRaidControl:Set(false)
         end
