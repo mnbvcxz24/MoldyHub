@@ -786,6 +786,7 @@ local rushRunId = 0
 local AutomationManager = {
     Owner = nil,
     Queue = {},
+    NextSequence = 0,
     Changed = Instance.new("BindableEvent")
 }
 local automationPriority = {
@@ -801,10 +802,12 @@ local function automationIsActive(name, runId)
     return false
 end
 local function acquireAutomation(name, runId)
-    local request = {Name = name, RunId = runId, Priority = automationPriority[name] or 99}
+    AutomationManager.NextSequence += 1
+    local request = {Name = name, RunId = runId, Priority = automationPriority[name] or 99, Sequence = AutomationManager.NextSequence}
     table.insert(AutomationManager.Queue, request)
     while automationIsActive(name, runId) do
         table.sort(AutomationManager.Queue, function(a, b)
+            if a.Priority == b.Priority then return a.Sequence < b.Sequence end
             return a.Priority < b.Priority
         end)
         if not AutomationManager.Owner and AutomationManager.Queue[1] == request then
@@ -1067,6 +1070,9 @@ local function waitForVisibleResult(parent, childName, isActive, timeoutSeconds)
         end))
         if result.Visible then finish("raid_result") end
     end))
+    table.insert(connections, AutomationManager.Changed.Event:Connect(function()
+        if not isActive() then finish(false) end
+    end))
 
     if timeoutSeconds then
         task.delay(timeoutSeconds, function() finish("timeout") end)
@@ -1123,6 +1129,7 @@ local function runAutoRaid(runId)
         if not acquireAutomation("Auto Raid", runId) then break end
         if not selectedBoss or not selectedDifficulty then
             Window:Notify("Auto Raid", "Select a boss and difficulty first.", 3)
+            releaseAutomation("Auto Raid", runId)
             autoRaidEnabled = false
             if autoRaidControl then
                 autoRaidControl:Set(false)
@@ -1172,6 +1179,7 @@ local function runAutoRaid(runId)
             end
 
             if Runtime.Stopped or not autoRaidEnabled or raidRunId ~= runId then
+                releaseAutomation("Auto Raid", runId)
                 break
             end
 
@@ -1180,6 +1188,7 @@ local function runAutoRaid(runId)
                 -- Five minutes is a safety timeout for a raid that never reports completion.
                 local waitResult = waitForRaidResult(runId, 300)
                 if Runtime.Stopped or not autoRaidEnabled or raidRunId ~= runId then
+                    releaseAutomation("Auto Raid", runId)
                     break
                 end
 
@@ -1413,6 +1422,7 @@ local function setAutoElementalBoss(enabled)
                     end)
 
                     if Runtime.Stopped or not autoElementalBossEnabled or elementalBossRunId ~= thisRun then
+                        releaseAutomation("Auto Elemental Boss", thisRun)
                         break
                     end
 
