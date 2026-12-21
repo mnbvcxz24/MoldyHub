@@ -912,7 +912,8 @@ local function attachFilter(picker, options, onSelected, menuName)
         end
     end
 
-    RunService.RenderStepped:Connect(updateMenuAnchor)
+    local renderConnection = RunService.RenderStepped:Connect(updateMenuAnchor)
+    table.insert(Runtime.Cleanup, function() renderConnection:Disconnect() end)
 
     picker.Activated:Connect(function()
         local opening = not menu.Visible
@@ -1563,13 +1564,22 @@ local nowEatingStatus = create("TextLabel", {
 
 task.spawn(function()
     local playerGui = LocalPlayer:WaitForChild("PlayerGui")
-    local rollBrawl = playerGui:WaitForChild("RollBrawl")
-    local hud = rollBrawl:WaitForChild("HUD")
-    local inventory = hud:WaitForChild("Inventory")
-    local panel = inventory:WaitForChild("panel")
-    local pageLayout = panel:WaitForChild("PageLayout")
-    local kitchenPage = pageLayout:WaitForChild("KitchenPage")
-    local sourceLabel = kitchenPage:WaitForChild("NowEating")
+    local function waitForUiChild(parent, childName)
+        while not Runtime.Stopped and parent do
+            local child = parent:FindFirstChild(childName)
+            if child then return child end
+            task.wait(0.5)
+        end
+        return nil
+    end
+    local rollBrawl = waitForUiChild(playerGui, "RollBrawl")
+    local hud = waitForUiChild(rollBrawl, "HUD")
+    local inventory = waitForUiChild(hud, "Inventory")
+    local panel = waitForUiChild(inventory, "panel")
+    local pageLayout = waitForUiChild(panel, "PageLayout")
+    local kitchenPage = waitForUiChild(pageLayout, "KitchenPage")
+    local sourceLabel = waitForUiChild(kitchenPage, "NowEating")
+    if Runtime.Stopped or not sourceLabel then return end
     nowEatingSourceLabel = sourceLabel
 
     local function refreshNowEating()
@@ -1577,7 +1587,8 @@ task.spawn(function()
     end
 
     refreshNowEating()
-    sourceLabel:GetPropertyChangedSignal("Text"):Connect(refreshNowEating)
+    local nowEatingConnection = sourceLabel:GetPropertyChangedSignal("Text"):Connect(refreshNowEating)
+    table.insert(Runtime.Cleanup, function() nowEatingConnection:Disconnect() end)
 end)
 
 local autoEatFoodFilterLabel = label(AutoEatFoodCard, "FOOD", 10, Theme.Muted, Enum.Font.GothamBold)
@@ -1617,7 +1628,7 @@ autoEatFoodPicker.Text = "No inventory - open Bag first"
 task.spawn(function()
     local playerGui = LocalPlayer:WaitForChild("PlayerGui")
     local function waitForChild(parent, childName)
-        while not Runtime.Stopped do
+        while not Runtime.Stopped and parent do
             local child = parent:FindFirstChild(childName)
             if child then return child end
             task.wait(1)
