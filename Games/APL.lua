@@ -1616,17 +1616,51 @@ corner(autoBossRushKnob, 20)
 
 do
     local playerGui = LocalPlayer:FindFirstChildOfClass("PlayerGui")
+    local rushRunId = 0
     local watchedSubtitle = nil
     local subtitleConnection = nil
 
-    local function findBossRushSubtitle()
+    local function getRushHud()
         local rollBrawl = playerGui and playerGui:FindFirstChild("RollBrawl")
-        local hud = rollBrawl and rollBrawl:FindFirstChild("HUD")
+        return rollBrawl and rollBrawl:FindFirstChild("HUD")
+    end
+
+    local function findBossRushSubtitle()
+        local hud = getRushHud()
         local hubPlay = hud and hud:FindFirstChild("Hub_play")
         local panel = hubPlay and hubPlay:FindFirstChild("panel")
         local modes = panel and panel:FindFirstChild("Modes")
         local tile = modes and modes:FindFirstChild("Tile_rush")
         return tile and tile:FindFirstChild("TileSub")
+    end
+
+    local function getBossRushState()
+        local subtitle = findBossRushSubtitle()
+        if not subtitle then
+            return "missing", nil
+        end
+
+        local upperText = string.upper(tostring(subtitle.Text or ""))
+        if upperText:find("BEAT%s+10%s+BOSSES%s+IN%s+A%s+ROW") then
+            return "available", nil
+        end
+
+        if upperText:find("CLEARED", 1, true) then
+            local timeText = upperText:match("IN%s+(%d+%s*[HMS])")
+                or upperText:match("IN%s+([%d:]+)")
+                or upperText:match("(%d+:%d%d:%d%d)")
+                or upperText:match("(%d+:%d%d)")
+            return "cooldown", timeText and timeText:gsub("%s+", "") or "Cleared"
+        end
+
+        -- Any explicit countdown is a cooldown; unknown non-countdown text
+        -- is not treated as available.
+        local timeText = upperText:match("IN%s+(%d+%s*[HMS])")
+            or upperText:match("IN%s+([%d:]+)")
+        if timeText then
+            return "cooldown", timeText:gsub("%s+", "")
+        end
+        return "unknown", nil
     end
 
     local function refreshBossRushStatus()
@@ -1641,21 +1675,139 @@ do
             end
         end
 
-        if not subtitle then
+        local state, detail = getBossRushState()
+        if state == "missing" then
             bossRushStatusValue.Text = "Open Play first"
             bossRushStatusValue.TextColor3 = Theme.Muted
-            return
-        end
-
-        local upperText = string.upper(tostring(subtitle.Text or ""))
-        local timeText = upperText:match("IN%s+(%d+%s*[HMS])")
-            or upperText:match("IN%s+([%d:]+)")
-        if timeText then
-            bossRushStatusValue.Text = timeText:gsub("%s+", "")
-            bossRushStatusValue.TextColor3 = Theme.Muted
-        else
+        elseif state == "available" then
             bossRushStatusValue.Text = "Available"
             bossRushStatusValue.TextColor3 = Theme.Accent
+        elseif state == "cooldown" then
+            bossRushStatusValue.Text = detail or "Cleared"
+            bossRushStatusValue.TextColor3 = Theme.Muted
+        else
+            bossRushStatusValue.Text = "Unavailable"
+            bossRushStatusValue.TextColor3 = Theme.Muted
+        end
+        return state
+    end
+
+    local function rushWorkerActive(runId)
+        return not Runtime.Stopped and autoBossRushEnabled and rushRunId == runId
+    end
+
+    local function waitForRushPanel(panelName, runId, timeoutSeconds)
+        local hud = getRushHud()
+        if not hud then return false end
+
+        local panel = hud:FindFirstChild(panelName)
+        if panel and panel.Visible then return true end
+
+        local signal = Instance.new("BindableEvent")
+        local finished = false
+        local connections = {}
+
+        local function finish(result)
+            if finished then return end
+            finished = true
+            signal:Fire(result)
+        end
+
+        local function inspect()
+            if not rushWorkerActive(runId) then
+                finish(false)
+                return
+            end
+            local candidate = hud:FindFirstChild(panelName)
+            if candidate and candidate.Visible then
+                finish(true)
+            elseif candidate and not table.find(connections, candidate:GetPropertyChangedSignal("Visible")) then
+                table.insert(connections, candidate:GetPropertyChangedSignal("Visible"):Connect(function()
+                    if candidate.Visible then finish(true) end
+                end))
+            end
+        end
+
+        local addedConnection = hud.DescendantAdded:Connect(function(descendant)
+            if descendant.Name == panelName then
+                inspect()
+                if descendant:IsA("GuiObject") then
+                    table.insert(connections, descendant:GetPropertyChangedSignal("Visible"):Connect(function()
+                        if descendant.Visible then finish(true) end
+                    end))
+                end
+            end
+        end)
+        table.insert(connections, addedConnection)
+
+        local candidate = hud:FindFirstChild(panelName)
+        if candidate and candidate:IsA("GuiObject") then
+            table.insert(connections, candidate:GetPropertyChangedSignal("Visible"):Connect(function()
+                if candidate.Visible then finish(true) end
+            end))
+        end
+
+        task.delay(timeoutSeconds or 45, function() finish(false) end)
+        inspect()
+        local result = signal.Event:Wait()
+        for _, connection in ipairs(connections) do
+            pcall(function() connection:Disconnect() end)
+        end
+        signal:Destroy()
+        return result == true and rushWorkerActive(runId)
+    end
+
+    local function runAutoBossRush(runId)
+        local remotes = ReplicatedStorage:WaitForChild("Remotes")
+        local rushRemote = remotes:WaitForChild("Rush")
+
+        while rushWorkerActive(runId) do
+            local state = refreshBossRushStatus()
+            if state == "available" then
+                local startOk, startResult = pcall(function()
+                    return rushRemote:InvokeServer("start", "bijuu")
+                end)
+                if not startOk then
+                    warn("Auto Boss Rush start failed:", startResult)
+                    task.wait(2)
+                elseif rushWorkerActive(runId) then
+                    if waitForRushPanel("RushChoice", runId, 45) then
+                        local continueOk, continueResult = pcall(function()
+                            return rushRemote:InvokeServer("continue")
+                        end)
+                        if not continueOk then
+                            warn("Auto Boss Rush continue failed:", continueResult)
+                            task.wait(2)
+                        elseif rushWorkerActive(runId) then
+                            if waitForRushPanel("RushResult", runId, 600) then
+                                local leaveOk, leaveResult = pcall(function()
+                                    return rushRemote:InvokeServer("leave")
+                                end)
+                                if not leaveOk then
+                                    warn("Auto Boss Rush leave failed:", leaveResult)
+                                    task.wait(2)
+                                else
+                                    task.wait(1)
+                                    refreshBossRushStatus()
+                                end
+                            else
+                                if rushWorkerActive(runId) then
+                                    warn("Auto Boss Rush timed out waiting for RushResult.")
+                                    task.wait(2)
+                                end
+                            end
+                        end
+                    else
+                        if rushWorkerActive(runId) then
+                            warn("Auto Boss Rush timed out waiting for RushChoice.")
+                            task.wait(2)
+                        end
+                    end
+                end
+            else
+                -- Only poll availability while this toggle is enabled.
+                task.wait(2)
+            end
         end
     end
 
@@ -1674,6 +1826,8 @@ do
             end
         end)
         table.insert(Runtime.Cleanup, function()
+            autoBossRushEnabled = false
+            rushRunId += 1
             addedConnection:Disconnect()
             removingConnection:Disconnect()
             if subtitleConnection then subtitleConnection:Disconnect() end
@@ -1682,19 +1836,29 @@ do
         bossRushStatusValue.Text = "Open Play first"
         bossRushStatusValue.TextColor3 = Theme.Muted
     end
-end
 
--- UI-only for now. Automation will be connected after the Boss Rush
--- remote and expected server response are identified.
-autoBossRushTrack.MouseButton1Click:Connect(function()
-    autoBossRushEnabled = not autoBossRushEnabled
-    tween(autoBossRushTrack, {
-        BackgroundColor3 = autoBossRushEnabled and Theme.Accent or Theme.ToggleOff
-    })
-    tween(autoBossRushKnob, {
-        Position = autoBossRushEnabled and UDim2.new(1, -19, 0, 3) or UDim2.fromOffset(3, 3)
-    })
-end)
+    autoBossRushTrack.MouseButton1Click:Connect(function()
+        autoBossRushEnabled = not autoBossRushEnabled
+        rushRunId += 1
+        local thisRun = rushRunId
+        tween(autoBossRushTrack, {
+            BackgroundColor3 = autoBossRushEnabled and Theme.Accent or Theme.ToggleOff
+        })
+        tween(autoBossRushKnob, {
+            Position = autoBossRushEnabled and UDim2.new(1, -19, 0, 3) or UDim2.fromOffset(3, 3)
+        })
+        if autoBossRushEnabled then
+            task.spawn(function()
+                local ok, err = xpcall(function()
+                    runAutoBossRush(thisRun)
+                end, debug.traceback)
+                if not ok and rushWorkerActive(thisRun) then
+                    warn("Auto Boss Rush worker stopped:", err)
+                end
+            end)
+        end
+    end)
+end
 
 -- =========================
 -- BAG
