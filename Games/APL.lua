@@ -1452,6 +1452,57 @@ end)
 task.defer(syncAutoSecretFightFromGame)
 
 -- =========================
+-- BOSS RUSH
+-- =========================
+
+local BossRush = Play:CreateSection("Boss Rush")
+local autoBossRushEnabled = false
+
+local AutoBossRushCard = create("Frame", {
+    Name = "AutoBossRushCard",
+    BackgroundColor3 = Theme.Surface,
+    BorderSizePixel = 0,
+    Size = UDim2.new(1, 0, 0, 48)
+}, BossRush.Holder)
+corner(AutoBossRushCard, 9)
+stroke(AutoBossRushCard, Theme.Border, 0.25)
+
+local autoBossRushLabel = label(AutoBossRushCard, "Auto Boss Rush", 12, Theme.Text, Enum.Font.GothamMedium)
+autoBossRushLabel.Position = UDim2.fromOffset(12, 0)
+autoBossRushLabel.Size = UDim2.new(1, -85, 1, 0)
+
+local autoBossRushTrack = create("TextButton", {
+    Name = "AutoBossRushToggle",
+    Text = "",
+    AutoButtonColor = false,
+    BackgroundColor3 = Theme.ToggleOff,
+    BorderSizePixel = 0,
+    Position = UDim2.new(1, -53, 0.5, -11),
+    Size = UDim2.fromOffset(39, 22)
+}, AutoBossRushCard)
+corner(autoBossRushTrack, 20)
+
+local autoBossRushKnob = create("Frame", {
+    BackgroundColor3 = Theme.Text,
+    BorderSizePixel = 0,
+    Position = UDim2.fromOffset(3, 3),
+    Size = UDim2.fromOffset(16, 16)
+}, autoBossRushTrack)
+corner(autoBossRushKnob, 20)
+
+-- UI-only for now. Automation will be connected after the Boss Rush
+-- remote and expected server response are identified.
+autoBossRushTrack.MouseButton1Click:Connect(function()
+    autoBossRushEnabled = not autoBossRushEnabled
+    tween(autoBossRushTrack, {
+        BackgroundColor3 = autoBossRushEnabled and Theme.Accent or Theme.ToggleOff
+    })
+    tween(autoBossRushKnob, {
+        Position = autoBossRushEnabled and UDim2.new(1, -19, 0, 3) or UDim2.fromOffset(3, 3)
+    })
+end)
+
+-- =========================
 -- BAG
 -- =========================
 
