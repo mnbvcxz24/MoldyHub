@@ -885,16 +885,22 @@ local autoRaidKnob = create("Frame", {
 }, autoRaidTrack)
 corner(autoRaidKnob, 20)
 
-local function waitForRaidResult(runId)
-    local player = Players.LocalPlayer
-    local playerGui = player:WaitForChild("PlayerGui")
+local function waitForRaidResult(runId, timeoutSeconds)
+    local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
+    local startedAt = os.clock()
 
     while autoRaidEnabled and raidRunId == runId do
         local rollBrawl = playerGui:FindFirstChild("RollBrawl")
         local hud = rollBrawl and rollBrawl:FindFirstChild("HUD")
         local result = hud and hud:FindFirstChild("RaidResult")
 
-        if result and result.Visible then return "raid_result" end
+        if result and result.Visible then
+            return "raid_result"
+        end
+
+        if os.clock() - startedAt >= timeoutSeconds then
+            return "timeout"
+        end
         task.wait(0.25)
     end
 
@@ -902,13 +908,20 @@ local function waitForRaidResult(runId)
 end
 
 local function returnToRaidLobby(raidRemote)
-    local ok, err = pcall(function()
-        raidRemote:InvokeServer("back", nil, nil)
+    local ok, result = pcall(function()
+        return raidRemote:InvokeServer("back", nil, nil)
     end)
     if not ok then
-        warn("Auto Raid return failed:", err)
+        warn("Auto Raid return failed:", result)
+        return false
     end
-    return ok
+
+    -- Some game versions return a result table; reject an explicit failure.
+    if type(result) == "table" and result.ok == false then
+        warn("Auto Raid return was rejected by the server.")
+        return false
+    end
+    return true
 end
 
 local function runAutoRaid(runId)
@@ -930,13 +943,19 @@ local function runAutoRaid(runId)
             return
         end
 
-        settingRemote:FireServer("raidAuto", false)
-        local createOk, createErr = pcall(function()
-            raidRemote:InvokeServer("create", selectedDifficulty, selectedBoss)
+        local settingOk, settingErr = pcall(function()
+            settingRemote:FireServer("raidAuto", false)
+        end)
+        if not settingOk then
+            warn("Auto Raid setting request failed:", settingErr)
+        end
+
+        local createOk, createResult = pcall(function()
+            return raidRemote:InvokeServer("create", selectedDifficulty, selectedBoss)
         end)
 
-        if not createOk then
-            warn("Auto Raid create failed:", createErr)
+        if not createOk or (type(createResult) == "table" and createResult.ok == false) then
+            warn("Auto Raid create failed:", createResult)
             task.wait(1)
         else
             -- Retry the start request once per second for up to 20 seconds.
@@ -970,21 +989,48 @@ local function runAutoRaid(runId)
             end
 
             if raidStarted then
-                local waitResult = waitForRaidResult(runId)
+                -- Do not let a missing/stuck result panel freeze Auto Raid forever.
+                -- Five minutes is a safety timeout for a raid that never reports completion.
+                local waitResult = waitForRaidResult(runId, 300)
                 if not autoRaidEnabled or raidRunId ~= runId then
                     break
                 end
 
                 if waitResult == "raid_result" then
-                    local backOk = returnToRaidLobby(raidRemote)
-                    if backOk then
-                        task.wait(0.5)
-                    else
+                    local backOk = false
+                    -- Retry returning to the lobby up to three times before rebuilding the raid.
+                    for attempt = 1, 3 do
+                        if not autoRaidEnabled or raidRunId ~= runId then
+                            break
+                        end
+                        if returnToRaidLobby(raidRemote) then
+                            backOk = true
+                            break
+                        end
                         task.wait(1)
                     end
+                    task.wait(backOk and 0.5 or 1)
+                elseif waitResult == "timeout" then
+                    warn("Auto Raid result timed out; attempting lobby recovery.")
+                    for attempt = 1, 3 do
+                        if not autoRaidEnabled or raidRunId ~= runId then
+                            break
+                        end
+                        if returnToRaidLobby(raidRemote) then
+                            break
+                        end
+                        task.wait(1)
+                    end
+                    task.wait(1)
                 else
                     break
                 end
+            else
+                -- Start did not succeed within the 20-second recovery window.
+                -- Clear any stale raid session, then retry by creating a fresh one.
+                warn("Auto Raid start recovery expired; rebuilding raid session.")
+                returnToRaidLobby(raidRemote)
+                task.wait(1)
             end
         end
     end
@@ -1010,7 +1056,24 @@ local function setAutoRaid(value)
             tween(autoRaidKnob, {Position = UDim2.fromOffset(3, 3)})
             return
         end
-        task.spawn(runAutoRaid, thisRun)
+        local function launchRaidWorker(runId)
+            task.spawn(function()
+                local ok, err = xpcall(function()
+                    runAutoRaid(runId)
+                end, debug.traceback)
+
+                if not ok then
+                    warn("Auto Raid worker crashed; restarting recovery:", err)
+                    if autoRaidEnabled and raidRunId == runId then
+                        task.wait(2)
+                        if autoRaidEnabled and raidRunId == runId then
+                            launchRaidWorker(runId)
+                        end
+                    end
+                end
+            end)
+        end
+        launchRaidWorker(thisRun)
     end
 end
 
