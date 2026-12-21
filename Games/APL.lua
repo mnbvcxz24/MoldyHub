@@ -1848,19 +1848,39 @@ task.spawn(function()
 
     if not collectFoodEntries() then
         local signal = Instance.new("BindableEvent")
+        local inventoryConnections = {}
+        local watchedValues = {}
         local function checkInventory()
             if collectFoodEntries() then signal:Fire() end
         end
-        local addedConnection = bagGrid.DescendantAdded:Connect(function()
+        local function watchFoodValue(instance)
+            if watchedValues[instance] then return end
+            local property
+            if instance:IsA("TextLabel") or instance:IsA("TextButton") then
+                property = "Text"
+            elseif instance:IsA("StringValue") or instance:IsA("IntValue") or instance:IsA("NumberValue") then
+                property = "Value"
+            end
+            if property then
+                watchedValues[instance] = true
+                table.insert(inventoryConnections, instance:GetPropertyChangedSignal(property):Connect(function()
+                    task.defer(checkInventory)
+                end))
+            end
+        end
+        for _, descendant in ipairs(bagGrid:GetDescendants()) do
+            watchFoodValue(descendant)
+        end
+        table.insert(inventoryConnections, bagGrid.DescendantAdded:Connect(function(descendant)
+            watchFoodValue(descendant)
             task.defer(checkInventory)
-        end)
-        local childConnection = bagGrid.ChildAdded:Connect(function()
+        end))
+        table.insert(inventoryConnections, bagGrid.ChildAdded:Connect(function()
             task.defer(checkInventory)
-        end)
+        end))
         checkInventory()
         if #foodEntries == 0 and not Runtime.Stopped then signal.Event:Wait() end
-        addedConnection:Disconnect()
-        childConnection:Disconnect()
+        for _, connection in ipairs(inventoryConnections) do connection:Disconnect() end
         signal:Destroy()
     end
     if Runtime.Stopped then return end
