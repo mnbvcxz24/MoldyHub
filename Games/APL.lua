@@ -1445,47 +1445,66 @@ local function syncAutoSecretFightFromGame()
     return false
 end
 
--- Keep looking for the game's setting label because the Settings UI may
--- only be created after the player opens the game's Play/Settings screens.
-task.spawn(function()
-    local watchedLabel = nil
-    local stateConnection = nil
+-- Event-driven sync: bind once when the game's setting label exists.
+-- DescendantAdded handles Settings UI that is created after this script starts.
+local playerGui = Players.LocalPlayer:FindFirstChildOfClass("PlayerGui")
+local watchedSecretFightLabel = nil
+local secretFightStateConnection = nil
 
-    while not Runtime.Stopped and SecretBossCard.Parent do
-        local stateLabel = getAutoSecretFightLabel()
+local function bindSecretFightLabel(stateLabel)
+    if Runtime.Stopped or not stateLabel or watchedSecretFightLabel == stateLabel then
+        return
+    end
 
-        if stateLabel ~= watchedLabel then
-            if stateConnection then
-                stateConnection:Disconnect()
-                stateConnection = nil
+    if secretFightStateConnection then
+        secretFightStateConnection:Disconnect()
+        secretFightStateConnection = nil
+    end
+
+    watchedSecretFightLabel = stateLabel
+    syncAutoSecretFightFromGame()
+
+    secretFightStateConnection = stateLabel:GetPropertyChangedSignal("Text"):Connect(function()
+        if not Runtime.Stopped then
+            local stateText = string.upper(string.gsub(stateLabel.Text or "", "%s+", ""))
+            if stateText == "ON" then
+                setAutoSecretFight(true, false)
+            elseif stateText == "OFF" then
+                setAutoSecretFight(false, false)
             end
+        end
+    end)
+end
 
-            watchedLabel = stateLabel
-            if watchedLabel then
-                syncAutoSecretFightFromGame()
-                stateConnection = watchedLabel:GetPropertyChangedSignal("Text"):Connect(function()
-                    if not Runtime.Stopped then
-                        syncAutoSecretFightFromGame()
-                    end
-                end)
-                local connectionToClean = stateConnection
-                table.insert(Runtime.Cleanup, function()
-                    if connectionToClean.Connected then
-                        connectionToClean:Disconnect()
-                    end
-                end)
-            end
-        elseif watchedLabel then
-            -- Re-sync periodically in case the game's UI updates without a text signal.
-            syncAutoSecretFightFromGame()
+if playerGui then
+    bindSecretFightLabel(getAutoSecretFightLabel())
+
+    local descendantConnection = playerGui.DescendantAdded:Connect(function(descendant)
+        if Runtime.Stopped or descendant.Name ~= "Label" then
+            return
         end
 
-        task.wait(1)
-    end
+        -- Defer until the newly-added UI node is fully parented.
+        task.defer(function()
+            if not Runtime.Stopped and getAutoSecretFightLabel() == descendant then
+                bindSecretFightLabel(descendant)
+            end
+        end)
+    end)
 
-    if stateConnection then
-        stateConnection:Disconnect()
+    table.insert(Runtime.Cleanup, function()
+        if descendantConnection.Connected then
+            descendantConnection:Disconnect()
+        end
+    end)
+end
+
+table.insert(Runtime.Cleanup, function()
+    if secretFightStateConnection and secretFightStateConnection.Connected then
+        secretFightStateConnection:Disconnect()
     end
+    secretFightStateConnection = nil
+    watchedSecretFightLabel = nil
 end)
 
 secretFightTrack.MouseButton1Click:Connect(function()
