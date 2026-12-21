@@ -1713,6 +1713,7 @@ do
     local subtitleConnection = nil
     local watchedSubtitleText = nil
     local cooldownDeadline = nil
+    local cooldownExpiredText = nil
     -- After a successful leave, the Play tile can temporarily keep its old
     -- "Beat 10 bosses in a row" text. Do not start another rush from stale UI.
     local awaitingRushCooldownRefresh = false
@@ -1776,13 +1777,18 @@ do
             return "missing", nil
         end
 
-        local upperText = string.upper(tostring(subtitle.Text or ""))
+        local currentText = tostring(subtitle.Text or "")
+        local upperText = string.upper(currentText)
+        if cooldownExpiredText == currentText then
+            return "available", nil
+        end
         if cooldownDeadline then
             local remaining = cooldownDeadline - os.clock()
             if remaining > 0 then
                 return "cooldown", formatRushDuration(remaining)
             end
             cooldownDeadline = nil
+            cooldownExpiredText = currentText
             -- The local countdown has expired. Treat the rush as available
             -- even if the Play tile has not repainted its old cooldown text.
             return "available", nil
@@ -1809,6 +1815,7 @@ do
             watchedSubtitle = subtitle
             watchedSubtitleText = nil
             cooldownDeadline = nil
+            cooldownExpiredText = nil
             if watchedSubtitle then
                 subtitleConnection = watchedSubtitle:GetPropertyChangedSignal("Text"):Connect(function()
                     if not Runtime.Stopped then refreshBossRushStatus() end
@@ -1819,6 +1826,7 @@ do
         local currentText = watchedSubtitle and tostring(watchedSubtitle.Text or "") or nil
         if currentText ~= watchedSubtitleText then
             watchedSubtitleText = currentText
+            cooldownExpiredText = nil
             local duration = currentText and parseRushDuration(currentText)
             if duration and duration > 0 then
                 cooldownDeadline = os.clock() + duration
