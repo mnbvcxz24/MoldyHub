@@ -1177,45 +1177,58 @@ end)
 
 -- Build the filter from the game's own ElemTab_* entries. The suffix is
 -- retained as the remote ID (for example, ElemTab_er_statue -> er_statue).
+-- If the UI/list has not replicated yet, perform one follow-up scan after 5 seconds.
 task.spawn(function()
-    local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
-    local rollBrawl = playerGui:WaitForChild("RollBrawl", 15)
-    local hud = rollBrawl and rollBrawl:WaitForChild("HUD", 15)
-    local elemRush = hud and hud:WaitForChild("ElemRush", 15)
-    local panel = elemRush and elemRush:WaitForChild("panel", 15)
+    local function loadElementalBossList()
+        local playerGui = Players.LocalPlayer:FindFirstChildOfClass("PlayerGui")
+        local rollBrawl = playerGui and playerGui:FindFirstChild("RollBrawl")
+        local hud = rollBrawl and rollBrawl:FindFirstChild("HUD")
+        local elemRush = hud and hud:FindFirstChild("ElemRush")
+        local panel = elemRush and elemRush:FindFirstChild("panel")
 
-    if not panel then
-        elementalBossPicker.Text = "Boss list unavailable"
-        return
-    end
+        if not panel then
+            return false
+        end
 
-    local options = {"-"}
-    local bossIdsByName = {}
-    for _, tab in ipairs(panel:GetChildren()) do
-        local bossId = string.match(tab.Name, "^ElemTab_(.+)$")
-        if bossId then
-            local tabName = tab:FindFirstChild("TabName")
-            if tabName and tabName:IsA("TextLabel") then
-                local displayName = tostring(tabName.Text or "")
-                if displayName ~= "" then
-                    table.insert(options, displayName)
-                    bossIdsByName[displayName] = bossId
+        local options = {"-"}
+        local bossIdsByName = {}
+        for _, tab in ipairs(panel:GetChildren()) do
+            local bossId = string.match(tab.Name, "^ElemTab_(.+)$")
+            if bossId then
+                local tabName = tab:FindFirstChild("TabName")
+                if tabName and tabName:IsA("TextLabel") then
+                    local displayName = tostring(tabName.Text or "")
+                    if displayName ~= "" then
+                        table.insert(options, displayName)
+                        bossIdsByName[displayName] = bossId
+                    end
                 end
             end
         end
+
+        if #options == 1 then
+            return false
+        end
+
+        elementalBossPicker.Text = "-"
+        attachFilter(elementalBossPicker, options, function(value)
+            selectedElementalBossId = bossIdsByName[value]
+        end, "ElementalBossFilterMenu")
+        return true
     end
 
-    if #options == 1 then
-        elementalBossPicker.Text = "No bosses found"
+    if loadElementalBossList() then
         return
     end
 
-    elementalBossPicker.Text = "-"
-    attachFilter(elementalBossPicker, options, function(value)
-        selectedElementalBossId = bossIdsByName[value]
-    end, "ElementalBossFilterMenu")
-end)
+    elementalBossPicker.Text = "Boss list unavailable"
+    task.wait(5)
 
+    -- One retry only for this script run; do not start an indefinite scan loop.
+    if not loadElementalBossList() then
+        elementalBossPicker.Text = "No bosses found"
+    end
+end)
 
 -- =========================
 -- SECRET BOSS
