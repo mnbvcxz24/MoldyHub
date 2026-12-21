@@ -815,10 +815,20 @@ local function attachFilter(picker, options, onSelected, menuName)
         end
 
         if opening then
+            -- AbsolutePosition/AbsoluteSize are already affected by UIScale.
+            -- ScreenGui child offsets are scaled again, so convert back to
+            -- the GUI's unscaled coordinate space to keep the popup aligned.
             local position = picker.AbsolutePosition
             local size = picker.AbsoluteSize
-            menu.Position = UDim2.fromOffset(position.X, position.Y + size.Y + 3)
-            menu.Size = UDim2.fromOffset(size.X, #options * 27)
+            local uiScaleObject = Window.Gui:FindFirstChildOfClass("UIScale")
+            local uiScale = uiScaleObject and uiScaleObject.Scale or 1
+            uiScale = math.max(uiScale, 0.01)
+
+            menu.Position = UDim2.fromOffset(
+                position.X / uiScale,
+                (position.Y + size.Y + 3) / uiScale
+            )
+            menu.Size = UDim2.fromOffset(size.X / uiScale, #options * 27)
             menu.Visible = true
         end
     end)
