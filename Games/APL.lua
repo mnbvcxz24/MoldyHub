@@ -772,17 +772,32 @@ local function attachFilter(picker, options, onSelected, menuName)
         BackgroundColor3 = Theme.Input,
         BorderSizePixel = 0,
         Position = UDim2.fromOffset(0, 0),
-        Size = UDim2.fromOffset(180, #options * 27),
+        Size = UDim2.fromOffset(180, math.min(#options * 27, 216)),
         Visible = false,
-        ZIndex = 100
+        ZIndex = 100,
+        ClipsDescendants = true
     }, Window.Main)
     corner(menu, 7)
     stroke(menu, Theme.Border, 0.1)
 
+    local list = create("ScrollingFrame", {
+        Name = "OptionsList",
+        BackgroundTransparency = 1,
+        BorderSizePixel = 0,
+        Position = UDim2.fromOffset(0, 0),
+        Size = UDim2.fromScale(1, 1),
+        CanvasSize = UDim2.fromOffset(0, #options * 27),
+        ScrollBarThickness = 4,
+        ScrollBarImageColor3 = Theme.Muted,
+        ScrollingDirection = Enum.ScrollingDirection.Y,
+        AutomaticCanvasSize = Enum.AutomaticSize.None,
+        ZIndex = 101
+    }, menu)
+
     local layout = create("UIListLayout", {
         SortOrder = Enum.SortOrder.LayoutOrder,
         Padding = UDim.new(0, 1)
-    }, menu)
+    }, list)
 
     for index, option in ipairs(options) do
         local choice = create("TextButton", {
@@ -797,8 +812,8 @@ local function attachFilter(picker, options, onSelected, menuName)
             AutoButtonColor = false,
             Size = UDim2.new(1, 0, 0, 26),
             LayoutOrder = index,
-            ZIndex = 101
-        }, menu)
+            ZIndex = 102
+        }, list)
         create("UIPadding", {PaddingLeft = UDim.new(0, 10)}, choice)
         choice.MouseButton1Click:Connect(function()
             picker.Text = option
@@ -822,7 +837,7 @@ local function attachFilter(picker, options, onSelected, menuName)
             (pickerPosition.X - windowPosition.X) / uiScale,
             (pickerPosition.Y - windowPosition.Y + pickerSize.Y + 3) / uiScale
         )
-        menu.Size = UDim2.fromOffset(pickerSize.X / uiScale, #options * 27)
+        menu.Size = UDim2.fromOffset(pickerSize.X / uiScale, math.min(#options * 27, 216))
 
         -- Hide the menu if its picker has been scrolled completely outside
         -- the visible window area.
@@ -1130,7 +1145,7 @@ local autoElementalBossTrack = create("TextButton", {
     AutoButtonColor = false,
     BackgroundColor3 = Theme.ToggleOff,
     BorderSizePixel = 0,
-    Position = UDim2.new(1, -53, 0, 71),
+    Position = UDim2.new(1, -53, 0, 47),
     Size = UDim2.fromOffset(39, 22)
 }, ElementalBossCard)
 corner(autoElementalBossTrack, 20)
