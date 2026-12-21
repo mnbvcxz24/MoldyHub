@@ -21,6 +21,25 @@ local UserInputService = game:GetService("UserInputService")
 local CoreGui = game:GetService("CoreGui")
 
 local LocalPlayer = Players.LocalPlayer
+
+-- A rerun invalidates the previous APL session before starting new workers.
+local RuntimeEnv = (getgenv and getgenv()) or _G
+local RuntimeKey = "__MoldyHub_APL_Runtime"
+local PreviousRuntime = RuntimeEnv[RuntimeKey]
+if type(PreviousRuntime) == "table" and PreviousRuntime.Stop then
+    pcall(function() PreviousRuntime:Stop() end)
+end
+local Runtime = {Stopped = false, Cleanup = {}}
+function Runtime:Stop()
+    if self.Stopped then return end
+    self.Stopped = true
+    for index = #self.Cleanup, 1, -1 do
+        pcall(self.Cleanup[index])
+        self.Cleanup[index] = nil
+    end
+end
+RuntimeEnv[RuntimeKey] = Runtime
+
 local RuntimeParent = (gethui and gethui()) or CoreGui
 local Existing = RuntimeParent:FindFirstChild("MoldyBaseUI")
 if Existing then Existing:Destroy() end
@@ -384,6 +403,7 @@ function MoldyBase.CreateWindow(config)
     end))
 
     function window:Unload()
+        Runtime:Stop()
         for _, connection in ipairs(globalConnections) do
             pcall(function() connection:Disconnect() end)
         end
@@ -944,7 +964,7 @@ local function waitForRaidResult(runId, timeoutSeconds)
     local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
     local startedAt = os.clock()
 
-    while autoRaidEnabled and raidRunId == runId do
+    while not Runtime.Stopped and autoRaidEnabled and raidRunId == runId do
         local rollBrawl = playerGui:FindFirstChild("RollBrawl")
         local hud = rollBrawl and rollBrawl:FindFirstChild("HUD")
         local result = hud and hud:FindFirstChild("RaidResult")
@@ -988,7 +1008,7 @@ local function runAutoRaid(runId)
     local rollBrawl = playerGui:WaitForChild("RollBrawl")
     local hud = rollBrawl:WaitForChild("HUD")
 
-    while autoRaidEnabled and raidRunId == runId do
+    while not Runtime.Stopped and autoRaidEnabled and raidRunId == runId do
         if not selectedBoss or not selectedDifficulty then
             Window:Notify("Auto Raid", "Select a boss and difficulty first.", 3)
             autoRaidEnabled = false
@@ -1017,7 +1037,7 @@ local function runAutoRaid(runId)
             -- Stop immediately when the server confirms { ok = true }.
             local raidStarted = false
             for attempt = 1, 20 do
-                if not autoRaidEnabled or raidRunId ~= runId then
+                if Runtime.Stopped or not autoRaidEnabled or raidRunId ~= runId then
                     break
                 end
 
@@ -1039,7 +1059,7 @@ local function runAutoRaid(runId)
                 end
             end
 
-            if not autoRaidEnabled or raidRunId ~= runId then
+            if Runtime.Stopped or not autoRaidEnabled or raidRunId ~= runId then
                 break
             end
 
@@ -1047,7 +1067,7 @@ local function runAutoRaid(runId)
                 -- Do not let a missing/stuck result panel freeze Auto Raid forever.
                 -- Five minutes is a safety timeout for a raid that never reports completion.
                 local waitResult = waitForRaidResult(runId, 300)
-                if not autoRaidEnabled or raidRunId ~= runId then
+                if Runtime.Stopped or not autoRaidEnabled or raidRunId ~= runId then
                     break
                 end
 
@@ -1055,7 +1075,7 @@ local function runAutoRaid(runId)
                     local backOk = false
                     -- Retry returning to the lobby up to three times before rebuilding the raid.
                     for attempt = 1, 3 do
-                        if not autoRaidEnabled or raidRunId ~= runId then
+                        if Runtime.Stopped or not autoRaidEnabled or raidRunId ~= runId then
                             break
                         end
                         if returnToRaidLobby(raidRemote) then
@@ -1068,7 +1088,7 @@ local function runAutoRaid(runId)
                 elseif waitResult == "timeout" then
                     warn("Auto Raid result timed out; attempting lobby recovery.")
                     for attempt = 1, 3 do
-                        if not autoRaidEnabled or raidRunId ~= runId then
+                        if Runtime.Stopped or not autoRaidEnabled or raidRunId ~= runId then
                             break
                         end
                         if returnToRaidLobby(raidRemote) then
@@ -1225,7 +1245,7 @@ local function setAutoElementalBoss(enabled)
             local rollBrawl = playerGui:WaitForChild("RollBrawl")
             local hud = rollBrawl:WaitForChild("HUD")
 
-            while autoElementalBossEnabled and elementalBossRunId == thisRun do
+            while not Runtime.Stopped and autoElementalBossEnabled and elementalBossRunId == thisRun do
                 local bossId = selectedElementalBossId
                 if not bossId then
                     Window:Notify("Elemental Boss", "Select a boss first.", 3)
@@ -1237,7 +1257,7 @@ local function setAutoElementalBoss(enabled)
                 -- Continue only after the server returns { ok = true }.
                 local bossStarted = false
                 for attempt = 1, 20 do
-                    if not autoElementalBossEnabled or elementalBossRunId ~= thisRun then
+                    if Runtime.Stopped or not autoElementalBossEnabled or elementalBossRunId ~= thisRun then
                         break
                     end
 
@@ -1254,19 +1274,19 @@ local function setAutoElementalBoss(enabled)
                         warn("Auto Elemental Boss start request failed:", startResult)
                     end
 
-                    if attempt < 20 and autoElementalBossEnabled and elementalBossRunId == thisRun then
+                    if attempt < 20 and not Runtime.Stopped and autoElementalBossEnabled and elementalBossRunId == thisRun then
                         task.wait(1)
                     end
                 end
 
-                if not autoElementalBossEnabled or elementalBossRunId ~= thisRun then
+                if Runtime.Stopped or not autoElementalBossEnabled or elementalBossRunId ~= thisRun then
                     break
                 end
 
                 if bossStarted then
                     local resultGui = hud:FindFirstChild("ElemResult")
                     -- Wait for the completion/defeat result to appear.
-                    while autoElementalBossEnabled and elementalBossRunId == thisRun do
+                    while not Runtime.Stopped and autoElementalBossEnabled and elementalBossRunId == thisRun do
                         resultGui = hud:FindFirstChild("ElemResult")
                         if resultGui and resultGui.Visible then
                             break
@@ -1274,7 +1294,7 @@ local function setAutoElementalBoss(enabled)
                         task.wait(0.25)
                     end
 
-                    if not autoElementalBossEnabled or elementalBossRunId ~= thisRun then
+                    if Runtime.Stopped or not autoElementalBossEnabled or elementalBossRunId ~= thisRun then
                         break
                     end
 
@@ -1426,6 +1446,7 @@ end
 -- Read the current game setting and keep our toggle synchronized with it.
 task.spawn(function()
     local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
+    if Runtime.Stopped then return end
     local rollBrawl = playerGui:WaitForChild("RollBrawl", 15)
     local hud = rollBrawl and rollBrawl:WaitForChild("HUD", 15)
     local settings = hud and hud:WaitForChild("Settings", 15)
@@ -1436,9 +1457,11 @@ task.spawn(function()
     local toggle = settingRow and settingRow:WaitForChild("Toggle_sbAuto", 15)
     local stateLabel = toggle and toggle:WaitForChild("Label", 15)
 
+    if Runtime.Stopped then return end
     if stateLabel and stateLabel:IsA("TextLabel") then
         syncAutoSecretFightFromGame()
-        stateLabel:GetPropertyChangedSignal("Text"):Connect(syncAutoSecretFightFromGame)
+        local stateConnection = stateLabel:GetPropertyChangedSignal("Text"):Connect(syncAutoSecretFightFromGame)
+        table.insert(Runtime.Cleanup, function() stateConnection:Disconnect() end)
     end
 end)
 
@@ -1594,11 +1617,12 @@ autoEatFoodPicker.Text = "No inventory - open Bag first"
 task.spawn(function()
     local playerGui = LocalPlayer:WaitForChild("PlayerGui")
     local function waitForChild(parent, childName)
-        while true do
+        while not Runtime.Stopped do
             local child = parent:FindFirstChild(childName)
             if child then return child end
             task.wait(1)
         end
+        return nil
     end
 
     local rollBrawl = waitForChild(playerGui, "RollBrawl")
@@ -1610,11 +1634,12 @@ task.spawn(function()
     local pageBag = waitForChild(kitchenPage, "Page_bag")
     local foodBag = waitForChild(pageBag, "FoodBag")
     local bagGrid = waitForChild(foodBag, "BagGrid")
+    if Runtime.Stopped or not bagGrid then return end
 
     -- The game creates the BagGrid before it fills it. Wait for the actual
     -- food entries instead of building a permanent, empty filter at startup.
     local foodEntries = {}
-    while #foodEntries == 0 do
+    while not Runtime.Stopped and #foodEntries == 0 do
         table.clear(foodEntries)
         for _, foodItem in ipairs(bagGrid:GetChildren()) do
             local labelObject = foodItem:FindFirstChild("Label")
@@ -1647,6 +1672,7 @@ task.spawn(function()
         end
     end
 
+    if Runtime.Stopped then return end
     autoEatFoodPicker.Text = "-"
     attachFilter(autoEatFoodPicker, options, function(value)
         local selected = foodByOption[value]
@@ -1712,8 +1738,9 @@ local foodEatFullThreshold = 3 * 3600 + 59 * 60 + 55 -- refill below 3:59:55 (ti
 
 task.spawn(function()
     local ramenRemote = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Ramen")
-    while true do
+    while not Runtime.Stopped do
         task.wait(1)
+        if Runtime.Stopped then break end
         if autoEatFoodEnabled and selectedFoodName and selectedFoodName ~= "" and nowEatingSourceLabel
             and not foodEatBusy and os.clock() >= foodEatRetryAt then
             local remaining = parseEatingTimer(nowEatingSourceLabel.Text)
@@ -1763,6 +1790,7 @@ CodeSection:Button({
             local codeRemote = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Code")
 
             for _, code in ipairs(redeemCodes) do
+                if Runtime.Stopped then break end
                 local ok, response = pcall(function()
                     return codeRemote:InvokeServer(code)
                 end)
@@ -1782,12 +1810,16 @@ CodeSection:Button({
                     message = tostring(response)
                 end
 
-                Window:Notify(code, message, 4)
-                task.wait(2)
+                if not Runtime.Stopped then
+                    Window:Notify(code, message, 4)
+                    task.wait(2)
+                end
             end
 
             redeemingCodes = false
-            Window:Notify("Redeem all codes", "Finished attempting all listed codes.", 4)
+            if not Runtime.Stopped then
+                Window:Notify("Redeem all codes", "Finished attempting all listed codes.", 4)
+            end
         end)
     end
 })
@@ -2099,24 +2131,37 @@ UnloadSection:Button({
     Name = "Unload Script",
     ButtonText = "Unload",
     Callback = function()
-        -- Invalidate the raid worker first so any active automation exits
-        -- as soon as its current yielding game request returns.
+        Runtime:Stop()
         autoRaidEnabled = false
         raidRunId += 1
         autoElementalBossEnabled = false
         elementalBossRunId += 1
-        if autoRaidControl then
-            autoRaidControl:Set(false)
-        end
-
+        autoEatFoodEnabled = false
+        redeemingCodes = false
+        if autoRaidControl then autoRaidControl:Set(false) end
         if antiAfkConnection then
             antiAfkConnection:Disconnect()
             antiAfkConnection = nil
         end
         restoreAntiLag()
-
+        if blackScreenEnabled then setBlackScreen(false) end
         Window:Unload()
     end
 })
+
+table.insert(Runtime.Cleanup, function()
+    autoRaidEnabled = false
+    raidRunId += 1
+    autoElementalBossEnabled = false
+    elementalBossRunId += 1
+    autoEatFoodEnabled = false
+    redeemingCodes = false
+    if antiAfkConnection then
+        antiAfkConnection:Disconnect()
+        antiAfkConnection = nil
+    end
+    restoreAntiLag()
+    if blackScreenEnabled then setBlackScreen(false) end
+end)
 
 Window:Notify("MoldyHub", "Script loaded.", 4)
