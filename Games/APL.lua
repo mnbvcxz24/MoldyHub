@@ -486,6 +486,13 @@ function MoldyBase.CreateWindow(config)
         table.insert(window.Tabs, tab)
 
         local function selectTab()
+            -- Close any open dropdown when switching tabs.
+            for _, child in ipairs(window.Main:GetChildren()) do
+                if child:IsA("Frame") and child.Name:match("FilterMenu$") then
+                    child.Visible = false
+                end
+            end
+
             for _, other in ipairs(window.Tabs) do
                 local selected = other == tab
                 other.Page.Visible = selected
