@@ -764,15 +764,17 @@ difficultyPicker.TextXAlignment = Enum.TextXAlignment.Left
 create("UIPadding", {PaddingLeft = UDim.new(0, 10)}, difficultyPicker)
 
 local function attachFilter(picker, options, onSelected, menuName)
+    -- Keep the popup outside RaidCard/Raid.Holder so parent clipping and
+    -- sibling cards cannot cover the lower options (notably Abyss).
     local menu = create("Frame", {
         Name = menuName,
         BackgroundColor3 = Theme.Input,
         BorderSizePixel = 0,
-        Position = UDim2.new(0, 118, 0, picker.Position.Y.Offset + 31),
-        Size = UDim2.new(1, -130, 0, #options * 27),
+        Position = UDim2.fromOffset(0, 0),
+        Size = UDim2.fromOffset(180, #options * 27),
         Visible = false,
-        ZIndex = 20
-    }, RaidCard)
+        ZIndex = 100
+    }, Window.Gui)
     corner(menu, 7)
     stroke(menu, Theme.Border, 0.1)
 
@@ -794,7 +796,7 @@ local function attachFilter(picker, options, onSelected, menuName)
             AutoButtonColor = false,
             Size = UDim2.new(1, 0, 0, 26),
             LayoutOrder = index,
-            ZIndex = 21
+            ZIndex = 101
         }, menu)
         create("UIPadding", {PaddingLeft = UDim.new(0, 10)}, choice)
         choice.MouseButton1Click:Connect(function()
@@ -806,12 +808,19 @@ local function attachFilter(picker, options, onSelected, menuName)
 
     picker.MouseButton1Click:Connect(function()
         local opening = not menu.Visible
-        for _, child in ipairs(RaidCard:GetChildren()) do
+        for _, child in ipairs(Window.Gui:GetChildren()) do
             if child:IsA("Frame") and child.Name:match("FilterMenu$") then
                 child.Visible = false
             end
         end
-        menu.Visible = opening
+
+        if opening then
+            local position = picker.AbsolutePosition
+            local size = picker.AbsoluteSize
+            menu.Position = UDim2.fromOffset(position.X, position.Y + size.Y + 3)
+            menu.Size = UDim2.fromOffset(size.X, #options * 27)
+            menu.Visible = true
+        end
     end)
 end
 
