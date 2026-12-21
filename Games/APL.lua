@@ -1511,17 +1511,27 @@ local function readFoodField(object)
     return valueObject and tostring(valueObject.Value) or ""
 end
 
+autoEatFoodPicker.Text = "No inventory - open Bag first"
+
 task.spawn(function()
     local playerGui = LocalPlayer:WaitForChild("PlayerGui")
-    local rollBrawl = playerGui:WaitForChild("RollBrawl")
-    local hud = rollBrawl:WaitForChild("HUD")
-    local inventory = hud:WaitForChild("Inventory")
-    local panel = inventory:WaitForChild("panel")
-    local pageLayout = panel:WaitForChild("PageLayout")
-    local kitchenPage = pageLayout:WaitForChild("KitchenPage")
-    local pageBag = kitchenPage:WaitForChild("Page_bag")
-    local foodBag = pageBag:WaitForChild("FoodBag")
-    local bagGrid = foodBag:WaitForChild("BagGrid")
+    local function waitForChild(parent, childName)
+        while true do
+            local child = parent:FindFirstChild(childName)
+            if child then return child end
+            task.wait(1)
+        end
+    end
+
+    local rollBrawl = waitForChild(playerGui, "RollBrawl")
+    local hud = waitForChild(rollBrawl, "HUD")
+    local inventory = waitForChild(hud, "Inventory")
+    local panel = waitForChild(inventory, "panel")
+    local pageLayout = waitForChild(panel, "PageLayout")
+    local kitchenPage = waitForChild(pageLayout, "KitchenPage")
+    local pageBag = waitForChild(kitchenPage, "Page_bag")
+    local foodBag = waitForChild(pageBag, "FoodBag")
+    local bagGrid = waitForChild(foodBag, "BagGrid")
 
     local options = {"-"}
     local foodByOption = {}
@@ -1547,6 +1557,7 @@ task.spawn(function()
         end
     end
 
+    autoEatFoodPicker.Text = "-"
     attachFilter(autoEatFoodPicker, options, function(value)
         local selected = foodByOption[value]
         selectedFoodName = selected and selected.name or nil
