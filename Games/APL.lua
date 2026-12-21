@@ -888,7 +888,6 @@ local function runAutoRaid(runId)
             if autoRaidControl then
                 autoRaidControl:Set(false)
             end
-            disconnectSecretBossToastWatchers()
             return
         end
 
