@@ -1611,27 +1611,39 @@ task.spawn(function()
     local foodBag = waitForChild(pageBag, "FoodBag")
     local bagGrid = waitForChild(foodBag, "BagGrid")
 
+    -- The game creates the BagGrid before it fills it. Wait for the actual
+    -- food entries instead of building a permanent, empty filter at startup.
+    local foodEntries = {}
+    while #foodEntries == 0 do
+        table.clear(foodEntries)
+        for _, foodItem in ipairs(bagGrid:GetChildren()) do
+            local labelObject = foodItem:FindFirstChild("Label")
+            local buffObject = foodItem:FindFirstChild("Buff")
+            local foodName = readFoodField(labelObject)
+            if labelObject and buffObject and foodName ~= "" then
+                table.insert(foodEntries, foodItem)
+            end
+        end
+        if #foodEntries == 0 then task.wait(0.5) end
+    end
+
     local options = {"-"}
     local foodByOption = {}
-    for _, foodItem in ipairs(bagGrid:GetChildren()) do
+    for _, foodItem in ipairs(foodEntries) do
         local labelObject = foodItem:FindFirstChild("Label")
         local buffObject = foodItem:FindFirstChild("Buff")
-        if labelObject and buffObject then
-            local foodName = readFoodField(labelObject)
-            local buffText = readFoodField(buffObject)
-            if foodName ~= "" then
-                local displayName = foodName
-                if buffText ~= "" then
-                    displayName = foodName .. " | " .. buffText
-                end
-                if not foodByOption[displayName] then
-                    table.insert(options, displayName)
-                    foodByOption[displayName] = {
-                        name = foodName,
-                        buff = buffText
-                    }
-                end
-            end
+        local foodName = readFoodField(labelObject)
+        local buffText = readFoodField(buffObject)
+        local displayName = foodName
+        if buffText ~= "" then
+            displayName = foodName .. " | " .. buffText
+        end
+        if not foodByOption[displayName] then
+            table.insert(options, displayName)
+            foodByOption[displayName] = {
+                name = foodName,
+                buff = buffText
+            }
         end
     end
 
@@ -1681,16 +1693,22 @@ end)
 -- A successful request is followed by a short cooldown, then the timer is
 -- checked again. Failed/rejected requests use a longer retry delay.
 local function parseEatingTimer(value)
-    local hours, minutes, seconds = tostring(value):match("(%d+):(%d%d):(%d%d)")
+    value = tostring(value or "")
+    local hours, minutes, seconds = value:match("(%d+):(%d%d):(%d%d)")
+    if not hours then
+        hours, minutes, seconds = value:match("(%d+)%s*h%D+(%d+)%s*m%D+(%d+)%s*s")
+    end
     if not hours then return nil end
     hours, minutes, seconds = tonumber(hours), tonumber(minutes), tonumber(seconds)
-    if minutes > 59 or seconds > 59 then return nil end
+    if not hours or not minutes or not seconds or minutes > 59 or seconds > 59 then
+        return nil
+    end
     return hours * 3600 + minutes * 60 + seconds
 end
 
 local foodEatBusy = false
 local foodEatRetryAt = 0
-local foodEatFullThreshold = 4 * 3600 - 2
+local foodEatFullThreshold = 3 * 3600 + 59 * 60 + 55 -- refill below 3:59:55 (timer cap is 4:59:55)
 
 task.spawn(function()
     local ramenRemote = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Ramen")
