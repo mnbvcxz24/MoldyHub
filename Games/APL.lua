@@ -1472,7 +1472,7 @@ local autoEatFoodTrack = create("TextButton", {
     AutoButtonColor = false,
     BackgroundColor3 = Theme.ToggleOff,
     BorderSizePixel = 0,
-    Position = UDim2.new(1, -53, 0, 47),
+    Position = UDim2.new(1, -53, 0, 71),
     Size = UDim2.fromOffset(39, 22)
 }, AutoEatFoodCard)
 corner(autoEatFoodTrack, 20)
