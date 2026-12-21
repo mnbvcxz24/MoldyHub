@@ -1397,6 +1397,74 @@ end)
 task.defer(syncAutoSecretFightFromGame)
 
 -- =========================
+-- BAG
+-- =========================
+
+local Bag = Window:CreateTab("Bag", "▣")
+local Kitchen = Bag:CreateSection("Kitchen")
+
+-- UI scaffold for Auto Eat Food. The filter stays blank until the
+-- food options and the game's eating remote are identified.
+local AutoEatFoodCard = create("Frame", {
+    Name = "AutoEatFoodCard",
+    BackgroundColor3 = Theme.Surface,
+    BorderSizePixel = 0,
+    Size = UDim2.new(1, 0, 0, 82),
+    ClipsDescendants = false
+}, Kitchen.Holder)
+corner(AutoEatFoodCard, 9)
+stroke(AutoEatFoodCard, Theme.Border, 0.25)
+
+local autoEatFoodFilterLabel = label(AutoEatFoodCard, "FOOD", 10, Theme.Muted, Enum.Font.GothamBold)
+autoEatFoodFilterLabel.Position = UDim2.fromOffset(12, 7)
+autoEatFoodFilterLabel.Size = UDim2.fromOffset(105, 28)
+
+local autoEatFoodPicker = button(AutoEatFoodCard, "-", 10)
+autoEatFoodPicker.Position = UDim2.new(0, 118, 0, 7)
+autoEatFoodPicker.Size = UDim2.new(1, -130, 0, 28)
+autoEatFoodPicker.TextXAlignment = Enum.TextXAlignment.Left
+autoEatFoodPicker.TextColor3 = Theme.Muted
+autoEatFoodPicker.Active = false
+autoEatFoodPicker.AutoButtonColor = false
+create("UIPadding", {PaddingLeft = UDim.new(0, 10)}, autoEatFoodPicker)
+
+local autoEatFoodLabel = label(AutoEatFoodCard, "Auto eat food", 12, Theme.Text, Enum.Font.GothamMedium)
+autoEatFoodLabel.Position = UDim2.fromOffset(12, 43)
+autoEatFoodLabel.Size = UDim2.new(1, -85, 0, 30)
+
+local autoEatFoodEnabled = false
+local autoEatFoodTrack = create("TextButton", {
+    Name = "AutoEatFoodToggle",
+    Text = "",
+    AutoButtonColor = false,
+    BackgroundColor3 = Theme.ToggleOff,
+    BorderSizePixel = 0,
+    Position = UDim2.new(1, -53, 0, 47),
+    Size = UDim2.fromOffset(39, 22)
+}, AutoEatFoodCard)
+corner(autoEatFoodTrack, 20)
+
+local autoEatFoodKnob = create("Frame", {
+    BackgroundColor3 = Theme.Text,
+    BorderSizePixel = 0,
+    Position = UDim2.fromOffset(3, 3),
+    Size = UDim2.fromOffset(16, 16)
+}, autoEatFoodTrack)
+corner(autoEatFoodKnob, 20)
+
+autoEatFoodTrack.MouseButton1Click:Connect(function()
+    -- Keep this as a visual placeholder until the food remote and
+    -- server request format are known; no eating request is sent yet.
+    autoEatFoodEnabled = not autoEatFoodEnabled
+    tween(autoEatFoodTrack, {
+        BackgroundColor3 = autoEatFoodEnabled and Theme.Accent or Theme.ToggleOff
+    })
+    tween(autoEatFoodKnob, {
+        Position = autoEatFoodEnabled and UDim2.new(1, -19, 0, 3) or UDim2.fromOffset(3, 3)
+    })
+end)
+
+-- =========================
 -- MISC
 -- =========================
 
