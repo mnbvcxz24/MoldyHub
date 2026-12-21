@@ -1707,6 +1707,7 @@ stroke(AutoEatFoodCard, Theme.Border, 0.25)
 
 -- Live status from the game's NowEating label (may show a timer or text).
 local nowEatingSourceLabel = nil
+local requestAutoEatCheck = nil
 
 local nowEatingStatus = create("TextLabel", {
     Name = "NowEatingStatus",
@@ -1755,8 +1756,12 @@ task.spawn(function()
     end
 
     refreshNowEating()
-    local nowEatingConnection = sourceLabel:GetPropertyChangedSignal("Text"):Connect(refreshNowEating)
+    local nowEatingConnection = sourceLabel:GetPropertyChangedSignal("Text"):Connect(function()
+        refreshNowEating()
+        if requestAutoEatCheck then requestAutoEatCheck() end
+    end)
     table.insert(Runtime.Cleanup, function() nowEatingConnection:Disconnect() end)
+    if requestAutoEatCheck then requestAutoEatCheck() end
 end)
 
 local autoEatFoodFilterLabel = label(AutoEatFoodCard, "FOOD", 10, Theme.Muted, Enum.Font.GothamBold)
@@ -1774,7 +1779,6 @@ create("UIPadding", {PaddingLeft = UDim.new(0, 10)}, autoEatFoodPicker)
 
 local selectedFoodName = nil
 local selectedFoodBuff = nil
-local requestAutoEatCheck = nil
 
 local function readFoodField(object)
     if not object then return "" end
