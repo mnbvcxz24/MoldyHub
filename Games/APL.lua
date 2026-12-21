@@ -1697,64 +1697,69 @@ do
         return not Runtime.Stopped and autoBossRushEnabled and rushRunId == runId
     end
 
-    local function waitForRushPanel(panelName, runId, timeoutSeconds)
+    local function waitForRushStage(runId, requireChoiceCycle)
         local hud = getRushHud()
-        if not hud then return false end
+        if not hud then return nil end
 
-        local panel = hud:FindFirstChild(panelName)
-        if panel and panel.Visible then return true end
-
+        local choice = hud:FindFirstChild("RushChoice")
+        local result = hud:FindFirstChild("RushResult")
+        local choiceWasHidden = not (choice and choice.Visible)
         local signal = Instance.new("BindableEvent")
         local finished = false
         local connections = {}
 
-        local function finish(result)
+        local function finish(stage)
             if finished then return end
             finished = true
-            signal:Fire(result)
+            signal:Fire(stage)
         end
 
         local function inspect()
             if not rushWorkerActive(runId) then
-                finish(false)
+                finish(nil)
                 return
             end
-            local candidate = hud:FindFirstChild(panelName)
-            if candidate and candidate.Visible then
-                finish(true)
-            end
-        end
 
-        local addedConnection = hud.DescendantAdded:Connect(function(descendant)
-            if descendant.Name == panelName then
-                inspect()
-                if descendant:IsA("GuiObject") then
-                    table.insert(connections, descendant:GetPropertyChangedSignal("Visible"):Connect(function()
-                        if descendant.Visible then finish(true) end
-                    end))
+            choice = hud:FindFirstChild("RushChoice")
+            result = hud:FindFirstChild("RushResult")
+
+            if result and result.Visible then
+                finish("result")
+            elseif choice then
+                if not choice.Visible then
+                    choiceWasHidden = true
+                elseif not requireChoiceCycle or choiceWasHidden then
+                    finish("choice")
                 end
             end
-        end)
-        table.insert(connections, addedConnection)
-        table.insert(connections, rushCancelEvent.Event:Connect(function()
-            finish(false)
-        end))
-
-        local candidate = hud:FindFirstChild(panelName)
-        if candidate and candidate:IsA("GuiObject") then
-            table.insert(connections, candidate:GetPropertyChangedSignal("Visible"):Connect(function()
-                if candidate.Visible then finish(true) end
-            end))
         end
 
-        task.delay(timeoutSeconds or 45, function() finish(false) end)
+        local function watchPanel(panel)
+            if not panel or not panel:IsA("GuiObject") then return end
+            table.insert(connections, panel:GetPropertyChangedSignal("Visible"):Connect(inspect))
+        end
+
+        watchPanel(choice)
+        watchPanel(result)
+        table.insert(connections, hud.DescendantAdded:Connect(function(descendant)
+            if descendant.Name == "RushChoice" or descendant.Name == "RushResult" then
+                watchPanel(descendant)
+                inspect()
+            end
+        end))
+        table.insert(connections, rushCancelEvent.Event:Connect(function()
+            finish(nil)
+        end))
+
+        task.delay(600, function() finish(nil) end)
         inspect()
-        local result = signal.Event:Wait()
+        local stage = signal.Event:Wait()
+
         for _, connection in ipairs(connections) do
             pcall(function() connection:Disconnect() end)
         end
         signal:Destroy()
-        return result == true and rushWorkerActive(runId)
+        return stage and rushWorkerActive(runId) and stage or nil
     end
 
     local function runAutoBossRush(runId)
@@ -1771,37 +1776,37 @@ do
                     warn("Auto Boss Rush start failed:", startResult)
                     task.wait(2)
                 elseif rushWorkerActive(runId) then
-                    if waitForRushPanel("RushChoice", runId, 45) then
+                    local stage = waitForRushStage(runId, false)
+                    while stage == "choice" and rushWorkerActive(runId) do
                         local continueOk, continueResult = pcall(function()
                             return rushRemote:InvokeServer("continue")
                         end)
                         if not continueOk then
                             warn("Auto Boss Rush continue failed:", continueResult)
                             task.wait(2)
-                        elseif rushWorkerActive(runId) then
-                            if waitForRushPanel("RushResult", runId, 600) then
-                                local leaveOk, leaveResult = pcall(function()
-                                    return rushRemote:InvokeServer("leave")
-                                end)
-                                if not leaveOk then
-                                    warn("Auto Boss Rush leave failed:", leaveResult)
-                                    task.wait(2)
-                                else
-                                    task.wait(1)
-                                    refreshBossRushStatus()
-                                end
-                            else
-                                if rushWorkerActive(runId) then
-                                    warn("Auto Boss Rush timed out waiting for RushResult.")
-                                    task.wait(2)
-                                end
-                            end
+                            break
                         end
-                    else
-                        if rushWorkerActive(runId) then
-                            warn("Auto Boss Rush timed out waiting for RushChoice.")
+
+                        if not rushWorkerActive(runId) then break end
+                        -- Each continue advances one boss. Keep waiting for the
+                        -- next RushChoice; do not assume a fixed number of rounds.
+                        stage = waitForRushStage(runId, true)
+                    end
+
+                    if stage == "result" and rushWorkerActive(runId) then
+                        local leaveOk, leaveResult = pcall(function()
+                            return rushRemote:InvokeServer("leave")
+                        end)
+                        if not leaveOk then
+                            warn("Auto Boss Rush leave failed:", leaveResult)
                             task.wait(2)
+                        else
+                            task.wait(1)
+                            refreshBossRushStatus()
                         end
+                    elseif rushWorkerActive(runId) then
+                        warn("Auto Boss Rush stopped before RushResult appeared.")
+                        task.wait(2)
                     end
                 end
             else
