@@ -2222,40 +2222,33 @@ end)
 -- Keep eating the selected food until the active-food timer is full.
 -- A successful request is followed by a short cooldown, then the timer is
 -- checked again. Failed/rejected requests use a longer retry delay.
-local function parseEatingTimer(value)
+local function getEatingHour(value)
     value = tostring(value or "")
+    local hours = value:match("^(%d+):%d%d:%d%d")
+    if hours then return tonumber(hours) end
 
-    -- The game may display the active timer as MM:SS (for example 49:30)
-    -- instead of HH:MM:SS. Keep the same four-hour refill target.
-    local hours, minutes, seconds = value:match("(%d+):(%d%d):(%d%d)")
-    if hours then
-        hours, minutes, seconds = tonumber(hours), tonumber(minutes), tonumber(seconds)
-        if not hours or not minutes or not seconds or minutes > 59 or seconds > 59 then
-            return nil
-        end
-        return hours * 3600 + minutes * 60 + seconds
+    hours = value:match("(%d+)%s*h")
+    if hours then return tonumber(hours) end
+
+    -- MM:SS means the remaining time is below one hour.
+    if value:match("^%d+:%d%d$") then return 0 end
+    return nil
+end
+
+local function isFoodAvailableOrRefillNeeded(value)
+    value = tostring(value or "")
+    local normalized = value:lower()
+    if normalized:find("no food on", 1, true) then
+        return true
     end
 
-    local mm, ss = value:match("^(%d+):(%d%d)$")
-    if mm then
-        mm, ss = tonumber(mm), tonumber(ss)
-        if not mm or not ss or ss > 59 then return nil end
-        return mm * 60 + ss
-    end
-
-    hours, minutes, seconds = value:match("(%d+)%s*h%D+(%d+)%s*m%D+(%d+)%s*s")
-    if not hours then return nil end
-    hours, minutes, seconds = tonumber(hours), tonumber(minutes), tonumber(seconds)
-    if not hours or not minutes or not seconds or minutes > 59 or seconds > 59 then
-        return nil
-    end
-    return hours * 3600 + minutes * 60 + seconds
+    local hour = getEatingHour(value)
+    return hour ~= nil and hour < 4
 end
 
 local foodEatBusy = false
 local foodEatRetryAt = 0
 local foodEatScheduleId = 0
-local foodEatFullThreshold = 3 * 3600 + 59 * 60 + 55 -- refill below 3:59:55 (timer cap is 4:59:55)
 local ramenRemote = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Ramen")
 
 local function scheduleAutoEatCheck(delaySeconds)
@@ -2274,8 +2267,7 @@ requestAutoEatCheck = function()
         return
     end
 
-    local remaining = parseEatingTimer(nowEatingSourceLabel.Text)
-    if not remaining or remaining > foodEatFullThreshold then return end
+    if not isFoodAvailableOrRefillNeeded(nowEatingSourceLabel.Text) then return end
 
     local waitRemaining = foodEatRetryAt - os.clock()
     if waitRemaining > 0 then
