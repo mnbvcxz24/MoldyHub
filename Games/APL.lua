@@ -1523,6 +1523,7 @@ task.spawn(function()
         local selected = foodByOption[value]
         selectedFoodName = selected and selected.name or nil
         selectedFoodBuff = selected and selected.buff or nil
+        foodEatArmed = true
     end, "FoodBagFilterMenu")
 end)
 
@@ -1594,7 +1595,9 @@ task.spawn(function()
                     end)
                     foodEatBusy = false
 
-                    if not ok or result == false then
+                    local rejected = result == false
+                        or (type(result) == "table" and result.ok == false)
+                    if not ok or rejected then
                         foodEatArmed = true
                         foodEatRetryAt = os.clock() + 10
                         warn("[MoldyHub] Auto eat failed:", result)
