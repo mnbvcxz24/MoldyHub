@@ -1238,60 +1238,33 @@ autoElementalBossTrack.MouseButton1Click:Connect(function()
     setAutoElementalBoss(not autoElementalBossEnabled)
 end)
 
--- Build the filter from the game's own ElemTab_* entries. The suffix is
--- retained as the remote ID (for example, ElemTab_er_statue -> er_statue).
--- If the UI/list has not replicated yet, perform one follow-up scan after 5 seconds.
-task.spawn(function()
-    local function loadElementalBossList()
-        local playerGui = Players.LocalPlayer:FindFirstChildOfClass("PlayerGui")
-        local rollBrawl = playerGui and playerGui:FindFirstChild("RollBrawl")
-        local hud = rollBrawl and rollBrawl:FindFirstChild("HUD")
-        local elemRush = hud and hud:FindFirstChild("ElemRush")
-        local panel = elemRush and elemRush:FindFirstChild("panel")
+-- Hardcoded elemental boss IDs because the game's ElemTab_* entries
+-- are not visible until the player opens the Elemental Boss UI.
+local elementalBossOptions = {
+    "PUCK",
+    "IFRIT",
+    "ADAM",
+    "GUANYIN",
+    "STATUE OF GOD"
+}
 
-        if not panel then
-            return false
-        end
+local elementalBossIdsByName = {
+    ["PUCK"] = "er_puck",
+    ["IFRIT"] = "er_ifrit",
+    ["ADAM"] = "er_adam",
+    ["GUANYIN"] = "er_guanyin",
+    ["STATUE OF GOD"] = "er_statue"
+}
 
-        local options = {"-"}
-        local bossIdsByName = {}
-        for _, tab in ipairs(panel:GetChildren()) do
-            local bossId = string.match(tab.Name, "^ElemTab_(.+)$")
-            if bossId then
-                local tabName = tab:FindFirstChild("TabName")
-                if tabName and tabName:IsA("TextLabel") then
-                    local displayName = tostring(tabName.Text or "")
-                    if displayName ~= "" then
-                        table.insert(options, displayName)
-                        bossIdsByName[displayName] = bossId
-                    end
-                end
-            end
-        end
+local elementalBossFilterOptions = {"-"}
+for _, bossName in ipairs(elementalBossOptions) do
+    table.insert(elementalBossFilterOptions, bossName)
+end
 
-        if #options == 1 then
-            return false
-        end
-
-        elementalBossPicker.Text = "-"
-        attachFilter(elementalBossPicker, options, function(value)
-            selectedElementalBossId = bossIdsByName[value]
-        end, "ElementalBossFilterMenu")
-        return true
-    end
-
-    if loadElementalBossList() then
-        return
-    end
-
-    elementalBossPicker.Text = "Boss list unavailable"
-    task.wait(5)
-
-    -- One retry only for this script run; do not start an indefinite scan loop.
-    if not loadElementalBossList() then
-        elementalBossPicker.Text = "No bosses found"
-    end
-end)
+elementalBossPicker.Text = "-"
+attachFilter(elementalBossPicker, elementalBossFilterOptions, function(value)
+    selectedElementalBossId = elementalBossIdsByName[value]
+end, "ElementalBossFilterMenu")
 
 -- =========================
 -- SECRET BOSS
