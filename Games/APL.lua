@@ -815,7 +815,10 @@ local function acquireAutomation(name, runId)
             AutomationManager.Owner = request
             return true
         end
-        AutomationManager.Changed.Event:Wait()
+        -- Poll briefly instead of waiting on a one-shot event. This avoids
+        -- missing a Changed:Fire() that happens between checking the owner
+        -- and subscribing to Event:Wait(), which could strand a queued worker.
+        task.wait(0.1)
     end
     local index = table.find(AutomationManager.Queue, request)
     if index then table.remove(AutomationManager.Queue, index) end
