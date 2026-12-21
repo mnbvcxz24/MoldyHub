@@ -450,6 +450,18 @@ function MoldyBase.CreateWindow(config)
         main.Size = UDim2.fromOffset(baseWidth * nextScale, baseHeight * nextScale)
         scale.Scale = nextScale
 
+        -- Keep list spacing visually consistent at every scale. UIScale also
+        -- scales UIListLayout padding, so compensate here to prevent oversized
+        -- gaps between cards and sections on larger presets.
+        for _, descendant in ipairs(pageHolder:GetDescendants()) do
+            if descendant:IsA("UIListLayout") then
+                local baseGap = descendant:GetAttribute("MoldyBaseGap")
+                if typeof(baseGap) == "number" then
+                    descendant.Padding = UDim.new(0, baseGap / nextScale)
+                end
+            end
+        end
+
         local floatingScale = floatingToggle:FindFirstChildOfClass("UIScale")
         if floatingScale then floatingScale.Scale = nextScale end
     end
@@ -476,6 +488,7 @@ function MoldyBase.CreateWindow(config)
             Visible = false
         }, pageHolder)
         local pageLayout = addList(page, 0, 12)
+        pageLayout:SetAttribute("MoldyBaseGap", 12)
         local function updatePageCanvas()
             page.CanvasSize = UDim2.new(0, 0, 0, pageLayout.AbsoluteContentSize.Y + 12)
         end
@@ -521,6 +534,7 @@ function MoldyBase.CreateWindow(config)
             sectionTitle.Size = UDim2.new(1, 0, 0, 18)
             local holder = create("Frame", {BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.None}, page)
             local holderLayout = addList(holder, 0, 7)
+            holderLayout:SetAttribute("MoldyBaseGap", 7)
             local function updateHolderHeight()
                 holder.Size = UDim2.new(1, 0, 0, holderLayout.AbsoluteContentSize.Y)
             end
@@ -1997,9 +2011,15 @@ Utility:Toggle({
 
 local UnloadSection = Settings:CreateSection("Script")
 local settingsLayout = Settings.Page:FindFirstChildOfClass("UIListLayout")
-if settingsLayout then settingsLayout.Padding = UDim.new(0, 6) end
+if settingsLayout then
+    settingsLayout.Padding = UDim.new(0, 6)
+    settingsLayout:SetAttribute("MoldyBaseGap", 6)
+end
 local utilityLayout = Utility.Holder:FindFirstChildOfClass("UIListLayout")
-if utilityLayout then utilityLayout.Padding = UDim.new(0, 5) end
+if utilityLayout then
+    utilityLayout.Padding = UDim.new(0, 5)
+    utilityLayout:SetAttribute("MoldyBaseGap", 5)
+end
 
 UnloadSection:Button({
     Name = "Unload Script",
