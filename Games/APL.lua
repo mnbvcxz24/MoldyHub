@@ -1268,6 +1268,7 @@ local function setAutoRaid(value)
                 end, debug.traceback)
 
                 if not ok then
+                    releaseAutomation("Auto Raid", runId)
                     warn("Auto Raid worker crashed; restarting recovery:", err)
                     if autoRaidEnabled and raidRunId == runId then
                         task.wait(2)
@@ -1367,6 +1368,7 @@ local function setAutoElementalBoss(enabled)
         end
 
         task.spawn(function()
+            local workerOk, workerErr = xpcall(function()
             local remotes = ReplicatedStorage:WaitForChild("Remotes")
             local elemRemote = remotes:WaitForChild("Elem")
             local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
@@ -1433,6 +1435,11 @@ local function setAutoElementalBoss(enabled)
                     task.wait(1)
                 end
                 releaseAutomation("Auto Elemental Boss", thisRun)
+            end
+            end, debug.traceback)
+            releaseAutomation("Auto Elemental Boss", thisRun)
+            if not workerOk then
+                warn("Auto Elemental Boss worker stopped:", workerErr)
             end
         end)
     end
@@ -1942,8 +1949,11 @@ do
                 local ok, err = xpcall(function()
                     runAutoBossRush(thisRun)
                 end, debug.traceback)
-                if not ok and rushWorkerActive(thisRun) then
-                    warn("Auto Boss Rush worker stopped:", err)
+                if not ok then
+                    releaseAutomation("Auto Boss Rush", thisRun)
+                    if rushWorkerActive(thisRun) then
+                        warn("Auto Boss Rush worker stopped:", err)
+                    end
                 end
             end)
         end
