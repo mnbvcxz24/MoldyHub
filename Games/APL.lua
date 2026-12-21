@@ -1044,7 +1044,7 @@ local SecretBossCard = create("Frame", {
 corner(SecretBossCard, 9)
 stroke(SecretBossCard, Theme.Border, 0.25)
 
-local secretFightLabel = label(SecretBossCard, "Auto Fight", 12, Theme.Text, Enum.Font.GothamMedium)
+local secretFightLabel = label(SecretBossCard, "Auto Secret Boss", 12, Theme.Text, Enum.Font.GothamMedium)
 secretFightLabel.Position = UDim2.fromOffset(12, 0)
 secretFightLabel.Size = UDim2.new(1, -85, 1, 0)
 
@@ -1486,7 +1486,6 @@ UnloadSection:Button({
             antiAfkConnection = nil
         end
         restoreAntiLag()
-        setAutoSecretFight(false)
 
         Window:Unload()
     end
