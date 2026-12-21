@@ -1416,6 +1416,8 @@ corner(AutoEatFoodCard, 9)
 stroke(AutoEatFoodCard, Theme.Border, 0.25)
 
 -- Live status from the game's NowEating label (may show a timer or text).
+local nowEatingSourceLabel = nil
+
 local nowEatingStatus = create("TextLabel", {
     Name = "NowEatingStatus",
     BackgroundTransparency = 1,
@@ -1439,6 +1441,7 @@ task.spawn(function()
     local pageLayout = panel:WaitForChild("PageLayout")
     local kitchenPage = pageLayout:WaitForChild("KitchenPage")
     local sourceLabel = kitchenPage:WaitForChild("NowEating")
+    nowEatingSourceLabel = sourceLabel
 
     local function refreshNowEating()
         nowEatingStatus.Text = sourceLabel.Text ~= "" and sourceLabel.Text or "-"
@@ -1548,8 +1551,6 @@ local autoEatFoodKnob = create("Frame", {
 corner(autoEatFoodKnob, 20)
 
 autoEatFoodTrack.MouseButton1Click:Connect(function()
-    -- Keep this as a visual placeholder until the food remote and
-    -- server request format are known; no eating request is sent yet.
     autoEatFoodEnabled = not autoEatFoodEnabled
     tween(autoEatFoodTrack, {
         BackgroundColor3 = autoEatFoodEnabled and Theme.Accent or Theme.ToggleOff
@@ -1557,6 +1558,51 @@ autoEatFoodTrack.MouseButton1Click:Connect(function()
     tween(autoEatFoodKnob, {
         Position = autoEatFoodEnabled and UDim2.new(1, -19, 0, 3) or UDim2.fromOffset(3, 3)
     })
+end)
+
+-- Eat the selected food once the active-food timer has dropped by one hour.
+-- The server call is retried only after a failed request; successful eating
+-- rearms after the timer rises above the threshold again.
+local function parseEatingTimer(value)
+    local hours, minutes, seconds = tostring(value):match("(%d+):(%d%d):(%d%d)")
+    if not hours then return nil end
+    hours, minutes, seconds = tonumber(hours), tonumber(minutes), tonumber(seconds)
+    if minutes > 59 or seconds > 59 then return nil end
+    return hours * 3600 + minutes * 60 + seconds
+end
+
+local foodEatArmed = true
+local foodEatBusy = false
+local foodEatRetryAt = 0
+local foodEatThreshold = 3 * 3600 + 59 * 60 + 55
+
+task.spawn(function()
+    local ramenRemote = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Ramen")
+    while true do
+        task.wait(1)
+        if autoEatFoodEnabled and selectedFoodName and selectedFoodName ~= "" and nowEatingSourceLabel then
+            local remaining = parseEatingTimer(nowEatingSourceLabel.Text)
+            if remaining then
+                if remaining > foodEatThreshold then
+                    foodEatArmed = true
+                elseif foodEatArmed and not foodEatBusy and os.clock() >= foodEatRetryAt then
+                    foodEatBusy = true
+                    foodEatArmed = false
+                    local foodId = string.lower(selectedFoodName)
+                    local ok, result = pcall(function()
+                        return ramenRemote:InvokeServer("eat", foodId, false)
+                    end)
+                    foodEatBusy = false
+
+                    if not ok or result == false then
+                        foodEatArmed = true
+                        foodEatRetryAt = os.clock() + 10
+                        warn("[MoldyHub] Auto eat failed:", result)
+                    end
+                end
+            end
+        end
+    end
 end)
 
 -- =========================
