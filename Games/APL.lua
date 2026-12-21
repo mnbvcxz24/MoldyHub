@@ -1708,6 +1708,9 @@ do
     local rushCancelEvent = Instance.new("BindableEvent")
     local watchedSubtitle = nil
     local subtitleConnection = nil
+    -- After a successful leave, the Play tile can temporarily keep its old
+    -- "Beat 10 bosses in a row" text. Do not start another rush from stale UI.
+    local awaitingRushCooldownRefresh = false
 
     local function getRushHud()
         local rollBrawl = playerGui and playerGui:FindFirstChild("RollBrawl")
@@ -1856,7 +1859,15 @@ do
 
         while rushWorkerActive(runId) do
             local state = refreshBossRushStatus()
-            if state == "available" then
+            if awaitingRushCooldownRefresh then
+                -- Keep the Boss Rush worker out of the shared automation lock
+                -- until the UI confirms that the completed run is on cooldown.
+                if state == "cooldown" then
+                    awaitingRushCooldownRefresh = false
+                else
+                    task.wait(2)
+                end
+            elseif state == "available" then
                 if not acquireAutomation("Auto Boss Rush", runId) then break end
                 local startOk, startResult = pcall(function()
                     return rushRemote:InvokeServer("start", "bijuu")
@@ -1894,7 +1905,10 @@ do
                             -- allow the Play tile status to refresh after leaving.
                             task.wait(3)
                             if rushWorkerActive(runId) then
-                                refreshBossRushStatus()
+                                local refreshedState = refreshBossRushStatus()
+                                -- If the subtitle is still stale, block another
+                                -- start until it changes to the Cleared/countdown state.
+                                awaitingRushCooldownRefresh = refreshedState ~= "cooldown"
                             end
                         end
                     elseif rushWorkerActive(runId) then
