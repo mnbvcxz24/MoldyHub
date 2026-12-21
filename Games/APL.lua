@@ -796,7 +796,8 @@ local function attachFilter(picker, options, onSelected, menuName)
         Visible = false,
         ZIndex = 100,
         ClipsDescendants = true
-    }, Window.Main)
+    }, Window.Gui)
+    menu.Active = true
     corner(menu, 7)
     stroke(menu, Theme.Border, 0.1)
 
@@ -811,6 +812,7 @@ local function attachFilter(picker, options, onSelected, menuName)
         ScrollBarImageColor3 = Theme.Muted,
         ScrollingDirection = Enum.ScrollingDirection.Y,
         AutomaticCanvasSize = Enum.AutomaticSize.None,
+        Active = true,
         ZIndex = 101
     }, menu)
 
@@ -832,6 +834,8 @@ local function attachFilter(picker, options, onSelected, menuName)
             AutoButtonColor = false,
             Size = UDim2.new(1, 0, 0, 26),
             LayoutOrder = index,
+            Active = true,
+            Selectable = true,
             ZIndex = 102
         }, list)
         create("UIPadding", {PaddingLeft = UDim.new(0, 10)}, choice)
@@ -848,19 +852,22 @@ local function attachFilter(picker, options, onSelected, menuName)
         -- Recalculate continuously so the popup follows its picker while
         -- the containing ScrollingFrame moves.
         local pickerPosition = picker.AbsolutePosition
-        local windowPosition = Window.Main.AbsolutePosition
         local pickerSize = picker.AbsoluteSize
-        local uiScaleObject = Window.Gui:FindFirstChildOfClass("UIScale")
+        local uiScaleObject = Window.Main:FindFirstChildOfClass("UIScale")
         local uiScale = math.max(uiScaleObject and uiScaleObject.Scale or 1, 0.01)
 
+        -- ScreenGui coordinates use the already-scaled absolute picker bounds.
         menu.Position = UDim2.fromOffset(
-            (pickerPosition.X - windowPosition.X) / uiScale,
-            (pickerPosition.Y - windowPosition.Y + pickerSize.Y + 3) / uiScale
+            pickerPosition.X,
+            pickerPosition.Y + pickerSize.Y + 3
         )
-        menu.Size = UDim2.fromOffset(pickerSize.X / uiScale, math.min(#options * 27, 216))
+        menu.Size = UDim2.fromOffset(
+            pickerSize.X,
+            math.min(#options * 27 * uiScale, 216 * uiScale)
+        )
 
-        -- Hide the menu if its picker has been scrolled completely outside
-        -- the visible window area.
+        -- Hide the menu if its picker has moved outside the visible window.
+        local windowPosition = Window.Main.AbsolutePosition
         local windowSize = Window.Main.AbsoluteSize
         local outsideWindow =
             pickerPosition.X + pickerSize.X <= windowPosition.X
@@ -876,7 +883,7 @@ local function attachFilter(picker, options, onSelected, menuName)
 
     picker.MouseButton1Click:Connect(function()
         local opening = not menu.Visible
-        for _, child in ipairs(Window.Main:GetChildren()) do
+        for _, child in ipairs(Window.Gui:GetChildren()) do
             if child:IsA("Frame") and child.Name:match("FilterMenu$") then
                 child.Visible = false
             end
