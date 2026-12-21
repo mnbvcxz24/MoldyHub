@@ -846,125 +846,11 @@ local autoRaidKnob = create("Frame", {
 }, autoRaidTrack)
 corner(autoRaidKnob, 20)
 
-local secretBossEndSerial = 0
-local secretBossLastWin = nil
-local secretBossToastConnections = {}
-local secretBossFightRequested = false
-local secretBossEndDetected = false
-
-local function disconnectSecretBossToastWatchers()
-    for _, connection in ipairs(secretBossToastConnections) do
-        pcall(function() connection:Disconnect() end)
-    end
-    table.clear(secretBossToastConnections)
-end
-
-local function recordSecretBossToast(text)
-    if not secretBossFightRequested or secretBossEndDetected or type(text) ~= "string" then return end
-    local message = string.upper(text)
-
-    if message:find("SECRET BOSS DEFEATED!", 1, true)
-        or message:find("THE WAVE CARRIES ON", 1, true) then
-        secretBossLastWin = true
-        secretBossEndDetected = true
-        secretBossEndSerial += 1
-    elseif message:find("DEFEATED BY THE SECRET BOSS...", 1, true)
-        or message:find("BACK TO THE LOBBY", 1, true) then
-        secretBossLastWin = false
-        secretBossEndDetected = true
-        secretBossEndSerial += 1
-    end
-end
-
-local function watchSecretBossToastLabel(object, checkInitialText)
-    if not object:IsA("TextLabel") then return end
-
-    local function checkText()
-        recordSecretBossToast(object.Text)
-    end
-
-    table.insert(secretBossToastConnections, object:GetPropertyChangedSignal("Text"):Connect(checkText))
-    if checkInitialText then checkText() end
-end
-
-local function watchSecretBossToastFrame(frame)
-    for _, descendant in ipairs(frame:GetDescendants()) do
-        watchSecretBossToastLabel(descendant, false)
-    end
-    table.insert(secretBossToastConnections, frame.DescendantAdded:Connect(function(object)
-        watchSecretBossToastLabel(object, true)
-    end))
-end
-
-local function startSecretBossToastWatch()
-    disconnectSecretBossToastWatchers()
-
-    local playerGui = Players.LocalPlayer:FindFirstChildOfClass("PlayerGui")
-    local rollBrawl = playerGui and playerGui:FindFirstChild("RollBrawl")
-    local hud = rollBrawl and rollBrawl:FindFirstChild("HUD")
-    if not hud then return end
-
-    local function attachIfToastFrame(object)
-        if object.Name == "Toasts" or object.Name == "QuietToasts" then
-            watchSecretBossToastFrame(object)
-        end
-    end
-
-    for _, descendant in ipairs(hud:GetDescendants()) do
-        attachIfToastFrame(descendant)
-    end
-    table.insert(secretBossToastConnections, hud.DescendantAdded:Connect(attachIfToastFrame))
-end
-
--- The game shows SecretOffer when the Secret Boss can be started.
--- Use that UI signal to send the fight request, then watch result toasts.
-local secretRemote = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Secret")
-
-local function requestSecretBossFight()
-    if not autoRaidEnabled or secretBossFightRequested then return end
-    secretBossFightRequested = true
-
-    task.spawn(function()
-        local ok, result = pcall(function()
-            return secretRemote:InvokeServer("fight")
-        end)
-
-        if ok and type(result) == "table" and result.ok == true then
-            secretBossEndDetected = false
-            secretBossLastWin = nil
-            startSecretBossToastWatch()
-        else
-            secretBossFightRequested = false
-            if not ok then
-                warn("Auto Raid: Secret Boss fight request failed:", result)
-            end
-        end
-    end)
-end
-
-local function watchSecretBossOffer(hud)
-    local function checkOffer(object)
-        if object and object.Name == "SecretOffer" then
-            requestSecretBossFight()
-        end
-    end
-
-    for _, descendant in ipairs(hud:GetDescendants()) do
-        checkOffer(descendant)
-    end
-
-    return hud.DescendantAdded:Connect(checkOffer)
-end
-
-local function waitForRaidResult(runId, startingSecretEndSerial)
+local function waitForRaidResult(runId)
     local player = Players.LocalPlayer
     local playerGui = player:WaitForChild("PlayerGui")
 
     while autoRaidEnabled and raidRunId == runId do
-        if secretBossEndSerial > startingSecretEndSerial then
-            return "secret_end"
-        end
-
         local rollBrawl = playerGui:FindFirstChild("RollBrawl")
         local hud = rollBrawl and rollBrawl:FindFirstChild("HUD")
         local result = hud and hud:FindFirstChild("RaidResult")
@@ -1006,54 +892,63 @@ local function runAutoRaid(runId)
             return
         end
 
-        -- Reset Secret Boss state for this raid. The toast listeners are
-        -- attached only when the game's own fight request returns { ok = true }.
-        secretBossLastWin = nil
-        secretBossFightRequested = false
-        secretBossEndDetected = false
-        local startingSecretEndSerial = secretBossEndSerial
-        disconnectSecretBossToastWatchers()
-        local offerConnection = watchSecretBossOffer(hud)
-
-        local ok, err = pcall(function()
-            settingRemote:FireServer("raidAuto", false)
+        settingRemote:FireServer("raidAuto", false)
+        local createOk, createErr = pcall(function()
             raidRemote:InvokeServer("create", selectedDifficulty, selectedBoss)
-            raidRemote:InvokeServer("start", nil, nil)
         end)
 
-        if not ok then
-            warn("Auto Raid failed:", err)
+        if not createOk then
+            warn("Auto Raid create failed:", createErr)
             task.wait(1)
         else
-            local waitResult = waitForRaidResult(runId, startingSecretEndSerial)
+            -- Retry the start request every 20 seconds until the server confirms
+            -- { ok = true }. Stop recovery immediately once the raid starts.
+            local raidStarted = false
+            while autoRaidEnabled and raidRunId == runId and not raidStarted do
+                local startOk, startResult = pcall(function()
+                    return raidRemote:InvokeServer("start", nil, nil)
+                end)
+
+                if startOk and type(startResult) == "table" and startResult.ok == true then
+                    raidStarted = true
+                    break
+                end
+
+                if not startOk then
+                    warn("Auto Raid start request failed:", startResult)
+                end
+
+                local recoveryElapsed = 0
+                while autoRaidEnabled and raidRunId == runId and recoveryElapsed < 20 do
+                    local step = math.min(0.25, 20 - recoveryElapsed)
+                    task.wait(step)
+                    recoveryElapsed += step
+                end
+            end
+
             if not autoRaidEnabled or raidRunId ~= runId then
                 break
             end
 
-            if offerConnection then offerConnection:Disconnect() end
-
-            if waitResult == "secret_end" then
-                -- The Secret Boss result toast confirms the encounter ended.
-                -- Recreate the selected raid while Auto Raid remains enabled.
-                disconnectSecretBossToastWatchers()
-                secretBossFightRequested = false
-                task.wait(0.5)
-            elseif waitResult == "raid_result" then
-                local backOk = returnToRaidLobby(raidRemote)
-                if backOk then
-                    task.wait(0.5)
-                else
-                    task.wait(1)
+            if raidStarted then
+                local waitResult = waitForRaidResult(runId)
+                if not autoRaidEnabled or raidRunId ~= runId then
+                    break
                 end
-            else
-                break
+
+                if waitResult == "raid_result" then
+                    local backOk = returnToRaidLobby(raidRemote)
+                    if backOk then
+                        task.wait(0.5)
+                    else
+                        task.wait(1)
+                    end
+                else
+                    break
+                end
             end
         end
-        if offerConnection then offerConnection:Disconnect() end
     end
-
-    disconnectSecretBossToastWatchers()
-    secretBossFightRequested = false
 end
 
 local function setAutoRaid(value)
