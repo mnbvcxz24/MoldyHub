@@ -1886,8 +1886,12 @@ do
                             warn("Auto Boss Rush leave failed:", leaveResult)
                             task.wait(2)
                         else
-                            task.wait(1)
-                            refreshBossRushStatus()
+                            -- Let the RushResult screen finish updating and
+                            -- allow the Play tile status to refresh after leaving.
+                            task.wait(3)
+                            if rushWorkerActive(runId) then
+                                refreshBossRushStatus()
+                            end
                         end
                     elseif rushWorkerActive(runId) then
                         warn("Auto Boss Rush stopped before RushResult appeared.")
