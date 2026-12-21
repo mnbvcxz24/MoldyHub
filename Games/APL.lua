@@ -1009,6 +1009,113 @@ end)
 
 
 -- =========================
+-- ELEMENTAL BOSS
+-- =========================
+
+local ElementalBoss = Play:CreateSection("Elemental Boss")
+local selectedElementalBossId = nil
+local autoElementalBossEnabled = false
+
+local ElementalBossCard = create("Frame", {
+    Name = "ElementalBossCard",
+    BackgroundColor3 = Theme.Surface,
+    BorderSizePixel = 0,
+    Size = UDim2.new(1, 0, 0, 82),
+    ClipsDescendants = false
+}, ElementalBoss.Holder)
+corner(ElementalBossCard, 9)
+stroke(ElementalBossCard, Theme.Border, 0.25)
+
+local elementalBossLabel = label(ElementalBossCard, "BOSS", 10, Theme.Muted, Enum.Font.GothamBold)
+elementalBossLabel.Position = UDim2.fromOffset(12, 7)
+elementalBossLabel.Size = UDim2.fromOffset(105, 28)
+
+local elementalBossPicker = button(ElementalBossCard, "Loading bosses...", 10)
+elementalBossPicker.Position = UDim2.new(0, 118, 0, 7)
+elementalBossPicker.Size = UDim2.new(1, -130, 0, 28)
+elementalBossPicker.TextXAlignment = Enum.TextXAlignment.Left
+create("UIPadding", {PaddingLeft = UDim.new(0, 10)}, elementalBossPicker)
+
+local autoElementalBossLabel = label(ElementalBossCard, "Auto Elemental Boss", 12, Theme.Text, Enum.Font.GothamMedium)
+autoElementalBossLabel.Position = UDim2.fromOffset(12, 43)
+autoElementalBossLabel.Size = UDim2.new(1, -85, 0, 30)
+
+local autoElementalBossTrack = create("TextButton", {
+    Name = "AutoElementalBossToggle",
+    Text = "",
+    AutoButtonColor = false,
+    BackgroundColor3 = Theme.ToggleOff,
+    BorderSizePixel = 0,
+    Position = UDim2.new(1, -53, 0, 47),
+    Size = UDim2.fromOffset(39, 22)
+}, ElementalBossCard)
+corner(autoElementalBossTrack, 20)
+
+local autoElementalBossKnob = create("Frame", {
+    BackgroundColor3 = Theme.Text,
+    BorderSizePixel = 0,
+    Position = UDim2.fromOffset(3, 3),
+    Size = UDim2.fromOffset(16, 16)
+}, autoElementalBossTrack)
+corner(autoElementalBossKnob, 20)
+
+local function setAutoElementalBoss(enabled)
+    autoElementalBossEnabled = enabled == true
+    tween(autoElementalBossTrack, {
+        BackgroundColor3 = autoElementalBossEnabled and Theme.Accent or Theme.ToggleOff
+    })
+    tween(autoElementalBossKnob, {
+        Position = autoElementalBossEnabled and UDim2.new(1, -19, 0, 3) or UDim2.fromOffset(3, 3)
+    })
+end
+
+autoElementalBossTrack.MouseButton1Click:Connect(function()
+    setAutoElementalBoss(not autoElementalBossEnabled)
+end)
+
+-- Build the filter from the game's own ElemTab_* entries. The suffix is
+-- retained as the remote ID (for example, ElemTab_er_statue -> er_statue).
+task.spawn(function()
+    local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
+    local rollBrawl = playerGui:WaitForChild("RollBrawl", 15)
+    local hud = rollBrawl and rollBrawl:WaitForChild("HUD", 15)
+    local elemRush = hud and hud:WaitForChild("ElemRush", 15)
+    local panel = elemRush and elemRush:WaitForChild("panel", 15)
+
+    if not panel then
+        elementalBossPicker.Text = "Boss list unavailable"
+        return
+    end
+
+    local options = {"-"}
+    local bossIdsByName = {}
+    for _, tab in ipairs(panel:GetChildren()) do
+        local bossId = string.match(tab.Name, "^ElemTab_(.+)$")
+        if bossId then
+            local tabName = tab:FindFirstChild("TabName")
+            if tabName and tabName:IsA("TextLabel") then
+                local displayName = tostring(tabName.Text or "")
+                if displayName ~= "" then
+                    table.insert(options, displayName)
+                    bossIdsByName[displayName] = bossId
+                end
+            end
+        end
+    end
+
+    if #options == 1 then
+        elementalBossPicker.Text = "No bosses found"
+        return
+    end
+
+    elementalBossPicker.Text = "-"
+    attachFilter(elementalBossPicker, options, function(value)
+        selectedElementalBossId = bossIdsByName[value]
+    end, "ElementalBossFilterMenu")
+end)
+
+
+-- =========================
 -- SECRET BOSS
 -- =========================
 
