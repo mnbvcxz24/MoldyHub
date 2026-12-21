@@ -1731,10 +1731,26 @@ end)
 -- checked again. Failed/rejected requests use a longer retry delay.
 local function parseEatingTimer(value)
     value = tostring(value or "")
+
+    -- The game may display the active timer as MM:SS (for example 49:30)
+    -- instead of HH:MM:SS. Keep the same four-hour refill target.
     local hours, minutes, seconds = value:match("(%d+):(%d%d):(%d%d)")
-    if not hours then
-        hours, minutes, seconds = value:match("(%d+)%s*h%D+(%d+)%s*m%D+(%d+)%s*s")
+    if hours then
+        hours, minutes, seconds = tonumber(hours), tonumber(minutes), tonumber(seconds)
+        if not hours or not minutes or not seconds or minutes > 59 or seconds > 59 then
+            return nil
+        end
+        return hours * 3600 + minutes * 60 + seconds
     end
+
+    local mm, ss = value:match("^(%d+):(%d%d)$")
+    if mm then
+        mm, ss = tonumber(mm), tonumber(ss)
+        if not mm or not ss or ss > 59 then return nil end
+        return mm * 60 + ss
+    end
+
+    hours, minutes, seconds = value:match("(%d+)%s*h%D+(%d+)%s*m%D+(%d+)%s*s")
     if not hours then return nil end
     hours, minutes, seconds = tonumber(hours), tonumber(minutes), tonumber(seconds)
     if not hours or not minutes or not seconds or minutes > 59 or seconds > 59 then
