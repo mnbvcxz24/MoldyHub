@@ -1457,9 +1457,71 @@ autoEatFoodPicker.Position = UDim2.new(0, 118, 0, 27)
 autoEatFoodPicker.Size = UDim2.new(1, -130, 0, 28)
 autoEatFoodPicker.TextXAlignment = Enum.TextXAlignment.Left
 autoEatFoodPicker.TextColor3 = Theme.Muted
-autoEatFoodPicker.Active = false
-autoEatFoodPicker.AutoButtonColor = false
+autoEatFoodPicker.Active = true
+autoEatFoodPicker.AutoButtonColor = true
 create("UIPadding", {PaddingLeft = UDim.new(0, 10)}, autoEatFoodPicker)
+
+local selectedFoodName = nil
+local selectedFoodBuff = nil
+
+local function readFoodField(object)
+    if not object then return "" end
+    if object:IsA("TextLabel") or object:IsA("TextButton") then
+        return object.Text
+    elseif object:IsA("StringValue") or object:IsA("IntValue") or object:IsA("NumberValue") then
+        return tostring(object.Value)
+    end
+    local textObject = object:FindFirstChildWhichIsA("TextLabel", true)
+        or object:FindFirstChildWhichIsA("TextButton", true)
+    if textObject then return textObject.Text end
+    local valueObject = object:FindFirstChildWhichIsA("StringValue", true)
+        or object:FindFirstChildWhichIsA("IntValue", true)
+        or object:FindFirstChildWhichIsA("NumberValue", true)
+    return valueObject and tostring(valueObject.Value) or ""
+end
+
+task.spawn(function()
+    local playerGui = LocalPlayer:WaitForChild("PlayerGui")
+    local rollBrawl = playerGui:WaitForChild("RollBrawl")
+    local hud = rollBrawl:WaitForChild("HUD")
+    local inventory = hud:WaitForChild("Inventory")
+    local panel = inventory:WaitForChild("panel")
+    local pageLayout = panel:WaitForChild("PageLayout")
+    local kitchenPage = pageLayout:WaitForChild("KitchenPage")
+    local pageBag = kitchenPage:WaitForChild("Page_bag")
+    local foodBag = pageBag:WaitForChild("FoodBag")
+    local bagGrid = foodBag:WaitForChild("BagGrid")
+
+    local options = {"-"}
+    local foodByOption = {}
+    for _, foodItem in ipairs(bagGrid:GetChildren()) do
+        local labelObject = foodItem:FindFirstChild("Label")
+        local buffObject = foodItem:FindFirstChild("Buff")
+        if labelObject and buffObject then
+            local foodName = readFoodField(labelObject)
+            local buffText = readFoodField(buffObject)
+            if foodName ~= "" then
+                local displayName = foodName
+                if buffText ~= "" then
+                    displayName = foodName .. " | " .. buffText
+                end
+                if not foodByOption[displayName] then
+                    table.insert(options, displayName)
+                    foodByOption[displayName] = {
+                        name = foodName,
+                        buff = buffText
+                    }
+                end
+            end
+        end
+    end
+
+    attachFilter(autoEatFoodPicker, options, function(value)
+        local selected = foodByOption[value]
+        selectedFoodName = selected and selected.name or nil
+        selectedFoodBuff = selected and selected.buff or nil
+    end, "FoodBagFilterMenu")
+end)
 
 local autoEatFoodLabel = label(AutoEatFoodCard, "Auto eat food", 12, Theme.Text, Enum.Font.GothamMedium)
 autoEatFoodLabel.Position = UDim2.fromOffset(12, 67)
