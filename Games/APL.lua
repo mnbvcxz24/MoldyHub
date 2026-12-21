@@ -120,6 +120,8 @@ end
 
 function MoldyBase.CreateWindow(config)
     config = config or {}
+    local baseWidth = config.Width or 540
+    local baseHeight = config.Height or 370
     local globalConnections = {}
     local function trackGlobal(connection)
         table.insert(globalConnections, connection)
@@ -137,7 +139,7 @@ function MoldyBase.CreateWindow(config)
         Name = "Window",
         AnchorPoint = Vector2.new(0.5, 0.5),
         Position = UDim2.fromScale(0.5, 0.5),
-        Size = UDim2.fromOffset(config.Width or 540, config.Height or 370),
+        Size = UDim2.fromOffset(baseWidth, baseHeight),
         BackgroundColor3 = Theme.Background,
         BorderSizePixel = 0,
         ClipsDescendants = true
@@ -439,8 +441,15 @@ function MoldyBase.CreateWindow(config)
     end
 
     function window:SetScale(value)
-        local nextScale = math.clamp(tonumber(value) or 1, 0.67, 1.34)
+        local nextScale = math.clamp(tonumber(value) or 1, 0.5, 2)
+
+        -- Match the legacy MoldyHub behavior: resize the outer window while
+        -- UIScale scales fixed-size descendants and controls.
+        main.AnchorPoint = Vector2.new(0.5, 0.5)
+        main.Position = UDim2.fromScale(0.5, 0.5)
+        main.Size = UDim2.fromOffset(baseWidth * nextScale, baseHeight * nextScale)
         scale.Scale = nextScale
+
         local floatingScale = floatingToggle:FindFirstChildOfClass("UIScale")
         if floatingScale then floatingScale.Scale = nextScale end
     end
@@ -1759,12 +1768,15 @@ Settings:SetDescription("Performance and convenience options.")
 local Interface = Settings:CreateSection("Interface Scale")
 Interface:Dropdown({
     Name = "UI Scale",
-    Options = {"50%", "75%", "100%"},
-    Default = "75%",
+    Options = {"50%", "75%", "100%", "150%", "200%"},
+    Default = "100%",
     Callback = function(scaleOption)
-        local scalePercent = tonumber(string.gsub(scaleOption, "%%", ""))
+        -- Keep only the first return from gsub; its second return is the
+        -- replacement count and must not be passed as tonumber's base.
+        local numericText = string.gsub(tostring(scaleOption), "%%", "")
+        local scalePercent = tonumber(numericText)
         if scalePercent then
-            Window:SetScale(scalePercent / 75)
+            Window:SetScale(scalePercent / 100)
         end
     end
 })
