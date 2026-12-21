@@ -1008,11 +1008,16 @@ local function waitForVisibleResult(parent, childName, isActive, timeoutSeconds)
         if result.Visible then finish("raid_result") end
     end))
 
-    task.delay(timeoutSeconds, function() finish("timeout") end)
+    if timeoutSeconds then
+        task.delay(timeoutSeconds, function() finish("timeout") end)
+    end
     while not finished and not Runtime.Stopped and isActive() do
         signal.Event:Wait()
     end
-    if not finished then outcome = false end
+    if not finished then
+        finished = true
+        outcome = false
+    end
     for _, connection in ipairs(connections) do connection:Disconnect() end
     signal:Destroy()
     return outcome
@@ -1333,7 +1338,7 @@ local function setAutoElementalBoss(enabled)
                     -- Wait for the result panel through UI events, not polling.
                     waitForVisibleResult(hud, "ElemResult", function()
                         return not Runtime.Stopped and autoElementalBossEnabled and elementalBossRunId == thisRun
-                    end, 300)
+                    end)
 
                     if Runtime.Stopped or not autoElementalBossEnabled or elementalBossRunId ~= thisRun then
                         break
