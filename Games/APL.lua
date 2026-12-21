@@ -1872,7 +1872,8 @@ attachFilter(uiScalePicker, {"50%", "75%", "100%", "150%", "200%"}, function(sca
         Window:SetScale(scalePercent / 100)
     end
 end, "UIScaleFilterMenu")
-register(uiScaleCard, "UI Scale 50% 75% 100% 150% 200%")
+uiScaleCard:SetAttribute("SearchText", normalizeName("UI Scale 50% 75% 100% 150% 200%"))
+table.insert(Interface.Items, uiScaleCard)
 
 local Performance = Settings:CreateSection("Performance")
 Performance:Toggle({
