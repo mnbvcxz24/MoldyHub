@@ -2259,54 +2259,49 @@ local function isFoodAvailableOrRefillNeeded(value)
     return hour ~= nil and hour < 4
 end
 
-local foodEatBusy = false
-local foodEatRetryAt = 0
-local foodEatScheduleId = 0
+local foodEatWorkerRunning = false
 local ramenRemote = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Ramen")
 
-local function scheduleAutoEatCheck(delaySeconds)
-    foodEatScheduleId += 1
-    local scheduleId = foodEatScheduleId
-    task.delay(math.max(delaySeconds or 0, 0), function()
-        if not Runtime.Stopped and scheduleId == foodEatScheduleId and requestAutoEatCheck then
-            requestAutoEatCheck()
-        end
-    end)
-end
-
+-- One persistent worker owns the retry cycle. This prevents a missed timer
+-- event or an overlapping request from ending Auto Eat after its first fire.
 requestAutoEatCheck = function()
-    if Runtime.Stopped or not autoEatFoodEnabled or not selectedFoodName
-        or selectedFoodName == "" or not nowEatingSourceLabel or foodEatBusy then
-        return
-    end
+    if Runtime.Stopped or not autoEatFoodEnabled or foodEatWorkerRunning then return end
 
-    if not isFoodAvailableOrRefillNeeded(nowEatingSourceLabel.Text) then return end
-
-    local waitRemaining = foodEatRetryAt - os.clock()
-    if waitRemaining > 0 then
-        scheduleAutoEatCheck(waitRemaining)
-        return
-    end
-
-    foodEatBusy = true
-    local foodId = string.lower(selectedFoodName)
+    foodEatWorkerRunning = true
     task.spawn(function()
-        local ok, result = pcall(function()
-            return ramenRemote:InvokeServer("eat", foodId, false)
-        end)
-        foodEatBusy = false
+        while not Runtime.Stopped and autoEatFoodEnabled do
+            local foodName = selectedFoodName
+            local sourceLabel = nowEatingSourceLabel
 
-        local rejected = result == false
-            or (type(result) == "table" and result.ok == false)
-        if not ok or rejected then
-            foodEatRetryAt = os.clock() + 10
-            warn("[MoldyHub] Auto eat failed:", result)
-        else
-            foodEatRetryAt = os.clock() + 3
+            if not foodName or foodName == "" or not sourceLabel then
+                task.wait(1)
+            elseif not isFoodAvailableOrRefillNeeded(sourceLabel.Text) then
+                -- The timer is full (4 hours or more); keep watching for a
+                -- later change that makes eating available again.
+                task.wait(1)
+            else
+                local foodId = string.lower(foodName)
+                local ok, result = pcall(function()
+                    return ramenRemote:InvokeServer("eat", foodId, false)
+                end)
+
+                local rejected = result == false
+                    or (type(result) == "table" and result.ok == false)
+                if not ok or rejected then
+                    warn("[MoldyHub] Auto eat failed:", result)
+                    task.wait(10)
+                else
+                    -- Fire again after the cooldown while the timer remains
+                    -- below 4 hours or the label says "No food on".
+                    task.wait(3)
+                end
+            end
         end
 
-        if autoEatFoodEnabled and not Runtime.Stopped then
-            scheduleAutoEatCheck(foodEatRetryAt - os.clock())
+        foodEatWorkerRunning = false
+        -- Restart if it was enabled again while the worker was exiting.
+        if not Runtime.Stopped and autoEatFoodEnabled then
+            requestAutoEatCheck()
         end
     end)
 end
