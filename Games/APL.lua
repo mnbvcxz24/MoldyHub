@@ -764,8 +764,8 @@ difficultyPicker.TextXAlignment = Enum.TextXAlignment.Left
 create("UIPadding", {PaddingLeft = UDim.new(0, 10)}, difficultyPicker)
 
 local function attachFilter(picker, options, onSelected, menuName)
-    -- Keep the popup outside RaidCard/Raid.Holder so parent clipping and
-    -- sibling cards cannot cover the lower options (notably Abyss).
+    -- Parent the popup to the main window, not ScreenGui. This keeps its
+    -- coordinates in the same scaled coordinate space as the picker.
     local menu = create("Frame", {
         Name = menuName,
         BackgroundColor3 = Theme.Input,
@@ -774,7 +774,7 @@ local function attachFilter(picker, options, onSelected, menuName)
         Size = UDim2.fromOffset(180, #options * 27),
         Visible = false,
         ZIndex = 100
-    }, Window.Gui)
+    }, Window.Main)
     corner(menu, 7)
     stroke(menu, Theme.Border, 0.1)
 
@@ -808,27 +808,27 @@ local function attachFilter(picker, options, onSelected, menuName)
 
     picker.MouseButton1Click:Connect(function()
         local opening = not menu.Visible
-        for _, child in ipairs(Window.Gui:GetChildren()) do
+        for _, child in ipairs(Window.Main:GetChildren()) do
             if child:IsA("Frame") and child.Name:match("FilterMenu$") then
                 child.Visible = false
             end
         end
 
         if opening then
-            -- AbsolutePosition/AbsoluteSize are already affected by UIScale.
-            -- ScreenGui child offsets are scaled again, so convert back to
-            -- the GUI's unscaled coordinate space to keep the popup aligned.
-            local position = picker.AbsolutePosition
-            local size = picker.AbsoluteSize
+            -- Both picker and menu are descendants of Window.Main, so use
+            -- their relative screen-space offset. Divide by UIScale once
+            -- because the menu's local offset is scaled with the window.
+            local pickerPosition = picker.AbsolutePosition
+            local windowPosition = Window.Main.AbsolutePosition
+            local pickerSize = picker.AbsoluteSize
             local uiScaleObject = Window.Gui:FindFirstChildOfClass("UIScale")
-            local uiScale = uiScaleObject and uiScaleObject.Scale or 1
-            uiScale = math.max(uiScale, 0.01)
+            local uiScale = math.max(uiScaleObject and uiScaleObject.Scale or 1, 0.01)
 
             menu.Position = UDim2.fromOffset(
-                position.X / uiScale,
-                (position.Y + size.Y + 3) / uiScale
+                (pickerPosition.X - windowPosition.X) / uiScale,
+                (pickerPosition.Y - windowPosition.Y + pickerSize.Y + 3) / uiScale
             )
-            menu.Size = UDim2.fromOffset(size.X / uiScale, #options * 27)
+            menu.Size = UDim2.fromOffset(pickerSize.X / uiScale, #options * 27)
             menu.Visible = true
         end
     end)
