@@ -1363,11 +1363,7 @@ local CodeSection = Misc:CreateSection("Code")
 
 local redeemCodes = {
     "CONTRACTQUEEN",
-    "310KCCU",
-    "200KCCU",
-    "150KCCU",
-    "100KCCU",
-    "50KCCU"
+    "PIXELMAS"
 }
 
 local redeemingCodes = false
