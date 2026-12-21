@@ -1483,6 +1483,54 @@ task.defer(syncAutoSecretFightFromGame)
 local BossRush = Play:CreateSection("Boss Rush")
 local autoBossRushEnabled = false
 
+-- Live Boss Rush availability from the game's mode tile subtitle.
+local BossRushStatusCard = makeRow(BossRush.Holder, 42)
+BossRushStatusCard.Name = "BossRushStatusCard"
+local bossRushStatusTitle = label(BossRushStatusCard, "Status", 11, Theme.Text, Enum.Font.GothamMedium)
+bossRushStatusTitle.Position = UDim2.fromOffset(12, 0)
+bossRushStatusTitle.Size = UDim2.new(0.5, -12, 1, 0)
+local bossRushStatusValue = label(BossRushStatusCard, "Checking...", 11, Theme.Muted, Enum.Font.GothamMedium)
+bossRushStatusValue.Position = UDim2.new(0.5, 0, 0, 0)
+bossRushStatusValue.Size = UDim2.new(0.5, -12, 1, 0)
+bossRushStatusValue.TextXAlignment = Enum.TextXAlignment.Right
+
+task.spawn(function()
+    local playerGui = LocalPlayer:WaitForChild("PlayerGui")
+    local function findBossRushSubtitle()
+        local rollBrawl = playerGui:FindFirstChild("RollBrawl")
+        local hud = rollBrawl and rollBrawl:FindFirstChild("HUD")
+        local hubPlay = hud and hud:FindFirstChild("Hub_play")
+        local panel = hubPlay and hubPlay:FindFirstChild("panel")
+        local modes = panel and panel:FindFirstChild("Modes")
+        local tile = modes and modes:FindFirstChild("Tile_rush")
+        return tile and tile:FindFirstChild("TileSub")
+    end
+
+    while not Runtime.Stopped and BossRushStatusCard.Parent do
+        local subtitle = findBossRushSubtitle()
+        local rawText = subtitle and tostring(subtitle.Text or "") or ""
+        local upperText = string.upper(rawText)
+        local timeText = upperText:match("IN%s+(%d+%s*[HMS])")
+            or upperText:match("IN%s+([%d:]+)")
+        if timeText then
+            bossRushStatusValue.Text = timeText:gsub("%s+", "")
+            bossRushStatusValue.TextColor3 = Theme.Muted
+        elseif rawText ~= "" and (upperText:find("AVAILABLE", 1, true)
+            or upperText:find("READY", 1, true)
+            or upperText:find("BACK", 1, true)) then
+            bossRushStatusValue.Text = "Available"
+            bossRushStatusValue.TextColor3 = Theme.Accent
+        elseif rawText ~= "" then
+            bossRushStatusValue.Text = rawText
+            bossRushStatusValue.TextColor3 = Theme.Muted
+        else
+            bossRushStatusValue.Text = "Unavailable"
+            bossRushStatusValue.TextColor3 = Theme.Muted
+        end
+        task.wait(2)
+    end
+end)
+
 local AutoBossRushCard = create("Frame", {
     Name = "AutoBossRushCard",
     BackgroundColor3 = Theme.Surface,
