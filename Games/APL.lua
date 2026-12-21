@@ -1855,20 +1855,24 @@ Settings:SetDescription("Performance and convenience options.")
 -- Match the legacy MoldyHub scale presets. The window uses a centered
 -- anchor point, so UIScale keeps it centered without manual position shifts.
 local Interface = Settings:CreateSection("Interface Scale")
-Interface:Dropdown({
-    Name = "UI Scale",
-    Options = {"50%", "75%", "100%", "150%", "200%"},
-    Default = "100%",
-    Callback = function(scaleOption)
-        -- Keep only the first return from gsub; its second return is the
-        -- replacement count and must not be passed as tonumber's base.
-        local numericText = string.gsub(tostring(scaleOption), "%%", "")
-        local scalePercent = tonumber(numericText)
-        if scalePercent then
-            Window:SetScale(scalePercent / 100)
-        end
+local uiScaleCard = makeRow(Interface.Holder, 58)
+local uiScaleLabel = label(uiScaleCard, "UI Scale", 11, Theme.Text, Enum.Font.GothamMedium)
+uiScaleLabel.Position = UDim2.fromOffset(13, 0)
+uiScaleLabel.Size = UDim2.new(0.4, 0, 1, 0)
+
+local uiScalePicker = button(uiScaleCard, "100%", 10)
+uiScalePicker.Position = UDim2.new(0.43, 0, 0.5, -15)
+uiScalePicker.Size = UDim2.new(0.54, -10, 0, 30)
+uiScalePicker.TextColor3 = Theme.Muted
+
+attachFilter(uiScalePicker, {"50%", "75%", "100%", "150%", "200%"}, function(scaleOption)
+    local numericText = string.gsub(tostring(scaleOption), "%%", "")
+    local scalePercent = tonumber(numericText)
+    if scalePercent then
+        Window:SetScale(scalePercent / 100)
     end
-})
+end, "UIScaleFilterMenu")
+register(uiScaleCard, "UI Scale 50% 75% 100% 150% 200%")
 
 local Performance = Settings:CreateSection("Performance")
 Performance:Toggle({
