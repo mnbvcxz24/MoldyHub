@@ -194,7 +194,7 @@ function MoldyBase.CreateWindow(config)
         ZIndex = 3
     }, sidebarEdge)
 
-    local brand = create("Frame", {BackgroundTransparency = 1, Position = UDim2.fromOffset(10, 15), Size = UDim2.new(1, -20, 0, 43)}, sidebar)
+    local brand = create("Frame", {BackgroundTransparency = 1, Position = UDim2.fromOffset(10, 15), Size = UDim2.new(1, -20, 0, 55)}, sidebar)
     local logo = create("Frame", {BackgroundColor3 = Theme.Accent, Size = UDim2.fromOffset(27, 27), Position = UDim2.fromOffset(0, 5), BorderSizePixel = 0}, brand)
     corner(logo, 9)
     local logoText = label(logo, "M", 15, Theme.AccentText, Enum.Font.GothamBold)
@@ -205,9 +205,12 @@ function MoldyBase.CreateWindow(config)
     brandText.Size = UDim2.new(1, -35, 0, 21)
     brandText.TextTruncate = Enum.TextTruncate.None
     local brandSub = label(brand, config.GameName or config.Subtitle or "Universal interface", 10, Theme.Muted)
-    brandSub.Position = UDim2.fromOffset(35, 21)
-    brandSub.Size = UDim2.new(1, -35, 0, 16)
+    brandSub.Position = UDim2.fromOffset(35, 20)
+    brandSub.Size = UDim2.new(1, -35, 0, 15)
     brandSub.TextTruncate = Enum.TextTruncate.AtEnd
+    local brandVersion = label(brand, "v1.0", 9, Theme.Muted)
+    brandVersion.Position = UDim2.fromOffset(35, 35)
+    brandVersion.Size = UDim2.new(1, -35, 0, 13)
 
     local search = create("TextBox", {
         Name = "Search",
