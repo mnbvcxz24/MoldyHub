@@ -1539,17 +1539,22 @@ task.spawn(function()
 
     while not Runtime.Stopped and BossRushCard.Parent do
         local subtitle = findBossRushSubtitle()
-        local rawText = subtitle and tostring(subtitle.Text or "") or ""
-        local upperText = string.upper(rawText)
-        local timeText = upperText:match("IN%s+(%d+%s*[HMS])")
-            or upperText:match("IN%s+([%d:]+)")
-        if timeText then
-            bossRushStatusValue.Text = timeText:gsub("%s+", "")
+        if not subtitle then
+            bossRushStatusValue.Text = "Open Play first"
             bossRushStatusValue.TextColor3 = Theme.Muted
         else
-            -- No countdown means Boss Rush is available.
-            bossRushStatusValue.Text = "Available"
-            bossRushStatusValue.TextColor3 = Theme.Accent
+            local rawText = tostring(subtitle.Text or "")
+            local upperText = string.upper(rawText)
+            local timeText = upperText:match("IN%s+(%d+%s*[HMS])")
+                or upperText:match("IN%s+([%d:]+)")
+            if timeText then
+                bossRushStatusValue.Text = timeText:gsub("%s+", "")
+                bossRushStatusValue.TextColor3 = Theme.Muted
+            else
+                -- An existing Boss Rush tile without a countdown is available.
+                bossRushStatusValue.Text = "Available"
+                bossRushStatusValue.TextColor3 = Theme.Accent
+            end
         end
         task.wait(2)
     end
