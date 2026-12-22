@@ -178,7 +178,7 @@ function MoldyBase.CreateWindow(config)
     brandSub.Position = UDim2.fromOffset(35, 20)
     brandSub.Size = UDim2.new(1, -35, 0, 15)
     brandSub.TextTruncate = Enum.TextTruncate.AtEnd
-    local brandVersion = label(brand, "v1.0", 9, Theme.Muted)
+    local brandVersion = label(brand, "v1.1", 9, Theme.Muted)
     brandVersion.Position = UDim2.fromOffset(35, 35)
     brandVersion.Size = UDim2.new(1, -35, 0, 13)
 
@@ -396,7 +396,7 @@ function MoldyBase.CreateWindow(config)
     end
 
     function window:SetScale(value)
-        scale.Scale = math.clamp(tonumber(value) or 1, 0.7, 1.2)
+        scale.Scale = math.clamp(tonumber(value) or 1, 0.7, 2)
     end
 
     function window:CreateTab(name, icon)
@@ -703,7 +703,7 @@ local Appearance = Settings:CreateSection("Appearance")
 Appearance:Slider({
     Name = "UI scale",
     Min = 0.7,
-    Max = 1.2,
+    Max = 2,
     Default = 1,
     Callback = function(value)
         Window:SetScale(value)
