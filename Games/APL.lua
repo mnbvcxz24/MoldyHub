@@ -253,7 +253,12 @@ function MoldyBase.CreateWindow(config)
 
     local top = create("Frame", {BackgroundTransparency = 1, Position = UDim2.fromOffset(18, 12), Size = UDim2.new(1, -36, 0, 52), Active = true}, content)
     local pageTitle = label(top, "Welcome", 18, Theme.Text, Enum.Font.GothamBold)
-    pageTitle.Size = UDim2.new(1, -8, 0, 25)
+    pageTitle.Size = UDim2.new(0.48, -8, 0, 25)
+    local pageStatus = label(top, "Status - Idle", 10, Theme.Muted, Enum.Font.GothamMedium)
+    pageStatus.Position = UDim2.new(0.48, 0, 0, 1)
+    pageStatus.Size = UDim2.new(0.52, 0, 0, 23)
+    pageStatus.TextXAlignment = Enum.TextXAlignment.Right
+    pageStatus.TextTruncate = Enum.TextTruncate.AtEnd
 
     local pageHolder = create("Frame", {
         Name = "Pages",
@@ -369,9 +374,14 @@ function MoldyBase.CreateWindow(config)
         ActiveTab = nil,
         _search = search,
         _pageTitle = pageTitle,
+        _pageStatus = pageStatus,
         _pageHolder = pageHolder,
         _nav = nav
     }
+
+    function window:SetStatus(value)
+        pageStatus.Text = "Status - " .. tostring(value or "Idle")
+    end
 
     -- Drag the window by its top header. The floating M button remains
     -- available to restore the window after hiding it.
@@ -817,6 +827,20 @@ local function acquireAutomation(name, runId)
         if not AutomationManager.Owner and AutomationManager.Queue[1] == request then
             table.remove(AutomationManager.Queue, 1)
             AutomationManager.Owner = request
+            if name == "Auto Raid" then
+                Window:SetStatus("Raiding (" .. tostring(selectedBoss or "Unknown") .. ")")
+            elseif name == "Auto Boss Rush" then
+                Window:SetStatus("Boss Rush")
+            elseif name == "Auto Elemental Boss" then
+                local bossNames = {
+                    er_puck = "PUCK",
+                    er_ifrit = "IFRIT",
+                    er_adam = "ADAM",
+                    er_guanyin = "GUANYIN",
+                    er_statue = "STATUE OF GOD"
+                }
+                Window:SetStatus("Elemental Boss (" .. tostring(bossNames[selectedElementalBossId] or "Unknown") .. ")")
+            end
             return true
         end
         -- Poll briefly instead of waiting on a one-shot event. This avoids
@@ -833,6 +857,7 @@ local function releaseAutomation(name, runId)
     local owner = AutomationManager.Owner
     if owner and owner.Name == name and owner.RunId == runId then
         AutomationManager.Owner = nil
+        Window:SetStatus("Idle")
         AutomationManager.Changed:Fire()
     end
 end
@@ -842,6 +867,7 @@ end
 table.insert(Runtime.Cleanup, function()
     table.clear(AutomationManager.Queue)
     AutomationManager.Owner = nil
+    Window:SetStatus("Idle")
     AutomationManager.Changed:Fire()
     AutomationManager.Changed:Destroy()
 end)
