@@ -1977,6 +1977,9 @@ do
                                 -- If the subtitle is still stale, block another
                                 -- start until it changes to the Cleared/countdown state.
                                 awaitingRushCooldownRefresh = refreshedState ~= "cooldown"
+                                -- Keep the shared automation lock briefly after
+                                -- Boss Rush so Auto Raid cannot restart immediately.
+                                task.wait(2)
                             end
                         end
                     elseif rushWorkerActive(runId) then
