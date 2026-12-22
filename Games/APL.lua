@@ -208,7 +208,7 @@ function MoldyBase.CreateWindow(config)
     brandSub.Position = UDim2.fromOffset(35, 20)
     brandSub.Size = UDim2.new(1, -35, 0, 15)
     brandSub.TextTruncate = Enum.TextTruncate.AtEnd
-    local brandVersion = label(brand, "v1.0", 9, Theme.Muted)
+    local brandVersion = label(brand, "v1.1", 9, Theme.Muted)
     brandVersion.Position = UDim2.fromOffset(35, 35)
     brandVersion.Size = UDim2.new(1, -35, 0, 13)
 
@@ -2557,14 +2557,14 @@ uiScalePicker.Position = UDim2.new(0.43, 0, 0.5, -15)
 uiScalePicker.Size = UDim2.new(0.54, -10, 0, 30)
 uiScalePicker.TextColor3 = Theme.Muted
 
-attachFilter(uiScalePicker, {"50%", "75%", "100%", "150%", "200%"}, function(scaleOption)
+attachFilter(uiScalePicker, {"50%", "75%", "100%", "125%", "150%", "200%"}, function(scaleOption)
     local numericText = string.gsub(tostring(scaleOption), "%%", "")
     local scalePercent = tonumber(numericText)
     if scalePercent then
         Window:SetScale(scalePercent / 100)
     end
 end, "UIScaleFilterMenu")
-uiScaleCard:SetAttribute("SearchText", normalizeName("UI Scale 50% 75% 100% 150% 200%"))
+uiScaleCard:SetAttribute("SearchText", normalizeName("UI Scale 50% 75% 100% 125% 150% 200%"))
 table.insert(Interface.Items, uiScaleCard)
 
 local Performance = Settings:CreateSection("Performance")
