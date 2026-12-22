@@ -1887,7 +1887,7 @@ do
 
     local function waitForRushStage(runId, requireChoiceCycle, timeoutSeconds)
         local hud = getRushHud()
-        if not hud then return nil end
+        if not hud then return "timeout" end
 
         local choice = hud:FindFirstChild("RushChoice")
         local result = hud:FindFirstChild("RushResult")
@@ -2009,6 +2009,7 @@ do
                         if not continueOk then
                             warn("Auto Boss Rush continue failed:", continueResult)
                             task.wait(2)
+                            stage = "timeout"
                             break
                         end
 
