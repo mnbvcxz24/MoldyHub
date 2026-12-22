@@ -1941,7 +1941,7 @@ do
 
         -- A stage must make progress within the watchdog window. Return a
         -- distinct timeout result so the caller can try mode recovery first.
-        task.delay(timeoutSeconds or 180, function() finish("timeout") end)
+        task.delay(timeoutSeconds or 20, function() finish("timeout") end)
         inspect()
         local stage = signal.Event:Wait()
 
@@ -1979,7 +1979,7 @@ do
                     warn("Auto Boss Rush start failed:", startResult)
                     task.wait(2)
                 elseif rushWorkerActive(runId) then
-                    local stage = waitForRushStage(runId, false, 180)
+                    local stage = waitForRushStage(runId, false, 20)
 
                     -- First-level recovery: if the choice panel is still open,
                     -- advance it once and give the next stage a shorter window.
@@ -1995,7 +1995,7 @@ do
                                 return rushRemote:InvokeServer("continue")
                             end)
                             if recoveryOk then
-                                stage = waitForRushStage(runId, true, 90)
+                                stage = waitForRushStage(runId, true, 20)
                             else
                                 warn("Auto Boss Rush stage recovery failed:", recoveryErr)
                             end
@@ -2016,7 +2016,7 @@ do
                         if not rushWorkerActive(runId) then break end
                         -- Each continue advances one boss. Keep waiting for the
                         -- next RushChoice; do not assume a fixed number of rounds.
-                        stage = waitForRushStage(runId, true, 180)
+                        stage = waitForRushStage(runId, true, 20)
                     end
 
                     if stage == "result" and rushWorkerActive(runId) then
