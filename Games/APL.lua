@@ -2375,39 +2375,8 @@ requestAutoEatCheck = function()
                     return ramenRemote:InvokeServer("eat", foodId, false)
                 end)
 
-                local function describeAutoEatResult(value, depth, seen)
-                    depth = depth or 0
-                    seen = seen or {}
-                    if type(value) ~= "table" then
-                        return tostring(value)
-                    end
-                    if seen[value] then return "<cycle>" end
-                    if depth >= 3 then return "{...}" end
-                    seen[value] = true
-                    local parts = {}
-                    for key, item in pairs(value) do
-                        local rendered
-                        if type(item) == "table" then
-                            rendered = describeAutoEatResult(item, depth + 1, seen)
-                        else
-                            rendered = tostring(item)
-                        end
-                        table.insert(parts, tostring(key) .. "=" .. rendered)
-                    end
-                    seen[value] = nil
-                    table.sort(parts)
-                    return "{" .. table.concat(parts, ", ") .. "}"
-                end
-
-                local rejected = result == false
-                    or (type(result) == "table" and (
-                        result.ok == false
-                        or result.success == false
-                        or result.Success == false
-                    ))
-                if not ok or rejected then
-                    local details = describeAutoEatResult(result)
-                    warn("[MoldyHub] Auto eat failed for " .. tostring(foodName) .. ": " .. details)
+                if not ok then
+                    warn("[MoldyHub] Auto eat request error:", result)
                     task.wait(10)
                 else
                     -- Fire again after the cooldown while the timer remains
