@@ -795,6 +795,9 @@ local autoElementalBossEnabled = false
 local elementalBossRunId = 0
 local autoBossRushEnabled = false
 local rushRunId = 0
+-- After a stalled run is recovered, pause Boss Rush without holding the
+-- shared lock so Auto Raid can take the next available turn.
+local rushRetryAfter = 0
 
 local AutomationManager = {
     Owner = nil,
@@ -1882,7 +1885,7 @@ do
         return not Runtime.Stopped and autoBossRushEnabled and rushRunId == runId
     end
 
-    local function waitForRushStage(runId, requireChoiceCycle)
+    local function waitForRushStage(runId, requireChoiceCycle, timeoutSeconds)
         local hud = getRushHud()
         if not hud then return nil end
 
@@ -1936,7 +1939,9 @@ do
             finish(nil)
         end))
 
-        task.delay(600, function() finish(nil) end)
+        -- A stage must make progress within the watchdog window. Return a
+        -- distinct timeout result so the caller can try mode recovery first.
+        task.delay(timeoutSeconds or 180, function() finish("timeout") end)
         inspect()
         local stage = signal.Event:Wait()
 
@@ -1961,6 +1966,10 @@ do
                 else
                     task.wait(2)
                 end
+            elseif os.clock() < rushRetryAfter then
+                -- Do not queue for the shared lock during stuck-recovery
+                -- backoff; Auto Raid and Elemental Boss remain free to run.
+                task.wait(math.min(2, math.max(0.1, rushRetryAfter - os.clock())))
             elseif state == "available" then
                 if not acquireAutomation("Auto Boss Rush", runId) then break end
                 local startOk, startResult = pcall(function()
@@ -1970,7 +1979,29 @@ do
                     warn("Auto Boss Rush start failed:", startResult)
                     task.wait(2)
                 elseif rushWorkerActive(runId) then
-                    local stage = waitForRushStage(runId, false)
+                    local stage = waitForRushStage(runId, false, 180)
+
+                    -- First-level recovery: if the choice panel is still open,
+                    -- advance it once and give the next stage a shorter window.
+                    -- This avoids abandoning a run just because one UI event was missed.
+                    if stage == "timeout" and rushWorkerActive(runId) then
+                        local hud = getRushHud()
+                        local choice = hud and hud:FindFirstChild("RushChoice")
+                        local result = hud and hud:FindFirstChild("RushResult")
+                        if result and result.Visible then
+                            stage = "result"
+                        elseif choice and choice.Visible then
+                            local recoveryOk, recoveryErr = pcall(function()
+                                return rushRemote:InvokeServer("continue")
+                            end)
+                            if recoveryOk then
+                                stage = waitForRushStage(runId, true, 90)
+                            else
+                                warn("Auto Boss Rush stage recovery failed:", recoveryErr)
+                            end
+                        end
+                    end
+
                     while stage == "choice" and rushWorkerActive(runId) do
                         local continueOk, continueResult = pcall(function()
                             return rushRemote:InvokeServer("continue")
@@ -1984,7 +2015,7 @@ do
                         if not rushWorkerActive(runId) then break end
                         -- Each continue advances one boss. Keep waiting for the
                         -- next RushChoice; do not assume a fixed number of rounds.
-                        stage = waitForRushStage(runId, true)
+                        stage = waitForRushStage(runId, true, 180)
                     end
 
                     if stage == "result" and rushWorkerActive(runId) then
@@ -2007,6 +2038,38 @@ do
                                 -- Boss Rush so Auto Raid cannot restart immediately.
                                 task.wait(2)
                             end
+                        end
+                    elseif stage == "timeout" and rushWorkerActive(runId) then
+                        -- Second-level stuck recovery: try to leave the stalled
+                        -- session twice. Releasing the lock below lets Auto Raid
+                        -- proceed while Boss Rush waits before its next attempt.
+                        warn("Auto Boss Rush is stuck; attempting session recovery.")
+                        local recovered = false
+                        for attempt = 1, 2 do
+                            if not rushWorkerActive(runId) then break end
+                            local leaveOk, leaveResult = pcall(function()
+                                return rushRemote:InvokeServer("leave")
+                            end)
+                            if leaveOk and not (type(leaveResult) == "table" and leaveResult.ok == false) then
+                                recovered = true
+                                break
+                            end
+                            if not leaveOk then
+                                warn("Auto Boss Rush recovery leave failed:", leaveResult)
+                            end
+                            if attempt < 2 then task.wait(2) end
+                        end
+
+                        if recovered then
+                            task.wait(3)
+                            if rushWorkerActive(runId) then
+                                refreshBossRushStatus()
+                                rushRetryAfter = os.clock() + 60
+                                warn("Auto Boss Rush recovered; yielding to other automations for 60 seconds.")
+                            end
+                        else
+                            rushRetryAfter = os.clock() + 120
+                            warn("Auto Boss Rush recovery could not clear the session; backing off for 120 seconds.")
                         end
                     elseif rushWorkerActive(runId) then
                         warn("Auto Boss Rush stopped before RushResult appeared.")
