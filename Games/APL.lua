@@ -1221,8 +1221,8 @@ local function runAutoRaid(runId)
 
             if raidStarted then
                 -- Do not let a missing/stuck result panel freeze Auto Raid forever.
-                -- Five minutes is a safety timeout for a raid that never reports completion.
-                local waitResult = waitForRaidResult(runId, 300)
+                -- A raid normally finishes in about a minute; recover if no result appears within 60 seconds.
+                local waitResult = waitForRaidResult(runId, 60)
                 if Runtime.Stopped or not autoRaidEnabled or raidRunId ~= runId then
                     releaseAutomation("Auto Raid", runId)
                     break
@@ -1941,7 +1941,7 @@ do
 
         -- A stage must make progress within the watchdog window. Return a
         -- distinct timeout result so the caller can try mode recovery first.
-        task.delay(timeoutSeconds or 20, function() finish("timeout") end)
+        task.delay(timeoutSeconds or 60, function() finish("timeout") end)
         inspect()
         local stage = signal.Event:Wait()
 
@@ -1979,7 +1979,7 @@ do
                     warn("Auto Boss Rush start failed:", startResult)
                     task.wait(2)
                 elseif rushWorkerActive(runId) then
-                    local stage = waitForRushStage(runId, false, 20)
+                    local stage = waitForRushStage(runId, false, 60)
 
                     -- First-level recovery: if the choice panel is still open,
                     -- advance it once and give the next stage a shorter window.
@@ -1995,7 +1995,7 @@ do
                                 return rushRemote:InvokeServer("continue")
                             end)
                             if recoveryOk then
-                                stage = waitForRushStage(runId, true, 20)
+                                stage = waitForRushStage(runId, true, 60)
                             else
                                 warn("Auto Boss Rush stage recovery failed:", recoveryErr)
                             end
