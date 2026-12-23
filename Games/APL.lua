@@ -499,13 +499,29 @@ function MoldyBase.CreateWindow(config)
         if floatingScale then floatingScale.Scale = nextScale end
     end
 
-    function window:CreateTab(name, icon)
-        local tabButton = button(nav, (icon and (icon .. "   ") or "") .. name, 11)
+    function window:CreateTab(name)
+        local tabButton = button(nav, "", 11)
         tabButton.TextXAlignment = Enum.TextXAlignment.Left
         tabButton.TextColor3 = Theme.Muted
         tabButton.BackgroundTransparency = 1
         tabButton.Size = UDim2.new(1, 0, 0, 34)
-        create("UIPadding", {PaddingLeft = UDim.new(0, 11)}, tabButton)
+
+        -- Compact initial badge matching the MoldyHub "M" logo.
+        local initialBadge = create("Frame", {
+            Name = "TabInitialBadge",
+            BackgroundColor3 = Theme.Accent,
+            BorderSizePixel = 0,
+            Position = UDim2.fromOffset(7, 6),
+            Size = UDim2.fromOffset(22, 22)
+        }, tabButton)
+        corner(initialBadge, 6)
+        local initialText = label(initialBadge, string.upper(string.sub(tostring(name or " "), 1, 1)), 12, Theme.AccentText, Enum.Font.GothamBold)
+        initialText.Size = UDim2.fromScale(1, 1)
+        initialText.TextXAlignment = Enum.TextXAlignment.Center
+
+        local tabName = label(tabButton, name, 11, Theme.Muted, Enum.Font.GothamMedium)
+        tabName.Position = UDim2.fromOffset(37, 0)
+        tabName.Size = UDim2.new(1, -43, 1, 0)
         local indicator = create("Frame", {BackgroundColor3 = Theme.Accent, BorderSizePixel = 0, Size = UDim2.new(0, 3, 0, 18), Position = UDim2.new(0, -9, 0.5, -9), Visible = false}, tabButton)
         corner(indicator, 3)
 
@@ -777,7 +793,8 @@ local Window = MoldyBase.CreateWindow({
     Scale = 1
 })
 
-local Play = Window:CreateTab("Play", "⚔")
+local Play = Window:CreateTab("Play")
+local PixelMas = Window:CreateTab("PixelMas")
 
 local Raid = Play:CreateSection("Raid")
 
@@ -2147,7 +2164,7 @@ end
 -- BAG
 -- =========================
 
-local Bag = Window:CreateTab("Bag", "▣")
+local Bag = Window:CreateTab("Bag")
 local Kitchen = Bag:CreateSection("Kitchen")
 
 -- UI scaffold for Auto Eat Food. The filter stays blank until the
@@ -2503,7 +2520,7 @@ end)
 -- MISC
 -- =========================
 
-local Misc = Window:CreateTab("Misc", "≡")
+local Misc = Window:CreateTab("Misc")
 local CodeSection = Misc:CreateSection("Code")
 
 local redeemCodes = {
@@ -2632,7 +2649,7 @@ end
 -- SETTINGS
 -- =========================
 
-local Settings = Window:CreateTab("Settings", "⚙")
+local Settings = Window:CreateTab("Settings")
 Settings:SetDescription("Performance and convenience options.")
 
 -- Match the legacy MoldyHub scale presets. The window uses a centered
