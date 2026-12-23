@@ -506,16 +506,30 @@ function MoldyBase.CreateWindow(config)
         tabButton.BackgroundTransparency = 1
         tabButton.Size = UDim2.new(1, 0, 0, 34)
 
-        -- Compact initial badge matching the MoldyHub "M" logo.
+        -- PixelMas uses a festive Christmas palette; other tabs keep the standard theme.
+        local isPixelMas = tostring(name) == "PixelMas"
+        local badgeColor = isPixelMas and Color3.fromRGB(22, 112, 65) or Theme.Accent
+        local badgeTextColor = isPixelMas and Color3.fromRGB(255, 215, 105) or Theme.AccentText
         local initialBadge = create("Frame", {
             Name = "TabInitialBadge",
-            BackgroundColor3 = Theme.Accent,
+            BackgroundColor3 = badgeColor,
             BorderSizePixel = 0,
             Position = UDim2.fromOffset(7, 6),
             Size = UDim2.fromOffset(22, 22)
         }, tabButton)
         corner(initialBadge, 6)
-        local initialText = label(initialBadge, string.upper(string.sub(tostring(name or " "), 1, 1)), 12, Theme.AccentText, Enum.Font.GothamBold)
+        if isPixelMas then
+            local festiveStroke = create("UIStroke", {Color = Color3.fromRGB(190, 45, 55), Thickness = 1.5}, initialBadge)
+            local ornament = create("Frame", {
+                Name = "ChristmasAccent",
+                BackgroundColor3 = Color3.fromRGB(205, 45, 55),
+                BorderSizePixel = 0,
+                Position = UDim2.new(1, -5, 0, -2),
+                Size = UDim2.fromOffset(6, 6)
+            }, initialBadge)
+            corner(ornament, 6)
+        end
+        local initialText = label(initialBadge, string.upper(string.sub(tostring(name or " "), 1, 1)), 12, badgeTextColor, Enum.Font.GothamBold)
         initialText.Size = UDim2.fromScale(1, 1)
         initialText.TextXAlignment = Enum.TextXAlignment.Center
 
