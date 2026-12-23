@@ -2016,7 +2016,7 @@ do
                         if not rushWorkerActive(runId) then break end
                         -- Each continue advances one boss. Keep waiting for the
                         -- next RushChoice; do not assume a fixed number of rounds.
-                        stage = waitForRushStage(runId, true, 20)
+                        stage = waitForRushStage(runId, true, 60)
                     end
 
                     if stage == "result" and rushWorkerActive(runId) then
