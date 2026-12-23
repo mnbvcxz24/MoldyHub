@@ -399,13 +399,29 @@ function MoldyBase.CreateWindow(config)
         scale.Scale = math.clamp(tonumber(value) or 1, 0.7, 2)
     end
 
-    function window:CreateTab(name, icon)
-        local tabButton = button(nav, (icon and (icon .. "   ") or "") .. name, 11)
+    function window:CreateTab(name)
+        local tabButton = button(nav, "", 11)
         tabButton.TextXAlignment = Enum.TextXAlignment.Left
         tabButton.TextColor3 = Theme.Muted
         tabButton.BackgroundTransparency = 1
         tabButton.Size = UDim2.new(1, 0, 0, 34)
-        create("UIPadding", {PaddingLeft = UDim.new(0, 11)}, tabButton)
+
+        -- Compact initial badge matching the MoldyHub "M" logo.
+        local initialBadge = create("Frame", {
+            Name = "TabInitialBadge",
+            BackgroundColor3 = Theme.Accent,
+            BorderSizePixel = 0,
+            Position = UDim2.fromOffset(7, 6),
+            Size = UDim2.fromOffset(22, 22)
+        }, tabButton)
+        corner(initialBadge, 6)
+        local initialText = label(initialBadge, string.upper(string.sub(tostring(name or " "), 1, 1)), 12, Theme.AccentText, Enum.Font.GothamBold)
+        initialText.Size = UDim2.fromScale(1, 1)
+        initialText.TextXAlignment = Enum.TextXAlignment.Center
+
+        local tabName = label(tabButton, name, 11, Theme.Muted, Enum.Font.GothamMedium)
+        tabName.Position = UDim2.fromOffset(37, 0)
+        tabName.Size = UDim2.new(1, -43, 1, 0)
         local indicator = create("Frame", {BackgroundColor3 = Theme.Accent, BorderSizePixel = 0, Size = UDim2.new(0, 3, 0, 18), Position = UDim2.new(0, -9, 0.5, -9), Visible = false}, tabButton)
         corner(indicator, 3)
 
