@@ -2737,8 +2737,8 @@ Performance:Toggle({
 
 local Utility = Settings:CreateSection("Utilities")
 
--- Anti-AFK follows Infinite Yield's Idled-event approach, but keeps
--- the connection scoped to this toggle so it can be cleanly disabled.
+-- Anti-AFK uses VirtualUser on the idle event. VirtualInputManager mouse
+-- injection can be blocked by some executors, leaving the toggle ON but ineffective.
 local antiAfkConnection
 Utility:Toggle({
     Name = "AntiAfk",
@@ -2751,12 +2751,12 @@ Utility:Toggle({
 
         if enabled then
             local Players = game:GetService("Players")
+            local VirtualUser = game:GetService("VirtualUser")
             local player = Players.LocalPlayer
             antiAfkConnection = player.Idled:Connect(function()
                 pcall(function()
-                    local VirtualInputManager = game:GetService("VirtualInputManager")
-                    VirtualInputManager:SendMouseButtonEvent(0, 0, 0, true, game, 0)
-                    VirtualInputManager:SendMouseButtonEvent(0, 0, 0, false, game, 0)
+                    VirtualUser:CaptureController()
+                    VirtualUser:ClickButton2(Vector2.new(0, 0))
                 end)
             end)
         end
