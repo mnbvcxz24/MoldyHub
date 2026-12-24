@@ -810,6 +810,31 @@ local Window = MoldyBase.CreateWindow({
 local Play = Window:CreateTab("Play")
 local PixelMas = Window:CreateTab("PixelMas")
 
+-- Only automations registered here are stopped by the Play tab's Stop All button.
+-- Secret Boss and Food are deliberately excluded.
+local stopAllHandlers = {}
+local StopAllSection = Play:CreateSection("Automation Control")
+local stopAllButton = create("TextButton", {
+    Name = "StopAllAutomationButton",
+    Text = "STOP ALL AUTOMATION",
+    TextColor3 = Color3.fromRGB(255, 245, 245),
+    TextSize = 12,
+    Font = Enum.Font.GothamBold,
+    BackgroundColor3 = Color3.fromRGB(155, 43, 49),
+    BorderSizePixel = 0,
+    AutoButtonColor = true,
+    Size = UDim2.new(0.97, 0, 0, 38)
+}, StopAllSection.Holder)
+corner(stopAllButton, 8)
+stroke(stopAllButton, Color3.fromRGB(205, 75, 80), 0.2)
+stopAllButton.MouseButton1Click:Connect(function()
+    for _, stopHandler in ipairs(stopAllHandlers) do
+        local ok, err = pcall(stopHandler)
+        if not ok then warn("[MoldyHub] Stop All handler failed:", err) end
+    end
+    Window:Notify("Automation", "All supported automations stopped. Secret Boss and Food were left unchanged.", 3)
+end)
+
 local Raid = Play:CreateSection("Raid")
 
 local Players = game:GetService("Players")
@@ -1362,6 +1387,9 @@ autoRaidControl = {
 autoRaidTrack.MouseButton1Click:Connect(function()
     setAutoRaid(not autoRaidEnabled)
 end)
+table.insert(stopAllHandlers, function()
+    if autoRaidEnabled then setAutoRaid(false) end
+end)
 
 
 -- =========================
@@ -1514,6 +1542,9 @@ end
 
 autoElementalBossTrack.MouseButton1Click:Connect(function()
     setAutoElementalBoss(not autoElementalBossEnabled)
+end)
+table.insert(stopAllHandlers, function()
+    if autoElementalBossEnabled then setAutoElementalBoss(false) end
 end)
 
 -- Hardcoded elemental boss IDs because the game's ElemTab_* entries
@@ -2144,8 +2175,8 @@ do
         bossRushStatusValue.TextColor3 = Theme.Muted
     end
 
-    autoBossRushTrack.MouseButton1Click:Connect(function()
-        autoBossRushEnabled = not autoBossRushEnabled
+    local function setAutoBossRush(enabled)
+        autoBossRushEnabled = enabled == true
         rushRunId += 1
         wakeAutomationManager()
         if not autoBossRushEnabled then
@@ -2171,6 +2202,13 @@ do
                 end
             end)
         end
+    end
+
+    autoBossRushTrack.MouseButton1Click:Connect(function()
+        setAutoBossRush(not autoBossRushEnabled)
+    end)
+    table.insert(stopAllHandlers, function()
+        if autoBossRushEnabled then setAutoBossRush(false) end
     end)
 end
 
