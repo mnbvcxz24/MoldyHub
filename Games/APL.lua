@@ -2737,31 +2737,46 @@ Performance:Toggle({
 
 local Utility = Settings:CreateSection("Utilities")
 
--- Anti-AFK uses VirtualUser on the idle event. VirtualInputManager mouse
--- injection can be blocked by some executors, leaving the toggle ON but ineffective.
+-- Anti-AFK keeps the original VirtualInputManager idle-event logic.
+-- The toggle UI does not invoke callbacks for Default=true, so initialize it
+-- explicitly after a short delay once the interface has finished loading.
 local antiAfkConnection
-Utility:Toggle({
-    Name = "AntiAfk",
-    Default = true,
-    Callback = function(enabled)
-        if antiAfkConnection then
-            antiAfkConnection:Disconnect()
-            antiAfkConnection = nil
-        end
+local antiAfkStartToken = 0
+local function setAntiAfk(enabled)
+    antiAfkStartToken += 1
+    local token = antiAfkStartToken
 
-        if enabled then
+    if antiAfkConnection then
+        antiAfkConnection:Disconnect()
+        antiAfkConnection = nil
+    end
+
+    if enabled then
+        task.delay(2, function()
+            if token ~= antiAfkStartToken or Runtime.Stopped then return end
             local Players = game:GetService("Players")
-            local VirtualUser = game:GetService("VirtualUser")
             local player = Players.LocalPlayer
             antiAfkConnection = player.Idled:Connect(function()
                 pcall(function()
-                    VirtualUser:CaptureController()
-                    VirtualUser:ClickButton2(Vector2.new(0, 0))
+                    local VirtualInputManager = game:GetService("VirtualInputManager")
+                    VirtualInputManager:SendMouseButtonEvent(0, 0, 0, true, game, 0)
+                    VirtualInputManager:SendMouseButtonEvent(0, 0, 0, false, game, 0)
                 end)
             end)
-        end
+        end)
     end
+end
+
+local antiAfkControl = Utility:Toggle({
+    Name = "AntiAfk",
+    Default = true,
+    Callback = setAntiAfk
 })
+task.delay(2, function()
+    if not Runtime.Stopped and antiAfkControl:Get() then
+        setAntiAfk(true)
+    end
+end)
 
 -- AntiLag is based on Infinite Yield's low-graphics routine. Unlike the
 -- original command, this version records changed properties and restores
