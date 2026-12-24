@@ -2742,7 +2742,7 @@ local Utility = Settings:CreateSection("Utilities")
 local antiAfkConnection
 Utility:Toggle({
     Name = "AntiAfk",
-    Default = false,
+    Default = true,
     Callback = function(enabled)
         if antiAfkConnection then
             antiAfkConnection:Disconnect()
