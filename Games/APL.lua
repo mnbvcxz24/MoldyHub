@@ -604,7 +604,7 @@ function MoldyBase.CreateWindow(config)
             end
             holderLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(updateHolderHeight)
             updateHolderHeight()
-            local section = {Name = sectionName, Holder = holder, Items = {}}
+            local section = {Name = sectionName, Title = sectionTitle, Holder = holder, Items = {}}
             table.insert(tab.Sections, section)
 
             local function register(row, searchableText)
@@ -2479,6 +2479,97 @@ do
         if autoBossRushEnabled then setAutoBossRush(false) end
     end)
 end
+
+-- =========================
+-- PLAY SUBTABS
+-- =========================
+
+-- Keep Play organized with an in-page tab row. These tabs only change
+-- visibility; the existing automation workers and their state stay alive.
+local playSubTabBar = create("Frame", {
+    Name = "PlaySubTabBar",
+    BackgroundTransparency = 1,
+    Size = UDim2.new(1, 0, 0, 34),
+    LayoutOrder = -100
+}, Play.Page)
+
+local playSubTabLayout = create("UIListLayout", {
+    FillDirection = Enum.FillDirection.Horizontal,
+    HorizontalAlignment = Enum.HorizontalAlignment.Center,
+    VerticalAlignment = Enum.VerticalAlignment.Center,
+    SortOrder = Enum.SortOrder.LayoutOrder,
+    Padding = UDim.new(0, 5)
+}, playSubTabBar)
+
+local playSubTabs = {
+    {Name = "Control", Sections = {"Automation Control"}},
+    {Name = "Raid", Sections = {"Raid"}},
+    {Name = "Elemental", Sections = {"Elemental Boss"}},
+    {Name = "Secret", Sections = {"Secret Boss"}},
+    {Name = "Rush", Sections = {"Boss Rush"}}
+}
+
+local playSubTabButtons = {}
+local activePlaySubTab = "Control"
+
+local function selectPlaySubTab(selectedName)
+    activePlaySubTab = selectedName
+    local selectedConfig
+    for _, config in ipairs(playSubTabs) do
+        if config.Name == selectedName then
+            selectedConfig = config
+            break
+        end
+    end
+    if not selectedConfig then return end
+
+    for _, section in ipairs(Play.Sections) do
+        local visible = table.find(selectedConfig.Sections, section.Name) ~= nil
+        section.Title.Visible = visible
+        section.Holder.Visible = visible
+    end
+
+    for name, tabButton in pairs(playSubTabButtons) do
+        local selected = name == selectedName
+        tabButton.BackgroundColor3 = selected and Theme.Accent or Theme.Surface
+        tabButton.TextColor3 = selected and Theme.AccentText or Theme.Muted
+        tabButton.BackgroundTransparency = selected and 0 or 0.15
+    end
+
+    -- Recalculate the page canvas after switching between categories.
+    task.defer(function()
+        if Play.Page and Play.Page.Parent then
+            local layout = Play.Page:FindFirstChildOfClass("UIListLayout")
+            if layout then
+                Play.Page.CanvasSize = UDim2.new(0, 0, 0, layout.AbsoluteContentSize.Y + 12)
+            end
+        end
+    end)
+end
+
+for index, config in ipairs(playSubTabs) do
+    local tabButton = create("TextButton", {
+        Name = "PlaySubTab_" .. config.Name,
+        Text = config.Name,
+        TextSize = 10,
+        Font = Enum.Font.GothamBold,
+        TextColor3 = Theme.Muted,
+        BackgroundColor3 = Theme.Surface,
+        BackgroundTransparency = 0.15,
+        BorderSizePixel = 0,
+        AutoButtonColor = false,
+        Size = UDim2.new(0.2, -4, 0, 30),
+        LayoutOrder = index
+    }, playSubTabBar)
+    corner(tabButton, 7)
+    stroke(tabButton, Theme.Border, 0.35)
+    playSubTabButtons[config.Name] = tabButton
+    tabButton.MouseButton1Click:Connect(function()
+        selectPlaySubTab(config.Name)
+    end)
+end
+
+selectPlaySubTab(activePlaySubTab)
 
 -- =========================
 -- BAG
