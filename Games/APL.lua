@@ -844,6 +844,9 @@ local selectedDifficulty = nil
 local autoRaidEnabled = false
 local raidRunId = 0
 local autoRaidControl
+local autoPixelmasRaidEnabled = false
+local pixelmasRaidRunId = 0
+local autoPixelmasRaidControl
 
 -- Shared lock for the three automations that control the same game modes/UI.
 -- Auto Eat intentionally stays independent and never requests this lock.
@@ -870,6 +873,7 @@ local automationPriority = {
 local function automationIsActive(name, runId)
     if Runtime.Stopped then return false end
     if name == "Auto Raid" then return autoRaidEnabled and raidRunId == runId end
+    if name == "Auto Pixelmas Raid" then return autoPixelmasRaidEnabled and pixelmasRaidRunId == runId end
     if name == "Auto Boss Rush" then return autoBossRushEnabled and rushRunId == runId end
     if name == "Auto Elemental Boss" then return autoElementalBossEnabled and elementalBossRunId == runId end
     return false
@@ -888,6 +892,8 @@ local function acquireAutomation(name, runId)
             AutomationManager.Owner = request
             if name == "Auto Raid" then
                 Window:SetStatus("Raiding (" .. tostring(selectedBoss or "Unknown") .. ")")
+            elseif name == "Auto Pixelmas Raid" then
+                Window:SetStatus("Pixelmas Raid (Krampus)")
             elseif name == "Auto Boss Rush" then
                 Window:SetStatus("Boss Rush")
             elseif name == "Auto Elemental Boss" then
@@ -1181,13 +1187,13 @@ local function waitForVisibleResult(parent, childName, isActive, timeoutSeconds)
     return outcome
 end
 
-local function waitForRaidResult(runId, timeoutSeconds)
+local function waitForRaidResult(isActive, timeoutSeconds)
     local playerGui = Players.LocalPlayer:FindFirstChildOfClass("PlayerGui")
     local rollBrawl = playerGui and playerGui:FindFirstChild("RollBrawl")
     local hud = rollBrawl and rollBrawl:FindFirstChild("HUD")
     if not hud then return "timeout" end
     return waitForVisibleResult(hud, "RaidResult", function()
-        return not Runtime.Stopped and autoRaidEnabled and raidRunId == runId
+        return not Runtime.Stopped and isActive()
     end, timeoutSeconds)
 end
 
@@ -1209,6 +1215,9 @@ local function returnToRaidLobby(raidRemote)
 end
 
 local function runAutoRaid(runId)
+    local isActive = function()
+        return autoRaidEnabled and raidRunId == runId
+    end
     local remotes = ReplicatedStorage:WaitForChild("Remotes")
     local settingRemote = remotes:WaitForChild("Setting")
     local raidRemote = remotes:WaitForChild("Raid")
@@ -1217,7 +1226,7 @@ local function runAutoRaid(runId)
     local rollBrawl = playerGui:WaitForChild("RollBrawl")
     local hud = rollBrawl:WaitForChild("HUD")
 
-    while not Runtime.Stopped and autoRaidEnabled and raidRunId == runId do
+    while not Runtime.Stopped and isActive() do
         if not acquireAutomation("Auto Raid", runId) then break end
         if not selectedBoss or not selectedDifficulty then
             Window:Notify("Auto Raid", "Select a boss and difficulty first.", 3)
@@ -1278,8 +1287,8 @@ local function runAutoRaid(runId)
             if raidStarted then
                 -- Do not let a missing/stuck result panel freeze Auto Raid forever.
                 -- A raid normally finishes in about a minute; recover if no result appears within 60 seconds.
-                local waitResult = waitForRaidResult(runId, 60)
-                if Runtime.Stopped or not autoRaidEnabled or raidRunId ~= runId then
+                local waitResult = waitForRaidResult(isActive, 60)
+                if Runtime.Stopped or not isActive() then
                     releaseAutomation("Auto Raid", runId)
                     break
                 end
@@ -1389,6 +1398,235 @@ autoRaidTrack.MouseButton1Click:Connect(function()
 end)
 table.insert(stopAllHandlers, function()
     if autoRaidEnabled then setAutoRaid(false) end
+end)
+
+-- =========================
+-- PIXELMAS RAID
+-- =========================
+
+local PixelmasRaid = PixelMas:CreateSection("Pixelmas Raid")
+local selectedPixelmasDifficulty = nil
+local PixelmasRaidCard = create("Frame", {
+    Name = "PixelmasRaidCard",
+    BackgroundColor3 = Theme.Surface,
+    BorderSizePixel = 0,
+    Size = UDim2.new(0.97, 0, 0, 110),
+    ClipsDescendants = false
+}, PixelmasRaid.Holder)
+corner(PixelmasRaidCard, 9)
+stroke(PixelmasRaidCard, Theme.Border, 0.25)
+
+local pixelmasBossLabel = label(PixelmasRaidCard, "BOSS", 10, Theme.Muted, Enum.Font.GothamBold)
+pixelmasBossLabel.Position = UDim2.fromOffset(12, 9)
+pixelmasBossLabel.Size = UDim2.fromOffset(105, 22)
+
+local pixelmasDifficultyLabel = label(PixelmasRaidCard, "DIFFICULTY", 10, Theme.Muted, Enum.Font.GothamBold)
+pixelmasDifficultyLabel.Position = UDim2.fromOffset(12, 42)
+pixelmasDifficultyLabel.Size = UDim2.fromOffset(105, 22)
+
+local pixelmasBossValue = button(PixelmasRaidCard, "Krampus", 10)
+pixelmasBossValue.Position = UDim2.new(0, 118, 0, 7)
+pixelmasBossValue.Size = UDim2.new(1, -130, 0, 28)
+pixelmasBossValue.TextXAlignment = Enum.TextXAlignment.Left
+pixelmasBossValue.Active = false
+pixelmasBossValue.AutoButtonColor = false
+create("UIPadding", {PaddingLeft = UDim.new(0, 10)}, pixelmasBossValue)
+
+local pixelmasDifficultyPicker = button(PixelmasRaidCard, "-", 10)
+pixelmasDifficultyPicker.Position = UDim2.new(0, 118, 0, 40)
+pixelmasDifficultyPicker.Size = UDim2.new(1, -130, 0, 28)
+pixelmasDifficultyPicker.TextXAlignment = Enum.TextXAlignment.Left
+create("UIPadding", {PaddingLeft = UDim.new(0, 10)}, pixelmasDifficultyPicker)
+
+local pixelmasDifficultyValues = {
+    ["Normal"] = 1,
+    ["Nightmare"] = 2,
+    ["Blizzard"] = 3
+}
+attachFilter(pixelmasDifficultyPicker, {"-", "Normal", "Nightmare", "Blizzard"}, function(value)
+    selectedPixelmasDifficulty = pixelmasDifficultyValues[value]
+end, "PixelmasDifficultyFilterMenu")
+
+local autoPixelmasRaidLabel = label(PixelmasRaidCard, "Auto Raid", 12, Theme.Text, Enum.Font.GothamMedium)
+autoPixelmasRaidLabel.Position = UDim2.fromOffset(12, 73)
+autoPixelmasRaidLabel.Size = UDim2.new(1, -85, 0, 28)
+
+local autoPixelmasRaidTrack = create("TextButton", {
+    Name = "AutoPixelmasRaidToggle",
+    Text = "",
+    AutoButtonColor = false,
+    BackgroundColor3 = Theme.ToggleOff,
+    BorderSizePixel = 0,
+    Position = UDim2.new(1, -53, 0, 76),
+    Size = UDim2.fromOffset(39, 22)
+}, PixelmasRaidCard)
+corner(autoPixelmasRaidTrack, 20)
+
+local autoPixelmasRaidKnob = create("Frame", {
+    BackgroundColor3 = Theme.Text,
+    BorderSizePixel = 0,
+    Position = UDim2.fromOffset(3, 3),
+    Size = UDim2.fromOffset(16, 16)
+}, autoPixelmasRaidTrack)
+corner(autoPixelmasRaidKnob, 20)
+
+local function runAutoPixelmasRaid(runId)
+    local isActive = function()
+        return autoPixelmasRaidEnabled and pixelmasRaidRunId == runId
+    end
+    local remotes = ReplicatedStorage:WaitForChild("Remotes")
+    local settingRemote = remotes:WaitForChild("Setting")
+    local raidRemote = remotes:WaitForChild("Raid")
+
+    Players.LocalPlayer:WaitForChild("PlayerGui"):WaitForChild("RollBrawl"):WaitForChild("HUD")
+
+    while not Runtime.Stopped and isActive() do
+        if not acquireAutomation("Auto Pixelmas Raid", runId) then break end
+        local difficulty = selectedPixelmasDifficulty
+        if not difficulty then
+            Window:Notify("Pixelmas Raid", "Choose a difficulty first.", 3)
+            releaseAutomation("Auto Pixelmas Raid", runId)
+            break
+        end
+
+        -- Disable the game's automatic raid mode before creating the solo Krampus raid.
+        local settingOk, settingErr = pcall(function()
+            settingRemote:FireServer("raidAuto", false)
+        end)
+        if not settingOk then
+            warn("Pixelmas Raid setting request failed:", settingErr)
+        end
+
+        -- Create the Winter/Krampus raid first, then use the same start request as regular raids.
+        local soloOk, soloResult = pcall(function()
+            return raidRemote:InvokeServer("soloWinter", difficulty, "krampus")
+        end)
+        if not soloOk or (type(soloResult) == "table" and soloResult.ok == false) then
+            warn("Pixelmas Raid setup failed:", soloResult)
+            releaseAutomation("Auto Pixelmas Raid", runId)
+            task.wait(1)
+        else
+            local raidStarted = false
+            for attempt = 1, 20 do
+                if Runtime.Stopped or not isActive() then break end
+
+                local startOk, startResult = pcall(function()
+                    return raidRemote:InvokeServer("start", nil, nil)
+                end)
+                if startOk and type(startResult) == "table" and startResult.ok == true then
+                    raidStarted = true
+                    break
+                end
+                if not startOk then
+                    warn("Pixelmas Raid start request failed:", startResult)
+                end
+                if attempt < 20 and isActive() then task.wait(1) end
+            end
+
+            if Runtime.Stopped or not isActive() then
+                releaseAutomation("Auto Pixelmas Raid", runId)
+                break
+            end
+
+            if raidStarted then
+                -- Reuse the regular raid's event-driven result monitor and 60-second timeout.
+                local waitResult = waitForRaidResult(isActive, 60)
+                if Runtime.Stopped or not isActive() then
+                    releaseAutomation("Auto Pixelmas Raid", runId)
+                    break
+                end
+
+                if waitResult == "raid_result" then
+                    local backOk = false
+                    for attempt = 1, 3 do
+                        if Runtime.Stopped or not isActive() then break end
+                        if returnToRaidLobby(raidRemote) then
+                            backOk = true
+                            break
+                        end
+                        task.wait(1)
+                    end
+                    task.wait(backOk and 0.5 or 1)
+                elseif waitResult == "timeout" then
+                    warn("Pixelmas Raid result timed out; attempting lobby recovery.")
+                    for attempt = 1, 3 do
+                        if Runtime.Stopped or not isActive() then break end
+                        if returnToRaidLobby(raidRemote) then break end
+                        task.wait(1)
+                    end
+                    task.wait(1)
+                else
+                    releaseAutomation("Auto Pixelmas Raid", runId)
+                    break
+                end
+            else
+                warn("Pixelmas Raid start recovery expired; rebuilding raid session.")
+                returnToRaidLobby(raidRemote)
+                task.wait(1)
+            end
+            releaseAutomation("Auto Pixelmas Raid", runId)
+            if not Runtime.Stopped and isActive() then task.wait(2) end
+        end
+    end
+end
+
+local function setAutoPixelmasRaid(value)
+    pixelmasRaidRunId += 1
+    local thisRun = pixelmasRaidRunId
+    autoPixelmasRaidEnabled = value == true
+    wakeAutomationManager()
+
+    tween(autoPixelmasRaidTrack, {
+        BackgroundColor3 = autoPixelmasRaidEnabled and Theme.Accent or Theme.ToggleOff
+    })
+    tween(autoPixelmasRaidKnob, {
+        Position = autoPixelmasRaidEnabled and UDim2.new(1, -19, 0, 3) or UDim2.fromOffset(3, 3)
+    })
+
+    if autoPixelmasRaidEnabled then
+        if not selectedPixelmasDifficulty then
+            Window:Notify("Pixelmas Raid", "Choose a difficulty first.", 3)
+            autoPixelmasRaidEnabled = false
+            tween(autoPixelmasRaidTrack, {BackgroundColor3 = Theme.ToggleOff})
+            tween(autoPixelmasRaidKnob, {Position = UDim2.fromOffset(3, 3)})
+            return
+        end
+
+        local function launchPixelmasRaidWorker(runId)
+            task.spawn(function()
+                local ok, err = xpcall(function()
+                    runAutoPixelmasRaid(runId)
+                end, debug.traceback)
+                if not ok then
+                    releaseAutomation("Auto Pixelmas Raid", runId)
+                    warn("Pixelmas Raid worker crashed; restarting recovery:", err)
+                    if autoPixelmasRaidEnabled and pixelmasRaidRunId == runId then
+                        task.wait(2)
+                        if autoPixelmasRaidEnabled and pixelmasRaidRunId == runId then
+                            launchPixelmasRaidWorker(runId)
+                        end
+                    end
+                end
+            end)
+        end
+        launchPixelmasRaidWorker(thisRun)
+    end
+end
+
+autoPixelmasRaidControl = {
+    Set = function(_, value)
+        setAutoPixelmasRaid(value)
+    end,
+    Get = function()
+        return autoPixelmasRaidEnabled
+    end
+}
+
+autoPixelmasRaidTrack.MouseButton1Click:Connect(function()
+    setAutoPixelmasRaid(not autoPixelmasRaidEnabled)
+end)
+table.insert(stopAllHandlers, function()
+    if autoPixelmasRaidEnabled then setAutoPixelmasRaid(false) end
 end)
 
 
