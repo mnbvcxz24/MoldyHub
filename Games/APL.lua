@@ -2593,11 +2593,15 @@ stroke(AutoEatFoodCard, Theme.Border, 0.25)
 local nowEatingSourceLabel = nil
 local requestAutoEatCheck = nil
 
+local eatingStatusLabel = label(AutoEatFoodCard, "EATING STATUS", 10, Theme.Muted, Enum.Font.GothamBold)
+eatingStatusLabel.Position = UDim2.fromOffset(12, 2)
+eatingStatusLabel.Size = UDim2.fromOffset(105, 20)
+
 local nowEatingStatus = create("TextLabel", {
     Name = "NowEatingStatus",
     BackgroundTransparency = 1,
-    Position = UDim2.new(0, 12, 0, 2),
-    Size = UDim2.new(1, -24, 0, 20),
+    Position = UDim2.new(0, 118, 0, 2),
+    Size = UDim2.new(1, -130, 0, 20),
     Font = Enum.Font.GothamMedium,
     Text = "-",
     TextColor3 = Theme.Muted,
