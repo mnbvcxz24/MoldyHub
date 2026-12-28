@@ -2562,7 +2562,6 @@ for index, config in ipairs(playSubTabs) do
         LayoutOrder = index
     }, playSubTabBar)
     corner(tabButton, 7)
-    stroke(tabButton, Theme.Border, 0.35)
     playSubTabButtons[config.Name] = tabButton
     tabButton.MouseButton1Click:Connect(function()
         selectPlaySubTab(config.Name)
