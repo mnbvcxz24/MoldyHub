@@ -272,18 +272,18 @@ function MoldyBase.CreateWindow(config)
     local floatingToggle = create("TextButton", {
         Name = "FloatingToggle",
         Text = "M",
-        TextColor3 = Theme.AccentText,
+        TextColor3 = Theme.Text,
         TextSize = 14,
         Font = Enum.Font.GothamBold,
         AutoButtonColor = false,
-        BackgroundColor3 = Theme.Accent,
+        BackgroundColor3 = Theme.Sidebar,
         BorderSizePixel = 0,
         Size = UDim2.fromOffset(36, 36),
         Position = UDim2.new(1, -52, 0, 16),
         Active = true,
         ZIndex = 100
     }, gui)
-    corner(floatingToggle, 18)
+    corner(floatingToggle, 9)
     stroke(floatingToggle, Theme.Border, 0)
     create("UIScale", {Scale = config.Scale or 1}, floatingToggle)
 
