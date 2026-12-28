@@ -2044,6 +2044,9 @@ do
     local watchedSubtitleText = nil
     local cooldownDeadline = nil
     local cooldownExpiredText = nil
+    -- MoldyHub owns the one-hour Boss Rush cooldown after a completed run.
+    -- This takes priority over stale Play-tile text and survives UI refreshes.
+    local moldyRushCooldownDeadline = nil
     -- After a successful leave, the Play tile can temporarily keep its old
     -- "Beat 10 bosses in a row" text. Do not start another rush from stale UI.
     local awaitingRushCooldownRefresh = false
@@ -2109,6 +2112,16 @@ do
 
         local currentText = tostring(subtitle.Text or "")
         local upperText = string.upper(currentText)
+        if moldyRushCooldownDeadline then
+            local remaining = moldyRushCooldownDeadline - os.clock()
+            if remaining > 0 then
+                return "cooldown", formatRushDuration(remaining)
+            end
+            moldyRushCooldownDeadline = nil
+            cooldownDeadline = nil
+            cooldownExpiredText = currentText
+            return "available", nil
+        end
         if cooldownExpiredText == currentText then
             return "available", nil
         end
@@ -2321,6 +2334,12 @@ do
                     end
 
                     if stage == "result" and rushWorkerActive(runId) then
+                        -- Start the one-hour local cooldown as soon as MoldyHub
+                        -- begins leaving the completed Boss Rush. Do not depend
+                        -- on the Play tile repainting or the player opening Play.
+                        moldyRushCooldownDeadline = os.clock() + 3600
+                        awaitingRushCooldownRefresh = true
+                        refreshBossRushStatus()
                         local leaveOk, leaveResult = pcall(function()
                             return rushRemote:InvokeServer("leave")
                         end)
@@ -2333,8 +2352,8 @@ do
                             task.wait(3)
                             if rushWorkerActive(runId) then
                                 local refreshedState = refreshBossRushStatus()
-                                -- If the subtitle is still stale, block another
-                                -- start until it changes to the Cleared/countdown state.
+                                -- Keep the local timer authoritative even when
+                                -- the subtitle still reports Available.
                                 awaitingRushCooldownRefresh = refreshedState ~= "cooldown"
                                 -- Keep the shared automation lock briefly after
                                 -- Boss Rush so Auto Raid cannot restart immediately.
@@ -2388,6 +2407,16 @@ do
 
     if playerGui then
         refreshBossRushStatus()
+        -- Keep the countdown visible even when Auto Boss Rush is OFF and
+        -- without requiring the user to reopen the Play tab.
+        task.spawn(function()
+            while not Runtime.Stopped do
+                if moldyRushCooldownDeadline then
+                    refreshBossRushStatus()
+                end
+                task.wait(1)
+            end
+        end)
         local addedConnection = playerGui.DescendantAdded:Connect(function(descendant)
             if descendant.Name == "TileSub" or descendant.Name == "Tile_rush"
                 or descendant.Name == "Hub_play" or descendant.Name == "RollBrawl" then
