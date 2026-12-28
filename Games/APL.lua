@@ -865,9 +865,10 @@ local AutomationManager = {
     Changed = Instance.new("BindableEvent")
 }
 local automationPriority = {
-    -- Boss Rush takes the next available turn ahead of Raid when both are queued.
+    -- Boss Rush takes the next available turn ahead of either Raid when queued.
     ["Auto Boss Rush"] = 1,
     ["Auto Raid"] = 2,
+    ["Auto Pixelmas Raid"] = 2,
     ["Auto Elemental Boss"] = 3
 }
 local function automationIsActive(name, runId)
