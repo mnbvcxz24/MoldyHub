@@ -2935,7 +2935,76 @@ end)
 -- =========================
 
 local Misc = Window:CreateTab("Misc")
+
+-- Misc has its own compact top-level sub-tabs.
+local miscTabBar = create("Frame", {
+    Name = "MiscSubTabs",
+    BackgroundTransparency = 1,
+    Size = UDim2.new(0.97, 0, 0, 34),
+    LayoutOrder = -100
+}, Misc.Page)
+local miscTabLayout = create("UIListLayout", {
+    FillDirection = Enum.FillDirection.Horizontal,
+    HorizontalAlignment = Enum.HorizontalAlignment.Left,
+    VerticalAlignment = Enum.VerticalAlignment.Center,
+    Padding = UDim.new(0, 7),
+    SortOrder = Enum.SortOrder.LayoutOrder
+}, miscTabBar)
+
+local function makeMiscSubTab(text)
+    local tabButton = button(miscTabBar, text, 10)
+    tabButton.Size = UDim2.new(0.5, -4, 0, 30)
+    tabButton.BackgroundColor3 = Theme.Surface
+    tabButton.TextColor3 = Theme.Muted
+    return tabButton
+end
+
+local CodesTabButton = makeMiscSubTab("Codes")
+local WebhookTabButton = makeMiscSubTab("Webhook")
+
 local CodeSection = Misc:CreateSection("Code")
+local WebhookSection = Misc:CreateSection("Discord Webhook")
+
+local function selectMiscSubTab(selected)
+    local showCodes = selected == "Codes"
+    CodeSection.Title.Visible = showCodes
+    CodeSection.Holder.Visible = showCodes
+    WebhookSection.Title.Visible = not showCodes
+    WebhookSection.Holder.Visible = not showCodes
+    CodesTabButton.BackgroundColor3 = showCodes and Theme.Accent or Theme.Surface
+    CodesTabButton.TextColor3 = showCodes and Theme.AccentText or Theme.Muted
+    WebhookTabButton.BackgroundColor3 = not showCodes and Theme.Accent or Theme.Surface
+    WebhookTabButton.TextColor3 = not showCodes and Theme.AccentText or Theme.Muted
+    Misc.Page.CanvasPosition = Vector2.zero
+end
+
+CodesTabButton.MouseButton1Click:Connect(function() selectMiscSubTab("Codes") end)
+WebhookTabButton.MouseButton1Click:Connect(function() selectMiscSubTab("Webhook") end)
+
+WebhookSection:Label("Send selected Anime Pixel Legends notifications to Discord.")
+WebhookSection:Input({
+    Name = "Webhook URL",
+    Placeholder = "https://discord.com/api/webhooks/...",
+    Default = ""
+})
+WebhookSection:Toggle({
+    Name = "Rare Drop Notifications",
+    Description = "Send a Discord message when a rare drop is obtained.",
+    Default = false
+})
+WebhookSection:Toggle({
+    Name = "Send Inventory",
+    Description = "Send your current inventory to Discord.",
+    Default = false
+})
+WebhookSection:Button({
+    Name = "Test Discord Webhook",
+    ButtonText = "Test",
+    Callback = function()
+        Window:Notify("Discord Webhook", "UI preview only. Webhook sending is not connected yet.", 4)
+    end
+})
+selectMiscSubTab("Codes")
 
 local redeemCodes = {
     "CONTRACTQUEEN",
